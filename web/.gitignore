@@ -36,3 +36,6 @@ src/wasm/
 .demo-output/
 test-results/
 playwright-report/
+
+# Screenshots from `scripts/screens.ts`
+screens/

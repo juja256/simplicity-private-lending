@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import { JadeUnlockModal } from '@/components/JadeUnlockModal'
 import LendingKeyText from '@/components/LendingKeyText'
+import ThemeSwitch from '@/components/ThemeSwitch'
 import WalletBalances from '@/components/WalletBalances'
 import { WalletButton } from '@/components/WalletButton'
 import { RoutePath } from '@/constants/routes'
@@ -42,7 +43,10 @@ function LenderIdentity() {
         <Skeleton className='h-9 w-40 rounded' />
       ) : null}
       <WalletBalances />
-      <WalletButton showSigner />
+      <div className='flex items-center gap-2'>
+        <WalletButton showSigner />
+        <ThemeSwitch />
+      </div>
     </div>
   )
 }

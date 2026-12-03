@@ -2,6 +2,7 @@ import { Link, Outlet, useMatch } from 'react-router-dom'
 
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import { JadeUnlockModal } from '@/components/JadeUnlockModal'
+import ThemeSwitch from '@/components/ThemeSwitch'
 import WalletBalances from '@/components/WalletBalances'
 import { WalletButton } from '@/components/WalletButton'
 import { RoutePath } from '@/constants/routes'
@@ -88,7 +89,10 @@ export default function BorrowerLayout() {
               <span className='text-base font-semibold'>Simplicity Lending</span>
               <span className='text-muted text-sm'>Borrow</span>
             </Link>
-            <WalletButton />
+            <div className='flex items-center gap-2'>
+              <WalletButton />
+              <ThemeSwitch />
+            </div>
           </div>
           <WalletBalances layout='row' />
           <div className='border-separator flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b pb-4'>

@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import ArrowSquareOutIcon from '@/components/icons/ArrowSquareOutIcon'
 import MenuIcon from '@/components/icons/MenuIcon'
+import ThemeSwitch from '@/components/ThemeSwitch'
 import { env } from '@/constants/env'
 import { ExternalLink } from '@/constants/links'
 import { RoutePath } from '@/constants/routes'
@@ -98,8 +99,8 @@ export function LandingHeader() {
                 className={`${buttonVariants({ variant: 'outline' })} hidden lg:inline-flex`}
                 style={
                   {
-                    borderColor: 'var(--accent)',
-                    '--button-fg': 'var(--accent)',
+                    borderColor: 'var(--private-ink)',
+                    '--button-fg': 'var(--private-ink)',
                     '--button-bg-hover': 'var(--accent-soft)',
                     '--button-bg-pressed': 'var(--accent-soft-hover)',
                   } as CSSProperties
@@ -125,6 +126,8 @@ export function LandingHeader() {
             >
               Lender console
             </Link>
+
+            <ThemeSwitch />
 
             <Drawer.Root isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
               <Drawer.Trigger
