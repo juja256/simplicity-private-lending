@@ -34,7 +34,7 @@ const LENDER_NAME = 'E2E Lender'
 
 /** The `directory` stage's terms (`e2eTermsForm`), by their fields on the profile. */
 const TERMS: [label: string, value: string][] = [
-  ['Least APR', '10'],
+  ['Lowest APR', '10'],
   [`Most principal per 1 ${COLLATERAL.symbol}`, '10000'],
   ['Shortest term', '1'],
   ['Longest term', '30'],
@@ -244,7 +244,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     const publish = lender.getByRole('button', { name: 'Sign and publish' })
     await expect(publish).toBeVisible({ timeout: 2 * MINUTE })
     // The key signs the name with the terms: one form publishes both.
-    const nameField = lender.getByRole('textbox', { name: 'Display name', exact: true })
+    const nameField = lender.getByRole('textbox', { name: 'Name in the directory', exact: true })
     await nameField.fill(LENDER_NAME)
     for (const [label, value] of TERMS) {
       await lender.getByRole('textbox', { name: label, exact: true }).fill(value)
@@ -265,8 +265,8 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     // Opened again, the form starts from the published entry, verified against the key.
     await lenderNav('Proposals').click()
     await lenderNav('Profile').click()
-    await expect(lender.getByText(`as ${LENDER_NAME}`)).toBeVisible({ timeout: MINUTE })
-    await expect(nameField).toHaveValue(LENDER_NAME)
+    await expect(nameField).toHaveValue(LENDER_NAME, { timeout: MINUTE })
+    await expect(main.getByText(/^Published /)).toBeVisible()
     for (const [label, value] of TERMS) {
       const field = lender.getByRole('textbox', { name: label, exact: true })
       await expect
@@ -322,7 +322,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     const field = (name: string) => borrower.getByRole('textbox', { name, exact: true })
     await expect(field('Principal')).toHaveValue(termOf('Smallest principal'))
     await expect(field('Term')).toHaveValue(termOf('Shortest term'))
-    await expect(field('APR')).toHaveValue(termOf('Least APR'))
+    await expect(field('APR')).toHaveValue(termOf('Lowest APR'))
     const hint = borrower.getByText(/^At least \S+ \S+ for this principal\.$/)
     const least = /^At least (\S+) /.exec((await hint.textContent()) ?? '')?.[1] ?? ''
     await expect(field('Collateral')).toHaveValue(least)
@@ -350,7 +350,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(sentence).toHaveText(atMinimums)
 
     // One basis point and one base unit below the minimums: each field says why.
-    await field('APR').fill(oneUnitBelow(termOf('Least APR'), PERCENT_DECIMALS))
+    await field('APR').fill(oneUnitBelow(termOf('Lowest APR'), PERCENT_DECIMALS))
     await field('Collateral').fill(oneUnitBelow(least, COLLATERAL.decimals))
     await expect(borrower.getByText(/^The lender's least APR is /)).toBeVisible()
     await expect(
@@ -360,7 +360,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(send).toBeDisabled()
     await shot(borrower, 'borrow-proposal-below')
 
-    await field('APR').fill(termOf('Least APR'))
+    await field('APR').fill(termOf('Lowest APR'))
     await field('Collateral').fill(least)
     await expect(sentence).toHaveText(atMinimums)
     await expect(send).toBeEnabled({ timeout: 2 * MINUTE })
@@ -709,7 +709,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     for (const [tab, heading, file] of [
       ['Proposals', /proposals? waits? for you/i, 'lend-proposals'],
       ['Loan book', 'Loan book', 'lend-loans'],
-      ['Profile', 'Profile', 'lend-profile'],
+      ['Profile', 'Profile and terms', 'lend-profile'],
     ] as const) {
       await lenderNav(tab).click()
       await expect(lender.getByRole('heading', { level: 1, name: heading })).toBeVisible()

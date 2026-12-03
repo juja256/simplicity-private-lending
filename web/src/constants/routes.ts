@@ -26,3 +26,11 @@ export function borrowLenderPath(keyText: string): string {
 export function lendReviewPath(offerTxid: string): string {
   return `${RoutePath.LendProposals}/${encodeURIComponent(offerTxid)}`
 }
+
+/**
+ * The link a lender gives its clients to propose to its key (Profile's "Copy link to propose to
+ * you"): `origin` and the proposal page for `keyText`.
+ */
+export function proposeLink(origin: string, keyText: string): string {
+  return origin + borrowLenderPath(keyText)
+}

@@ -215,15 +215,15 @@ export function formatAprBps(bps: number): string {
 }
 
 /**
- * A pair's terms in words, in the order the terms bar shows them (spec 5.2): the least APR, the
- * most principal per collateral coin, the term in days and the principal, each range written once
- * when its ends are equal. Amounts are exact and grouped, as `formatAmount` writes them.
+ * A pair's four terms as figures: the least APR, the most principal per collateral coin with the
+ * principal's symbol, the term in days and the principal, each range written once when its ends are
+ * equal. Amounts are exact and grouped, as `formatAmount` writes them.
  */
-export function describePairTerms(
+function pairTermFigures(
   pair: PairTermsInput,
   principal: PairAsset,
   collateral: PairAsset,
-): string[] {
+): { apr: string; rate: string; term: string; amount: string } {
   const coins = (units: string) =>
     groupDecimalText(unitsToDecimal(BigInt(units), principal.decimals))
   const days = (count: number) => (count === 1 ? '1 day' : `${count} days`)
@@ -234,19 +234,48 @@ export function describePairTerms(
       collateral.decimals,
     ),
   )
-  const term =
-    pair.min_term_days === pair.max_term_days
-      ? days(pair.max_term_days)
-      : `${pair.min_term_days} to ${days(pair.max_term_days)}`
-  const amount =
-    BigInt(pair.min_principal) === BigInt(pair.max_principal)
-      ? `${coins(pair.max_principal)} ${principal.symbol}`
-      : `${coins(pair.min_principal)} to ${coins(pair.max_principal)} ${principal.symbol}`
+  return {
+    apr: formatAprBps(pair.min_apr_bps),
+    rate: `${rate} ${principal.symbol}`,
+    term:
+      pair.min_term_days === pair.max_term_days
+        ? days(pair.max_term_days)
+        : `${pair.min_term_days} to ${days(pair.max_term_days)}`,
+    amount:
+      BigInt(pair.min_principal) === BigInt(pair.max_principal)
+        ? `${coins(pair.max_principal)} ${principal.symbol}`
+        : `${coins(pair.min_principal)} to ${coins(pair.max_principal)} ${principal.symbol}`,
+  }
+}
+
+/**
+ * A pair's terms in words, in the order the terms bar shows them (spec 5.2): the least APR, the
+ * most principal per collateral coin, the term in days and the principal.
+ */
+export function describePairTerms(
+  pair: PairTermsInput,
+  principal: PairAsset,
+  collateral: PairAsset,
+): string[] {
+  const { apr, rate, term, amount } = pairTermFigures(pair, principal, collateral)
+  return [`APR at least ${apr}`, `Up to ${rate} per ${collateral.symbol}`, term, amount]
+}
+
+/**
+ * A pair's terms as the lender card's rows (Profile's "How borrowers see you", the borrower's
+ * Choose a lender): the same four figures as `describePairTerms`, each under its label.
+ */
+export function pairTermRows(
+  pair: PairTermsInput,
+  principal: PairAsset,
+  collateral: PairAsset,
+): { label: string; value: string }[] {
+  const { apr, rate, term, amount } = pairTermFigures(pair, principal, collateral)
   return [
-    `APR at least ${formatAprBps(pair.min_apr_bps)}`,
-    `Up to ${rate} ${principal.symbol} per ${collateral.symbol}`,
-    term,
-    amount,
+    { label: 'APR from', value: apr },
+    { label: `Per ${collateral.symbol} up to`, value: rate },
+    { label: 'Term', value: term },
+    { label: 'Loan size', value: amount },
   ]
 }
 

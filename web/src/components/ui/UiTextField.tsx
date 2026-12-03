@@ -9,6 +9,9 @@ import {
 } from '@heroui/react'
 import type { ReactNode } from 'react'
 
+/** A field is a 48 px target, as the canvas draws it: at least the 44 px of spec section 7. */
+const FIELD_HEIGHT = 'min-h-12'
+
 export interface UiTextFieldProps extends Omit<TextFieldProps, 'children'> {
   label?: ReactNode
   placeholder?: string
@@ -39,9 +42,10 @@ export function UiTextField({
     <TextField isInvalid={invalid} {...props}>
       {label && <Label>{label}</Label>}
       {hasGroup ? (
-        <InputGroup>
+        <InputGroup className={FIELD_HEIGHT}>
           {startContent && <InputGroup.Prefix>{startContent}</InputGroup.Prefix>}
-          <InputGroup.Input placeholder={placeholder} className='min-w-0' />
+          {/* Stretched to the group's height, so the whole field is the input's target. */}
+          <InputGroup.Input placeholder={placeholder} className='min-w-0 self-stretch' />
           {onMax && (
             <button
               type='button'
@@ -60,7 +64,7 @@ export function UiTextField({
           )}
         </InputGroup>
       ) : (
-        <Input placeholder={placeholder} />
+        <Input placeholder={placeholder} className={FIELD_HEIGHT} />
       )}
       {description && !invalid && <Description>{description}</Description>}
       {invalid && errorMessage && <FieldError>{errorMessage}</FieldError>}

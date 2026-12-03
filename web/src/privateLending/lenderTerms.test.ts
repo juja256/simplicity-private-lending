@@ -4,6 +4,7 @@ import {
   BLOCKS_PER_DAY,
   describePairTerms,
   type LenderTermsInput,
+  pairTermRows,
   type PairTermsInput,
   proposalExpiry,
   proposalExpiryIsStale,
@@ -134,5 +135,40 @@ describe('describePairTerms', () => {
         collateral,
       )[1],
     ).toBe('Up to 6,200.5 TEST per tL-BTC')
+  })
+})
+
+describe('pairTermRows', () => {
+  const principal = { id: 'aa'.repeat(32), decimals: 3, symbol: 'TEST' }
+  const collateral = { id: 'bb'.repeat(32), decimals: 8, symbol: 'tL-BTC' }
+  // describePairTerms' pair, lending 1,000 to 50,000 TEST.
+  const pair: PairTermsInput = {
+    principal_asset: principal.id,
+    collateral_asset: collateral.id,
+    min_apr_bps: 600,
+    max_principal_per_collateral: '6200000',
+    min_term_days: 30,
+    max_term_days: 180,
+    min_principal: '1000000',
+    max_principal: '50000000',
+  }
+
+  it("gives a pair's terms as the lender card's rows", () => {
+    expect(pairTermRows(pair, principal, collateral)).toEqual([
+      { label: 'APR from', value: '6 %' },
+      { label: 'Per tL-BTC up to', value: '6,200 TEST' },
+      { label: 'Term', value: '30 to 180 days' },
+      { label: 'Loan size', value: '1,000 to 50,000 TEST' },
+    ])
+  })
+
+  it('writes equal ends once, as describePairTerms does', () => {
+    const rows = pairTermRows(
+      { ...pair, min_term_days: 1, max_term_days: 1, min_principal: '50000000' },
+      principal,
+      collateral,
+    )
+    expect(rows[2]).toEqual({ label: 'Term', value: '1 day' })
+    expect(rows[3]).toEqual({ label: 'Loan size', value: '50,000 TEST' })
   })
 })

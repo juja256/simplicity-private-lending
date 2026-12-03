@@ -18,6 +18,7 @@ import {
   type LenderScreen,
 } from './fixtures'
 import LoansFixture from './LoansFixture'
+import ProfileFixture from './ProfileFixture'
 import ProposalsFixture from './ProposalsFixture'
 import ReviewFixture from './ReviewFixture'
 
@@ -26,6 +27,7 @@ const SCREEN_VIEWS: Partial<Record<LenderScreen, ComponentType>> = {
   proposals: ProposalsFixture,
   review: ReviewFixture,
   loans: LoansFixture,
+  profile: ProfileFixture,
 }
 
 /**
