@@ -132,6 +132,18 @@ const router = createBrowserRouter([
       },
       // The old single app: `/app` and its pages lead to the landing page and its two entrances.
       { path: '/app/*', element: <Navigate to={RoutePath.Landing} replace /> },
+      // The components page, in development only: a build drops this branch, the page's module
+      // with it, so the path is in no RoutePath.
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '/dev/components',
+              lazy: async () => ({
+                Component: (await import('./pages/Components/ComponentsPage')).default,
+              }),
+            },
+          ]
+        : []),
     ],
   },
 ])

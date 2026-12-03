@@ -1,0 +1,95 @@
+// The Frosted system's components in their variants, for checking a theme or a change by eye and
+// with `scripts/screens.ts`. Registered only in development (App.tsx), so builds hold neither the
+// page nor its path.
+import type { ReactNode } from 'react'
+
+import Logo from '@/components/brand/Logo'
+import LogoLockup from '@/components/brand/LogoLockup'
+import CheckIcon from '@/components/icons/CheckIcon'
+import PrivacyTag from '@/components/PrivacyTag'
+import StatusPill from '@/components/StatusPill'
+import ThemeSwitch from '@/components/ThemeSwitch'
+import { UiButton } from '@/components/ui/UiButton'
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className='flex flex-col gap-4'>
+      <h2 className='text-section font-semibold'>{title}</h2>
+      <div className='flex flex-wrap items-center gap-3'>{children}</div>
+    </section>
+  )
+}
+
+const VARIANTS = [
+  { variant: 'primary', label: 'Primary' },
+  { variant: 'secondary', label: 'Secondary' },
+  { variant: 'tertiary', label: 'Quiet' },
+  { variant: 'danger', label: 'Liquidate' },
+  { variant: 'danger-soft', label: 'Soft warning' },
+] as const
+
+export default function ComponentsPage() {
+  return (
+    <main className='bg-surface text-foreground mx-auto flex min-h-screen max-w-5xl flex-col gap-10 px-6 py-10'>
+      <div className='flex items-center justify-between gap-4'>
+        <h1 className='text-title font-semibold'>Components</h1>
+        <ThemeSwitch />
+      </div>
+
+      <Section title='Buttons'>
+        {VARIANTS.map(({ variant, label }) => (
+          <UiButton key={variant} variant={variant}>
+            {label}
+          </UiButton>
+        ))}
+      </Section>
+      <Section title='Buttons, disabled'>
+        {VARIANTS.map(({ variant, label }) => (
+          <UiButton key={variant} variant={variant} isDisabled>
+            {label}
+          </UiButton>
+        ))}
+      </Section>
+      <Section title='Buttons, pending, large and icon-only'>
+        <UiButton variant='primary' isPending loadingText='Sending…'>
+          Send
+        </UiButton>
+        <UiButton variant='primary' size='lg'>
+          Large primary
+        </UiButton>
+        <UiButton variant='secondary' size='lg'>
+          Large secondary
+        </UiButton>
+        <UiButton variant='tertiary' isIconOnly aria-label='Done'>
+          <CheckIcon />
+        </UiButton>
+      </Section>
+
+      <Section title='Privacy tags'>
+        <PrivacyTag kind='private' />
+        <PrivacyTag kind='public' />
+        <PrivacyTag kind='private'>Private to you and the lender</PrivacyTag>
+      </Section>
+
+      <Section title='Status pills'>
+        <StatusPill tone='good' icon={<CheckIcon />}>
+          Verified
+        </StatusPill>
+        <StatusPill tone='neutral'>Waiting for the lender</StatusPill>
+        <StatusPill tone='warning'>Due in 2 days</StatusPill>
+      </Section>
+
+      <Section title='Logo'>
+        <Logo />
+      </Section>
+      <Section title='Logo lockup'>
+        <LogoLockup />
+        <LogoLockup size={56} />
+      </Section>
+
+      <Section title='Theme switch'>
+        <ThemeSwitch />
+      </Section>
+    </main>
+  )
+}

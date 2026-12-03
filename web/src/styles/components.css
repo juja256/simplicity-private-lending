@@ -1,4 +1,79 @@
 @layer components {
+  /* Buttons (spec 5.2). HeroUI's variants only set these four variables; the Frosted colours
+     replace them, and every button is a 44 px target. Same layer as HeroUI's, later, so these
+     win at equal specificity. */
+  .button {
+    min-height: 2.75rem;
+    padding-inline: 1.375rem;
+    border-radius: 9999px;
+    font-weight: 600;
+  }
+
+  .button--lg {
+    min-height: 3.5rem;
+    font-size: var(--text-reading);
+  }
+
+  .button--icon-only {
+    min-width: 2.75rem;
+    padding: 0;
+  }
+
+  .button--primary {
+    --button-bg: var(--private);
+    --button-bg-hover: var(--accent-hover);
+    --button-bg-pressed: var(--accent-hover);
+    --button-fg: var(--on-private);
+  }
+
+  .button--secondary {
+    --button-bg: var(--private-tint);
+    --button-bg-hover: var(--accent-soft-hover);
+    --button-bg-pressed: var(--accent-soft-hover);
+    --button-fg: var(--private-text);
+  }
+
+  /* "Quiet" in the spec. */
+  .button--tertiary {
+    --button-bg: var(--surface-quiet);
+    --button-bg-hover: var(--default-hover);
+    --button-bg-pressed: var(--default-hover);
+    --button-fg: var(--foreground);
+  }
+
+  /* The warning outline: Liquidate, Remove from directory. */
+  .button--danger {
+    --button-bg: transparent;
+    --button-bg-hover: var(--warning-tint);
+    --button-bg-pressed: var(--warning-tint);
+    --button-fg: var(--warning-text);
+    border: 1.5px solid var(--warning-text);
+  }
+
+  .button--danger-soft {
+    --button-bg: var(--warning-tint);
+    --button-bg-hover: var(--danger-soft-hover);
+    --button-bg-pressed: var(--danger-soft-hover);
+    --button-fg: var(--warning-text);
+  }
+
+  /* Disabled is line-filled, not faded: faded text fails contrast. A pending button is
+     aria-disabled too, but keeps its colour beside its spinner: it was pressed, not refused. */
+  .button:disabled,
+  .button[aria-disabled='true']:not([data-pending='true']),
+  .button[data-disabled='true'] {
+    --button-bg: var(--line);
+    --button-bg-hover: var(--line);
+    --button-bg-pressed: var(--line);
+    --button-fg: var(--ink-body);
+    border-color: transparent;
+    opacity: 1;
+  }
+
+  .button[data-pending='true'] {
+    opacity: 1;
+  }
+
   .input:where(:focus, :focus-visible, [data-focused='true'], [data-focus-visible='true']) {
     --field-shadow: 0 0 #0000;
   }
