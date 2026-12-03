@@ -10,16 +10,16 @@ import CreatePrivateOfferModal, {
 import Notice from '@/components/Notice'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
-import { RoutePath } from '@/constants/routes'
+import { borrowLenderPath, RoutePath } from '@/constants/routes'
 import { useFeeRateSatPerKvb } from '@/hooks/useFeeRate'
 import { useKeyedModal } from '@/hooks/useKeyedModal'
 import { type PolicyAssetUtxo, usePolicyAssetUtxos } from '@/hooks/usePolicyAssetUtxos'
+import { parseRouteKey } from '@/privateLending/keyText'
 import { formatAprBps, proposalExpiry, unitsFromDecimal } from '@/privateLending/lenderTerms'
 import type { ProposalForm } from '@/privateLending/proposalCheck'
 import { pickCreationCoins } from '@/privateLending/wallet'
 import type { PrivateLendingWasm } from '@/privateLending/wasm'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
-import { normalizeHex } from '@/utils/hex'
 
 import { type ChooseLenderState, LendersPendingView } from './ChooseLenderPage'
 import {
@@ -278,16 +278,28 @@ function ProposalFormView({ lender, wasm }: ProposalFormViewProps) {
 }
 
 /**
- * The borrower's proposal to the lender of the route's key. A key that is not a listed lender
- * with verified terms for the pair, or the session's own key, goes back to the lender list with
+ * The borrower's proposal to the lender of the route's key, its `lk1` text. An old link's 64 hex
+ * characters redirect to the `lk1` form. A key that is not valid, that is not a listed lender with
+ * verified terms for the pair, or that is the session's own key goes back to the lender list with
  * a note.
  */
 export default function ProposalPage() {
   const { lenderKey = '' } = useParams()
   const { lenders, ownKey, wasm, pending } = useLenders()
-  const key = normalizeHex(lenderKey)
-  const lender = lenders.find(listed => listed.pubkey === key)
+  // Read once the wasm has loaded: it decides what is a key.
+  const route = wasm === undefined ? undefined : parseRouteKey(lenderKey, wasm)
+  const key = route?.kind === 'key' ? route.pubkey : undefined
+  const lender = key === undefined ? undefined : lenders.find(listed => listed.pubkey === key)
 
+  if (route?.kind === 'legacy-hex') {
+    return <Navigate replace to={borrowLenderPath(route.keyText)} />
+  }
+  if (route?.kind === 'invalid') {
+    const state: ChooseLenderState = {
+      note: "That isn't a valid lending key. Choose a lender below.",
+    }
+    return <Navigate to={RoutePath.Borrow} replace state={state} />
+  }
   if (pending === null && lender === undefined) {
     const state: ChooseLenderState = {
       note:

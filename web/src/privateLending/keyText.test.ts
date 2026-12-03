@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { borrowLenderPath } from '@/constants/routes'
 import { wasm } from '@/test/wasm'
 
 import { checkPastedKey, type KeyCodec, parseRouteKey, shortKeyText } from './keyText'
@@ -87,5 +88,11 @@ describe('parseRouteKey', () => {
   it('refuses anything else, and hex that is not an x-only key', () => {
     expect(parseRouteKey('nope', codec)).toEqual({ kind: 'invalid' })
     expect(parseRouteKey('00'.repeat(32), codec)).toEqual({ kind: 'invalid' })
+  })
+})
+
+describe('borrowLenderPath', () => {
+  it("puts the lender's lk1 text in the path", () => {
+    expect(borrowLenderPath(TEXT_1)).toBe('/borrow/' + TEXT_1)
   })
 })

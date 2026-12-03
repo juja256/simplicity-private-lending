@@ -58,7 +58,7 @@ function hiddenNote(count: number, more: boolean): string {
 }
 
 function LenderRow({ lender, now }: { lender: Lender; now: number }) {
-  const { pubkey, keyText, name, pair, publishedAt } = lender
+  const { keyText, name, pair, publishedAt } = lender
   return (
     <li className='border-separator flex flex-col gap-3 border-b py-5 first:pt-0 last:border-b-0'>
       <div className='flex min-w-0 flex-col gap-1'>
@@ -75,7 +75,7 @@ function LenderRow({ lender, now }: { lender: Lender; now: number }) {
         Terms published {publishedAt === null ? 'at an unknown time' : timeAgo(publishedAt, now)}
       </p>
       <Link
-        to={borrowLenderPath(pubkey)}
+        to={borrowLenderPath(keyText)}
         className={`${buttonVariants({ variant: 'primary' })} max-w-full self-start`}
       >
         <span className='min-w-0 truncate'>

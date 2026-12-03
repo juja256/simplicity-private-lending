@@ -15,7 +15,7 @@ export const RoutePath = {
 
 export type RoutePath = (typeof RoutePath)[keyof typeof RoutePath]
 
-/** The proposal page for the lender with this x-only key. */
-export function borrowLenderPath(pubkey: string): string {
-  return `${RoutePath.Borrow}/${encodeURIComponent(pubkey)}`
+/** The proposal page for the lender with this lending key, given as its `lk1` text. */
+export function borrowLenderPath(keyText: string): string {
+  return `${RoutePath.Borrow}/${encodeURIComponent(keyText)}`
 }
