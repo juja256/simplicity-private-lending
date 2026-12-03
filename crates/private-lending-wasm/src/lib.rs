@@ -24,7 +24,7 @@ pub use directory::{DirectoryAction, sign_directory_action, verify_directory_ent
 pub use inspect::inspect_pset;
 pub use keys::{
     LendingKey, confidential_address, decode_lending_key, decode_lending_key_hex,
-    encode_lending_key, encode_lending_key_hex, fresh_issuer_pubkey, key_fingerprint,
+    encode_lending_key, encode_lending_key_hex, fresh_issuer_pubkey,
 };
 pub use lender_terms::{
     apr_bps, check_proposal, decode_lender_terms, encode_lender_terms, min_collateral,

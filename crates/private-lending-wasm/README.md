@@ -77,9 +77,10 @@ Keys:
 
 - `LendingKey.fromDescriptor`, `LendingKey.fromMasterBlindingKey`: a lending key from a wallet's
   descriptor or SLIP-77 master blinding key.
-- `LendingKey.xOnlyPublicKey()`, `LendingKey.fingerprint()`: the public identity and its short
-  fingerprint.
-- `keyFingerprint(xOnlyHex)`: the fingerprint of an x-only key.
+- `LendingKey.xOnlyPublicKey()`, `LendingKey.keyText()`: the public identity, as 64 hex characters
+  and as people exchange it, `lk1…` (bech32m with the human-readable part `lk`, 61 characters).
+- `encodeLendingKey(xOnlyHex)`, `decodeLendingKey(text)`: an x-only key to its `lk1` text and
+  back, the key as 64 lowercase hex characters; `bad-input` for anything that is not a valid key.
 - `liftLendingKey(xOnlyHex)`: the 33-byte compressed key (hex) that outputs addressed to a lending
   key are blinded to.
 

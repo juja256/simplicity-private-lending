@@ -288,7 +288,7 @@ Operator and client notes:
 
 - `POST`, `PUT` and `DELETE` on `/private/directory...` are the API's first unauthenticated write endpoints. Rate-limit them at the reverse proxy.
 - Private offers in blocks indexed before this version are not backfilled, because the stored sync height wins over the configured start height.
-- Treat the indexer as untrusted. It can hide candidates or substitute directory keys, so verify every offer and show key fingerprints.
+- Treat the indexer as untrusted. It can hide candidates or substitute directory keys, so verify every offer and compare lending keys in full.
 
 Sync recipe:
 

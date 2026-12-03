@@ -4,15 +4,11 @@ use bech32::primitives::decode::CheckedHrpstring;
 use bech32::{Bech32m, Hrp};
 use elements::secp256k1_zkp::{PublicKey, Secp256k1, XOnlyPublicKey};
 use elements::{Address, AddressParams, Script};
-use private_lending_core::{
-    LendingKey as CoreLendingKey, lift_lending_key as core_lift, tagged_hash,
-};
+use private_lending_core::{LendingKey as CoreLendingKey, lift_lending_key as core_lift};
 use rand::thread_rng;
 use wasm_bindgen::prelude::*;
 
 use crate::error::{bad_input, decode_hex, decode_hex_array, encode_hex};
-
-const FINGERPRINT_TAG: &str = "simplicity-lending/lending-key-fingerprint/v1";
 
 /// The human-readable part of a lending key's text, on every network.
 const LENDING_KEY_HRP: Hrp = Hrp::parse_unchecked("lk");
@@ -56,11 +52,6 @@ impl LendingKey {
     #[wasm_bindgen(js_name = keyText)]
     pub fn key_text(&self) -> String {
         encode_lending_key(&self.0.x_only_public_key())
-    }
-
-    /// A short identifier of the key, 16 hex characters.
-    pub fn fingerprint(&self) -> String {
-        fingerprint(&self.0.x_only_public_key().serialize())
     }
 
     pub(crate) fn inner(&self) -> &CoreLendingKey {
@@ -121,11 +112,6 @@ pub fn lift_lending_key(x_only_hex: &str) -> Result<String, String> {
     Ok(encode_hex(&core_lift(&key).serialize()))
 }
 
-#[wasm_bindgen(js_name = keyFingerprint)]
-pub fn key_fingerprint(x_only_hex: &str) -> Result<String, String> {
-    Ok(fingerprint(&decode_hex_array::<32>(x_only_hex)?))
-}
-
 /// The confidential address of a script (hex) with the blinding key (33-byte compressed key, hex)
 /// on a `network`: `liquid`, `liquidtestnet` or `regtest`. LWK cannot build one with a chosen
 /// blinding key. `bad-input` for a script with no address form.
@@ -156,10 +142,6 @@ pub fn confidential_address(
 pub fn fresh_issuer_pubkey() -> String {
     let (_, public) = Secp256k1::new().generate_keypair(&mut thread_rng());
     encode_hex(&public.serialize())
-}
-
-fn fingerprint(x_only: &[u8; 32]) -> String {
-    encode_hex(&tagged_hash(FINGERPRINT_TAG, &[x_only])[..8])
 }
 
 #[cfg(test)]
@@ -303,18 +285,6 @@ mod tests {
             encode_lending_key_hex(&"00".repeat(32))
                 .unwrap_err()
                 .starts_with("bad-input:")
-        );
-    }
-
-    #[test]
-    fn fingerprint_is_the_tagged_hash_prefix() {
-        let key = LendingKey::from_master_blinding_key(&encode_hex(&[1; 32])).unwrap();
-        assert!(key.x_only_public_key().starts_with("a9ddbd65"));
-        assert!(key.x_only_public_key().ends_with("9762"));
-        assert_eq!(key.fingerprint(), "1aa05299d34bb9f5");
-        assert_eq!(
-            key_fingerprint(&key.x_only_public_key()).unwrap(),
-            "1aa05299d34bb9f5"
         );
     }
 }
