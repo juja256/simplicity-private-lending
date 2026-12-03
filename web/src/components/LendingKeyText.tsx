@@ -1,4 +1,8 @@
 import CopyButton from '@/components/CopyButton'
+import CheckIcon from '@/components/icons/CheckIcon'
+import CopyIcon from '@/components/icons/CopyIcon'
+import { UiButton } from '@/components/ui/UiButton'
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard'
 import { shortKeyText } from '@/privateLending/keyText'
 
 interface LendingKeyTextProps {
@@ -12,7 +16,19 @@ interface LendingKeyTextProps {
   name?: string | null
   /** All 61 characters, breaking anywhere, instead of the short form. */
   full?: boolean
+  /** `lg` also labels the copy button "Copy key"; `sm` keeps it an icon. */
   size?: 'sm' | 'lg'
+}
+
+/** "Copy key" with its label, for the page where sharing the key is the point. */
+function LabelledCopyButton({ keyText }: { keyText: string }) {
+  const [copied, copy] = useCopyToClipboard()
+  return (
+    <UiButton variant='secondary' size='sm' className='shrink-0' onPress={() => copy(keyText)}>
+      {copied ? <CheckIcon className='size-4' /> : <CopyIcon className='size-4' />}
+      {copied ? 'Copied' : 'Copy key'}
+    </UiButton>
+  )
 }
 
 /**
@@ -46,7 +62,11 @@ export default function LendingKeyText({
         >
           {full ? keyText : shortKeyText(keyText)}
         </span>
-        <CopyButton value={keyText} aria-label='Copy key' className='shrink-0' />
+        {size === 'lg' ? (
+          <LabelledCopyButton keyText={keyText} />
+        ) : (
+          <CopyButton value={keyText} aria-label='Copy key' className='shrink-0' />
+        )}
       </span>
     </span>
   )

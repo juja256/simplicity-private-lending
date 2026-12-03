@@ -46,9 +46,13 @@ async function anotherTab(): Promise<typeof sentMessagesModule> {
 
 /**
  * A new database as builds before the owner index left it (version 1, records by the key's
- * fingerprint), holding `records`; then the module loads fresh, as in another tab.
+ * fingerprint), holding `records`; then the module loads fresh, as in another tab. With
+ * `uniqueOwner`, an index no build has makes a second record of one owner fail to write.
  */
-async function legacyDatabase(records: object[]): Promise<typeof sentMessagesModule> {
+async function legacyDatabase(
+  records: object[],
+  uniqueOwner = false,
+): Promise<typeof sentMessagesModule> {
   const { deleteDB, openDB } = await import('idb')
   await deleteDB(sentMessagesModule.SENT_MESSAGES_DB_NAME)
   const db = await openDB(sentMessagesModule.SENT_MESSAGES_DB_NAME, 1, {
@@ -57,6 +61,7 @@ async function legacyDatabase(records: object[]): Promise<typeof sentMessagesMod
         keyPath: 'txid',
       })
       store.createIndex('by-wallet-offer', ['network', 'fingerprint', 'offerTxid'])
+      if (uniqueOwner) store.createIndex('unique-owner', 'owner', { unique: true })
     },
   })
   try {
@@ -211,6 +216,51 @@ describe('sentMessagesOf', () => {
     expect(await tab.sentMessagesOf('testnet', KEY_1).forOffer(OFFER)).toEqual([])
     const stored = (await rawRecords()).find(record => (record as SentMessage).txid === txid)
     expect(stored).toEqual(legacy)
+  })
+
+  it("reads the wallet's own records when moving its old ones fails, and moves them later", async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const digest = vi.spyOn(crypto.subtle, 'digest')
+    try {
+      const txid = '0d'.repeat(32)
+      const fingerprint = await legacyFingerprint(KEY_1)
+      const tab = await legacyDatabase([{ ...installment, txid, network: 'testnet', fingerprint }])
+      const store = tab.sentMessagesOf('testnet', KEY_1)
+      await store.save(acceptance)
+      digest.mockRejectedValueOnce(new Error('no digest'))
+      expect(await store.forOffer(OFFER)).toEqual([acceptance])
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(await store.forOffer(OFFER)).toEqual([acceptance, { ...installment, txid }])
+    } finally {
+      digest.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  it('reads on when a write fails while moving old records, leaving no unhandled rejection', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const { deleteDB } = await import('idb')
+    try {
+      const fingerprint = await legacyFingerprint(KEY_1)
+      const legacy = ['0e', '0f'].map(byte => ({
+        ...installment,
+        txid: byte.repeat(32),
+        network: 'testnet',
+        fingerprint,
+      }))
+      const tab = await legacyDatabase(legacy, true)
+      expect(await tab.sentMessagesOf('testnet', KEY_1).forOffer(OFFER)).toEqual([])
+      expect(error).toHaveBeenCalledTimes(1)
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+      error.mockRestore()
+      // The other tests share the database: none of them has the extra index.
+      await deleteDB(sentMessagesModule.SENT_MESSAGES_DB_NAME)
+    }
   })
 
   it('rejects a save and a read where IndexedDB is unavailable', async () => {

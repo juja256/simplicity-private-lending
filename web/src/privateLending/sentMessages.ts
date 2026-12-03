@@ -191,14 +191,16 @@ function moveLegacyRecords(network: string, owner: string): Promise<void> {
       // Every offer of the fingerprint: an array sorts after any string.
       const range = IDBKeyRange.bound([network, fingerprint], [network, fingerprint, []])
       const legacy = await transaction.store.index(FINGERPRINT_INDEX).getAll(range)
-      await Promise.all(
-        legacy.map(record => {
+      // `done` joins the writes: a failed write aborts the transaction, and its rejection is
+      // handled here with theirs.
+      await Promise.all([
+        ...legacy.map(record => {
           const moved: Partial<LegacyMessage> & StoredMessage = { ...record, owner }
           delete moved.fingerprint
           return transaction.store.put(moved)
         }),
-      )
-      await transaction.done
+        transaction.done,
+      ])
     })().catch((error: unknown) => {
       moves.delete(id)
       throw error
@@ -220,8 +222,17 @@ export function sentMessagesOf(network: string, owner: string): SentMessages {
       await db.put(SENT_MESSAGES_STORE_NAME, stored)
     },
     async forOffer(offerTxid) {
-      await moveLegacyRecords(network, owner)
       const db = await getDb()
+      // The records under the key read all the same: a failed move only leaves the old ones
+      // where they are, for the next read to move.
+      try {
+        await moveLegacyRecords(network, owner)
+      } catch (error) {
+        console.error(
+          'The records of sent messages kept under the old fingerprint were not moved',
+          error,
+        )
+      }
       const records = await db.getAllFromIndex(SENT_MESSAGES_STORE_NAME, OWNER_INDEX, [
         network,
         owner,
