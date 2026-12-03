@@ -138,6 +138,8 @@
 @utility surface-night {
   background-color: var(--night);
   color: var(--on-night);
+  /* `text-muted` inside a night panel: the muted tone of the night, not of the page. */
+  --muted: var(--on-night-muted);
   --focus: var(--on-night-accent);
   --focus-ring: 0 0 0 2px var(--focus);
   --focus-ring-field: 0 0 0 2px var(--focus);

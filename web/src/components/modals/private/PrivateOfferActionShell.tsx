@@ -8,7 +8,7 @@ import {
   type PrivateUtxoType,
 } from '@/api/indexer/private'
 import DetailsPanel, { type DetailRow } from '@/components/DetailsPanel'
-import LendingKeyText from '@/components/LendingKeyText'
+import LendingKey from '@/components/LendingKey'
 import { OfferStatusChip } from '@/components/OfferStatusChip'
 import type { TransactionSummaryRow } from '@/components/TransactionModal'
 import type { UiButtonProps } from '@/components/ui/UiButton'
@@ -120,7 +120,7 @@ function OfferDetails({
       },
       {
         label: isBorrower ? 'Lender key' : 'Borrower',
-        value: <LendingKeyText keyText={counterparty.keyText} name={counterpartyName} />,
+        value: <LendingKey keyText={counterparty.keyText} name={counterpartyName} />,
       },
       { label: 'Collateral', value: formatCollateralDisplay(terms.collateralAmount) },
       { label: 'Principal', value: formatPrincipalAmount(terms.principalAmount) },

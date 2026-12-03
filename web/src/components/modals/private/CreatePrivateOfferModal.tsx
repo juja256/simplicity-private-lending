@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import DetailsPanel, { type DetailRow } from '@/components/DetailsPanel'
-import LendingKeyText from '@/components/LendingKeyText'
+import LendingKey from '@/components/LendingKey'
 import Notice from '@/components/Notice'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { buildPrivateCreation } from '@/privateLending/flows/creation'
@@ -140,7 +140,7 @@ export default function CreatePrivateOfferModal({
     return [
       {
         label: 'Lender key',
-        value: <LendingKeyText keyText={draft.lender.keyText} name={draft.lender.name} />,
+        value: <LendingKey keyText={draft.lender.keyText} name={draft.lender.name} />,
         tooltip: 'Compare it with the lender before you sign.',
       },
       { label: 'Collateral', value: formatCollateralDisplay(draft.collateralAmount) },

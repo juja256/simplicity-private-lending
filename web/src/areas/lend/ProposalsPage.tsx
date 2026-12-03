@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
-import LendingKeyText from '@/components/LendingKeyText'
+import LendingKey from '@/components/LendingKey'
 import AcceptPrivateOfferModal from '@/components/modals/private/AcceptPrivateOfferModal'
 import Notice from '@/components/Notice'
 import { ScanNote } from '@/components/ScanNote'
@@ -123,7 +123,7 @@ function ProposalRow({
         {tipHeight === 0 ? `#${createdAt}` : age < 1 ? 'Just now' : `${formatBlockSpan(age)} ago`}
       </Cell>
       <Cell>
-        <LendingKeyText keyText={terms.borrowerKeyText} name={borrowerName} />
+        <LendingKey keyText={terms.borrowerKeyText} name={borrowerName} />
       </Cell>
       <Cell align='right'>{formatPrincipalAmount(terms.principalAmount)}</Cell>
       <Cell align='right'>{formatCollateralDisplay(terms.collateralAmount)}</Cell>

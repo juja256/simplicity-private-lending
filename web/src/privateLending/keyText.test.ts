@@ -60,6 +60,22 @@ describe('checkPastedKey', () => {
     expect(checkPastedKey(TEXT_1, codec, null, KEY_1)).toEqual({ state: 'own' })
   })
 
+  it('takes the 64 hex characters Profile copied before lk1', () => {
+    for (const input of [KEY_1, KEY_1.toUpperCase()]) {
+      expect(checkPastedKey(input, codec, KEY_1, undefined)).toEqual({
+        state: 'match',
+        pubkey: KEY_1,
+        keyText: TEXT_1,
+      })
+    }
+  })
+
+  it('refuses hex that is not an x-only key, and a short form', () => {
+    for (const input of ['00'.repeat(32), KEY_1.slice(1), shortKeyText(TEXT_1)]) {
+      expect(checkPastedKey(input, codec, KEY_1, undefined), input).toEqual({ state: 'invalid' })
+    }
+  })
+
   it('reports a Liquid address, a changed character and mixed case as invalid', () => {
     const cases = [
       'tlq1qq2xvpcvfup5j8zscjq05u2wxxjcyewk7979f3mmz5l7uw5pqmx6xf5xy50hsn6vhkm5euwt72x878eq6zxx2z0z676mna6kdq',

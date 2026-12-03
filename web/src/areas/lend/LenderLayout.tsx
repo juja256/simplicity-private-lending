@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import Logo from '@/components/brand/Logo'
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import { JadeUnlockModal } from '@/components/JadeUnlockModal'
-import LendingKeyText from '@/components/LendingKeyText'
+import LendingKey from '@/components/LendingKey'
 import ThemeSwitch from '@/components/ThemeSwitch'
 import WalletBalances from '@/components/WalletBalances'
 import { WalletButton } from '@/components/WalletButton'
@@ -38,7 +38,7 @@ function LenderIdentity() {
       {identity ? (
         <div className='flex min-w-0 flex-col gap-0.5'>
           <span className='text-muted text-xs'>Your lending key</span>
-          <LendingKeyText keyText={identity.keyText} name={ownName} />
+          <LendingKey keyText={identity.keyText} name={ownName} />
         </div>
       ) : isReady && privateCapable ? (
         <Skeleton className='h-9 w-40 rounded' />

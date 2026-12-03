@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
-import LendingKeyText from '@/components/LendingKeyText'
+import LendingKey from '@/components/LendingKey'
 import MessageField from '@/components/MessageField'
 import CreatePrivateOfferModal, {
   type PrivateOfferDraft,
@@ -326,7 +326,7 @@ export default function ProposalPage() {
         {lender && (
           <p className='text-muted flex flex-wrap items-baseline gap-x-2 text-xs'>
             Lender key
-            <LendingKeyText keyText={lender.keyText} />
+            <LendingKey keyText={lender.keyText} />
           </p>
         )}
       </header>

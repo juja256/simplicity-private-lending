@@ -1,7 +1,7 @@
 import { Skeleton, toast } from '@heroui/react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 
-import LendingKeyText from '@/components/LendingKeyText'
+import LendingKey from '@/components/LendingKey'
 import Notice from '@/components/Notice'
 import PairTermsSummary from '@/components/PairTermsSummary'
 import { UiButton } from '@/components/ui/UiButton'
@@ -75,7 +75,7 @@ function ProfileSection({ title, children }: { title: string; children: ReactNod
 }
 
 /** The session's lending key: its short form with "Copy key", then its whole `lk1` text. */
-function LendingKey({ name }: { name: string | undefined }) {
+function OwnLendingKey({ name }: { name: string | undefined }) {
   const identity = useLendingKeyIdentity()
 
   if (identity.isError) {
@@ -90,7 +90,7 @@ function LendingKey({ name }: { name: string | undefined }) {
   const { keyText } = identity.data
   return (
     <div className='flex flex-col gap-3'>
-      <LendingKeyText keyText={keyText} name={name} size='lg' />
+      <LendingKey keyText={keyText} name={name} copy='labelled' />
       <p className='text-muted font-mono text-xs break-all'>{keyText}</p>
     </div>
   )
@@ -302,7 +302,7 @@ export default function ProfilePage() {
       </header>
 
       <ProfileSection title='Lending key'>
-        <LendingKey name={verifiedName} />
+        <OwnLendingKey name={verifiedName} />
       </ProfileSection>
 
       {/* Without the key there is no entry to read: the key's section above says why, once. */}

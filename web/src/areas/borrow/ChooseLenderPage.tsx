@@ -2,7 +2,7 @@ import { buttonVariants, Skeleton } from '@heroui/react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
-import LendingKeyText from '@/components/LendingKeyText'
+import LendingKey from '@/components/LendingKey'
 import Notice from '@/components/Notice'
 import PairTermsSummary from '@/components/PairTermsSummary'
 import { UiButton } from '@/components/ui/UiButton'
@@ -67,7 +67,7 @@ function LenderRow({ lender, now }: { lender: Lender; now: number }) {
         </h2>
         <p className='text-muted flex flex-wrap items-baseline gap-x-2 text-xs'>
           Lender key
-          <LendingKeyText keyText={keyText} />
+          <LendingKey keyText={keyText} />
         </p>
       </div>
       <PairTermsSummary verifiedTerms={{ pairs: [pair] }} />

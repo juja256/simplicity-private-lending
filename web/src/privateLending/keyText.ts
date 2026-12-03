@@ -20,6 +20,9 @@ export type PastedKey =
   | { state: 'different'; pubkey: string; keyText: string }
   | { state: 'valid'; pubkey: string; keyText: string }
 
+/** 64 hex characters of either case: how keys were written before `lk1`. */
+const HEX_KEY = /^[0-9a-fA-F]{64}$/
+
 /** The x-only key (lowercase hex) and canonical text of `text`, or null if it is not a key. */
 function decode(text: string, codec: KeyCodec): { pubkey: string; keyText: string } | null {
   try {
@@ -30,8 +33,19 @@ function decode(text: string, codec: KeyCodec): { pubkey: string; keyText: strin
   }
 }
 
+/** The key written as 64 hex characters, or null if they are not an x-only key. */
+function decodeHex(text: string, codec: KeyCodec): { pubkey: string; keyText: string } | null {
+  const pubkey = text.toLowerCase()
+  try {
+    return { pubkey, keyText: codec.encodeLendingKey(pubkey) }
+  } catch {
+    return null
+  }
+}
+
 /**
- * Checks a pasted key, after trimming whitespace and line breaks. `expectedPubkey` is the
+ * Checks a pasted key, after trimming whitespace and line breaks: its `lk1` text, or the 64 hex
+ * characters Profile copied before `lk1` (never the short form). `expectedPubkey` is the
  * directory's key (x-only hex), or null with no directory entry: then a valid key is `valid`,
  * otherwise `match` or `different`. The wallet's own key is `own` whatever else holds.
  */
@@ -43,7 +57,7 @@ export function checkPastedKey(
 ): PastedKey {
   const text = input.trim()
   if (text === '') return { state: 'empty' }
-  const key = decode(text, codec)
+  const key = HEX_KEY.test(text) ? decodeHex(text, codec) : decode(text, codec)
   if (key === null) return { state: 'invalid' }
   if (ownPubkey !== undefined && key.pubkey === ownPubkey.toLowerCase()) return { state: 'own' }
   if (expectedPubkey === null) return { state: 'valid', ...key }
@@ -58,16 +72,11 @@ export type RouteKey =
   | { kind: 'legacy-hex'; keyText: string }
   | { kind: 'invalid' }
 
-const LEGACY_HEX = /^[0-9a-fA-F]{64}$/
-
 /** Reads the route's key. An old link's 64 hex characters (either case) give the text to redirect to. */
 export function parseRouteKey(param: string, codec: KeyCodec): RouteKey {
-  if (LEGACY_HEX.test(param)) {
-    try {
-      return { kind: 'legacy-hex', keyText: codec.encodeLendingKey(param.toLowerCase()) }
-    } catch {
-      return { kind: 'invalid' }
-    }
+  if (HEX_KEY.test(param)) {
+    const key = decodeHex(param, codec)
+    return key === null ? { kind: 'invalid' } : { kind: 'legacy-hex', keyText: key.keyText }
   }
   const key = decode(param, codec)
   return key === null ? { kind: 'invalid' } : { kind: 'key', ...key }
