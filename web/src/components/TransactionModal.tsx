@@ -3,6 +3,7 @@ import type { MutationStatus } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo } from 'react'
 
 import { getTxExplorerUrl } from '@/api/esplora/utils'
+import DetailsPanel from '@/components/DetailsPanel'
 import CheckIcon from '@/components/icons/CheckIcon'
 import CircleExclamationIcon from '@/components/icons/CircleExclamationIcon'
 import { UiButton } from '@/components/ui/UiButton'
@@ -30,20 +31,20 @@ interface TransactionModalProps {
 function StatusIcon({ status, isComplete }: { status: MutationStatus; isComplete: boolean }) {
   if (isComplete) {
     return (
-      <span className='bg-success/15 text-success flex size-10 items-center justify-center rounded-full'>
+      <span className='bg-private-tint text-private-text flex size-10 shrink-0 items-center justify-center rounded-full'>
         <CheckIcon className='size-5' />
       </span>
     )
   }
   if (status === 'error') {
     return (
-      <span className='bg-danger/15 text-danger flex size-10 items-center justify-center rounded-full'>
+      <span className='bg-warning-tint text-warning-text flex size-10 shrink-0 items-center justify-center rounded-full'>
         <CircleExclamationIcon className='size-5' />
       </span>
     )
   }
   return (
-    <span className='flex size-10 items-center justify-center'>
+    <span className='flex size-10 shrink-0 items-center justify-center'>
       <Spinner size='md' />
     </span>
   )
@@ -67,8 +68,9 @@ export function TransactionStatusTitle({
   return (
     <span className='flex items-center gap-3'>
       <StatusIcon status={status} isComplete={isComplete} />
+      {/* The eyebrow in the text face, under a title that may be in the display font. */}
       <span className='flex flex-col'>
-        <span className='text-sm font-normal'>{eyebrow}</span>
+        <span className='text-note text-muted font-sans font-normal'>{eyebrow}</span>
         <span>{statusTitle(status, isComplete)}</span>
       </span>
     </span>
@@ -116,8 +118,9 @@ export function TransactionBody({
             {
               label: 'Transaction ID',
               value: (
+                // A 44 px target (spec 7), in a row of its own.
                 <a
-                  className='text-private-ink underline'
+                  className='text-private-ink inline-flex min-h-11 items-center underline'
                   href={getTxExplorerUrl(txid)}
                   target='_blank'
                   rel='noopener noreferrer'
@@ -151,20 +154,9 @@ export function TransactionBody({
 
   return (
     <div className='flex flex-col gap-4'>
-      {rows.length > 0 && (
-        <div className='bg-surface-secondary flex flex-col rounded-xl p-6'>
-          {rows.map((row, index) => (
-            <div key={row.label} className={index > 0 ? 'border-separator mt-3 border-t pt-3' : ''}>
-              <div className='flex items-center justify-between text-sm'>
-                <span className='font-medium'>{row.label}</span>
-                <span className='font-medium'>{row.value}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {rows.length > 0 && <DetailsPanel rows={rows} />}
       {(status === 'pending' || status === 'error') && currentStepId && (
-        <div className='bg-surface-secondary rounded-xl p-6'>
+        <div className='bg-surface-quiet rounded-2xl px-4 py-4'>
           <TransactionStepper />
         </div>
       )}

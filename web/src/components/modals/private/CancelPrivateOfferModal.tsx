@@ -1,7 +1,7 @@
-import { Chip } from '@heroui/react'
 import { useMemo } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
+import StatusPill from '@/components/StatusPill'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { CANCEL_WEIGHT_UNITS } from '@/privateLending/actionWeights'
 import { borrowerNftOutpoint } from '@/privateLending/candidate'
@@ -57,9 +57,9 @@ export default function CancelPrivateOfferModal(props: PrivateOfferActionModalPr
       requires='pending_offer'
       title='Cancel your proposal'
       chip={
-        <Chip color={expired ? 'default' : 'warning'} variant='soft' size='sm'>
+        <StatusPill tone={expired ? 'neutral' : 'warning'}>
           {expired ? 'Expired' : 'Not accepted yet'}
-        </Chip>
+        </StatusPill>
       }
       label='Cancel proposal'
       variant='danger-soft'

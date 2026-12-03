@@ -23,7 +23,9 @@ export interface OfferAction {
 
 interface OfferActionShellProps {
   isOpen: boolean
+  /** The dialog's title, in the display font: the action, as its button names it. */
   title: ReactNode
+  /** The offer's state beside the title, as a `StatusPill`. */
   chip: ReactNode
   action?: OfferAction
   onClose: () => void
@@ -104,12 +106,13 @@ export default function OfferActionShell({
               isComplete={isComplete}
             />
           ) : (
-            <span className='flex items-center gap-3'>
-              {title}
-              {chip}
-            </span>
+            title
           )}
         </span>
+      }
+      // Beside the title, outside the dialog's name: the dialog is named by its action.
+      titleAside={
+        view.isTxActive ? undefined : <span className='animate-modal-view-in flex'>{chip}</span>
       }
       footer={
         view.isTxActive ? (

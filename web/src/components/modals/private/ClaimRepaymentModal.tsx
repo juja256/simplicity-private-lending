@@ -1,7 +1,7 @@
-import { Chip } from '@heroui/react'
 import { useMemo } from 'react'
 
 import { loanBookFigures } from '@/areas/lend/bookSummary'
+import StatusPill from '@/components/StatusPill'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { finalClaimWeightUnits } from '@/privateLending/actionWeights'
 import { closedLoanUtxo, unspentUtxo, utxoOutpoint } from '@/privateLending/candidate'
@@ -87,11 +87,7 @@ export default function ClaimRepaymentModal(props: PrivateOfferActionModalProps)
       kind='private_claim_repayment'
       requires={CLOSED_LOAN}
       title='Claim repayment'
-      chip={
-        <Chip color='accent' variant='soft' size='sm'>
-          Claim
-        </Chip>
-      }
+      chip={<StatusPill tone='good'>Claim</StatusPill>}
       label='Claim repayment'
       eyebrow='Claim repayment'
       summary={summary}

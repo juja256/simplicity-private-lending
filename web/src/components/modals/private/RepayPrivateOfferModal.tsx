@@ -1,4 +1,3 @@
-import { Chip } from '@heroui/react'
 import { useMemo, useState } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
@@ -7,6 +6,7 @@ import { loanAmounts } from '@/areas/borrow/proposalForm'
 import DetailsPanel from '@/components/DetailsPanel'
 import MessageField from '@/components/MessageField'
 import Notice from '@/components/Notice'
+import StatusPill from '@/components/StatusPill'
 import { UiTextField } from '@/components/ui/UiTextField'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
@@ -431,11 +431,7 @@ export default function RepayPrivateOfferModal(props: PrivateOfferActionModalPro
       kind={plan?.kind === 'installment' ? 'private_installment' : 'private_repay_offer'}
       requires='active_offer'
       title='Repay your loan'
-      chip={
-        <Chip color='success' variant='soft' size='sm'>
-          Active
-        </Chip>
-      }
+      chip={<StatusPill tone='good'>Active</StatusPill>}
       label={shownLabel}
       eyebrow={shownLabel}
       summary={summary}

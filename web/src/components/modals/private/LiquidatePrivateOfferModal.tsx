@@ -1,9 +1,9 @@
-import { Chip } from '@heroui/react'
 import { useMemo } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import Notice from '@/components/Notice'
+import StatusPill from '@/components/StatusPill'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { liquidationWeightUnits } from '@/privateLending/actionWeights'
 import { utxoOutpoint } from '@/privateLending/candidate'
@@ -91,11 +91,7 @@ export default function LiquidatePrivateOfferModal(props: PrivateOfferActionModa
       kind='private_liquidate_offer'
       requires='active_offer'
       title='Liquidate'
-      chip={
-        <Chip color='danger' variant='soft' size='sm'>
-          Liquidate
-        </Chip>
-      }
+      chip={<StatusPill tone='warning'>Liquidate</StatusPill>}
       label='Liquidate'
       variant='danger-soft'
       eyebrow='Liquidate'

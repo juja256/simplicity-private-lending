@@ -1,7 +1,7 @@
-import { Chip } from '@heroui/react'
 import { useMemo } from 'react'
 
 import { loanAmounts } from '@/areas/borrow/proposalForm'
+import StatusPill from '@/components/StatusPill'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { CLAIM_PRINCIPAL_WEIGHT_UNITS } from '@/privateLending/actionWeights'
@@ -57,9 +57,9 @@ export default function ClaimPrincipalModal(props: PrivateOfferActionModalProps)
       requires='principal'
       title='Receive your principal'
       chip={
-        <Chip color='accent' variant='soft' size='sm'>
+        <StatusPill tone='good'>
           {item.candidate.status === 'liquidated' ? 'Collateral taken' : 'Accepted'}
-        </Chip>
+        </StatusPill>
       }
       label={label}
       eyebrow={label}

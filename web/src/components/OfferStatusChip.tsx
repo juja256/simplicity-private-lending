@@ -1,38 +1,35 @@
-import { Chip, Spinner } from '@heroui/react'
+import { Spinner } from '@heroui/react'
+import type { ComponentProps } from 'react'
 
+import StatusPill from '@/components/StatusPill'
 import type { OfferStatus } from '@/privateLending/offerView'
 
-type ChipColor = 'success' | 'warning' | 'accent' | 'danger' | 'default'
+type Tone = ComponentProps<typeof StatusPill>['tone']
 
-const OFFER_STATUS_CHIP_CONFIG: Record<OfferStatus, { color: ChipColor; label: string }> = {
-  active: { color: 'success', label: 'Active' },
-  pending: { color: 'warning', label: 'Open proposal' },
-  repaid: { color: 'accent', label: 'Repaid' },
-  liquidated: { color: 'danger', label: 'Liquidated' },
-  cancelled: { color: 'default', label: 'Cancelled' },
-  claimed: { color: 'default', label: 'Claimed' },
+/** Each status in a pill's tone, mapped from the chip colours it had (spec 5.2's three tones). */
+const OFFER_STATUS_PILL: Record<OfferStatus, { tone: Tone; label: string }> = {
+  active: { tone: 'good', label: 'Active' },
+  pending: { tone: 'warning', label: 'Open proposal' },
+  repaid: { tone: 'good', label: 'Repaid' },
+  liquidated: { tone: 'warning', label: 'Liquidated' },
+  cancelled: { tone: 'neutral', label: 'Cancelled' },
+  claimed: { tone: 'neutral', label: 'Claimed' },
 }
 
 interface OfferStatusChipProps {
   status: OfferStatus
-  size?: 'sm' | 'md' | 'lg'
   isProcessing?: boolean
 }
 
-export function OfferStatusChip({ status, size = 'sm', isProcessing }: OfferStatusChipProps) {
+/** An offer's status as a `StatusPill`, or "Processing..." while its transaction waits. */
+export function OfferStatusChip({ status, isProcessing }: OfferStatusChipProps) {
   if (isProcessing) {
     return (
-      <Chip color='default' variant='soft' size={size}>
-        <Spinner size='sm' color='current' className='mr-1 size-3' />
+      <StatusPill tone='neutral' icon={<Spinner size='sm' color='current' className='size-3' />}>
         Processing...
-      </Chip>
+      </StatusPill>
     )
   }
-  const { color, label } = OFFER_STATUS_CHIP_CONFIG[status]
-  return (
-    <Chip color={color} variant='soft' size={size}>
-      <span className='mr-1 size-1.5 shrink-0 rounded-full bg-current' aria-hidden='true' />
-      {label}
-    </Chip>
-  )
+  const { tone, label } = OFFER_STATUS_PILL[status]
+  return <StatusPill tone={tone}>{label}</StatusPill>
 }

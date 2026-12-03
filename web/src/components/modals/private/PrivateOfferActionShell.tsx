@@ -100,7 +100,7 @@ function OfferDetails({
       {
         label: 'Interest',
         value: formatPrincipalAmount(terms.interest),
-        tooltip: 'The repayment minus the principal.',
+        note: 'The repayment minus the principal.',
       },
       {
         label: isBorrower ? 'Term ends at block' : 'Expiry block',

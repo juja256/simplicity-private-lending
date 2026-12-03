@@ -46,7 +46,8 @@ export default function LoanMessagesModal({ isOpen, item, onClose }: LoanMessage
       }}
       title='Messages'
     >
-      <div className='flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1'>
+      {/* The dialog's body scrolls a long thread, in a modal as in a drawer. */}
+      <div className='flex flex-col gap-4'>
         {error !== undefined && (
           <Notice role='alert'>
             The loan&apos;s later messages could not be read; the app tries again every 30 seconds:{' '}

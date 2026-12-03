@@ -6,7 +6,9 @@
 // Writes `screens/<path>-<width>-<theme>.png` (git-ignored) and prints each page's console errors
 // every control or link smaller than the 44 × 44 px target (spec section 7), and a page wider than
 // the window, which scrolls sideways. A link inside a paragraph is left out: WCAG 2.5.8 exempts
-// inline links. SCREENS_BASE_URL changes the server, `http://localhost:5173` by default.
+// inline links. So is a visually hidden control, clipped to nothing for screen readers only, such
+// as react-aria's "Dismiss" in a dialog: no pointer can reach it. SCREENS_BASE_URL changes the
+// server, `http://localhost:5173` by default.
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -61,6 +63,12 @@ try {
               const style = getComputedStyle(element)
               const visible = box.width > 0 && box.height > 0 && style.visibility !== 'hidden'
               if (!visible || (box.width >= min && box.height >= min)) return []
+              // Visually hidden, as `sr-only` or react-aria's VisuallyHidden clip it, itself or
+              // through an ancestor: for screen readers only, not a pointer target.
+              for (let node: Element | null = element; node; node = node.parentElement) {
+                const { clip, clipPath } = getComputedStyle(node)
+                if (clipPath === 'inset(50%)' || clip === 'rect(0px, 0px, 0px, 0px)') return []
+              }
               const name =
                 element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 40) ?? ''
               return [

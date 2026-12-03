@@ -1,6 +1,5 @@
-import { Chip } from '@heroui/react'
-
 import LendingKey from '@/components/LendingKey'
+import StatusPill from '@/components/StatusPill'
 import type { LoanMessage } from '@/privateLending/loanMessages'
 import { MESSAGE_NOTE, shownMessage } from '@/privateLending/messages'
 
@@ -55,11 +54,7 @@ export function MessageEntry({ message, sender }: { message: LoanMessage; sender
         <span className='text-foreground text-sm font-medium'>{messagePhaseLabel(message)}</span>
         <LendingKey keyText={sender.keyText} name={sender.name} />
         {sender.isYou && <span className='text-muted text-xs'>(you)</span>}
-        {message.state === 'unverified' && (
-          <Chip color='warning' variant='soft' size='sm'>
-            Unverified
-          </Chip>
-        )}
+        {message.state === 'unverified' && <StatusPill tone='warning'>Unverified</StatusPill>}
       </header>
       <MessageText text={message.text} />
       {message.state === 'unverified' && (

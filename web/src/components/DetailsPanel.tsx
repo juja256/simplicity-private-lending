@@ -1,63 +1,36 @@
-import { Tooltip } from '@heroui/react'
 import type { ReactNode } from 'react'
 
 import CopyButton from '@/components/CopyButton'
-import CircleInfoIcon from '@/components/icons/CircleInfoIcon'
 
 export interface DetailRow {
   label: string
   value: ReactNode
   copyValue?: string
-  tooltip?: string
-  multilineTooltip?: boolean
+  /** Under the row, such as what the figure is made of. */
+  note?: string
 }
 
-interface DetailsPanelProps {
-  title?: string
-  rows: DetailRow[]
-  bordered?: boolean
-}
-
-export default function DetailsPanel({ title, rows, bordered }: DetailsPanelProps) {
+/**
+ * A transaction's details, a label and its figure per row, as Review's rows show them: the label
+ * muted, the figure in semibold tabular figures, in a quiet well. The label comes first and the
+ * value right after it, so the row reads as one.
+ */
+export default function DetailsPanel({ rows }: { rows: DetailRow[] }) {
   return (
-    <section
-      className={`bg-surface-secondary flex flex-col gap-3 rounded-xl p-6 ${
-        bordered ? 'border-danger border' : ''
-      }`}
-    >
-      {title && <h4 className='text-muted text-xs'>{title}</h4>}
-      <div className='flex flex-col'>
-        {rows.map((row, i) => (
-          <div
-            key={row.label}
-            className={`flex items-center justify-between gap-3 py-3 text-sm ${
-              i > 0 ? 'border-separator border-t' : ''
-            }`}
-          >
-            <span className='text-foreground inline-flex min-w-0 items-center gap-1 font-medium'>
-              {row.label}
-              {row.tooltip && (
-                <Tooltip delay={0}>
-                  <Tooltip.Trigger className='text-muted inline-flex shrink-0 cursor-help'>
-                    <CircleInfoIcon className='size-3' />
-                  </Tooltip.Trigger>
-                  <Tooltip.Content
-                    className={`text-muted ${
-                      row.multilineTooltip ? 'whitespace-pre' : 'max-w-64 break-normal!'
-                    }`}
-                  >
-                    {row.tooltip}
-                  </Tooltip.Content>
-                </Tooltip>
-              )}
-            </span>
-            <span className='flex shrink-0 items-center gap-1 font-medium'>
-              {row.value}
-              {row.copyValue && <CopyButton value={row.copyValue} />}
-            </span>
-          </div>
-        ))}
-      </div>
-    </section>
+    <dl className='bg-surface-quiet flex flex-col gap-3 rounded-2xl px-4 py-3.5 tabular-nums'>
+      {rows.map(row => (
+        <div
+          key={row.label}
+          className='flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-0.5'
+        >
+          <dt className='text-muted'>{row.label}</dt>
+          <dd className='text-foreground flex min-w-0 items-center gap-1 font-semibold'>
+            {row.value}
+            {row.copyValue && <CopyButton value={row.copyValue} />}
+          </dd>
+          {row.note && <dd className='text-note text-muted basis-full'>{row.note}</dd>}
+        </div>
+      ))}
+    </dl>
   )
 }

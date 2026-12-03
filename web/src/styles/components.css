@@ -74,6 +74,30 @@
     opacity: 1;
   }
 
+  /* Dialogs, as modals and as drawers (spec 6.4): the title in the display font, the body in body
+     ink at the interface size, and the close button a 44 px circle (spec 7), quiet as HeroUI's.
+     Set here, not as classes on the slots: HeroUI merges slot classes with tailwind-merge, which
+     reads `text-section` and `text-ui` as colours and drops them beside a colour. */
+  .modal__heading,
+  .drawer__heading {
+    @apply font-display text-section font-semibold;
+  }
+
+  .modal__body,
+  .drawer__body {
+    @apply text-ui text-ink-body;
+  }
+
+  .modal__close-trigger,
+  .drawer__close-trigger {
+    @apply size-11 rounded-full;
+  }
+
+  /* The drawer's handle in the line colour: HeroUI's divider hardly shows on the dark surface. */
+  .drawer__handle > [data-slot='drawer-handle-bar'] {
+    @apply bg-line;
+  }
+
   .input:where(:focus, :focus-visible, [data-focused='true'], [data-focus-visible='true']) {
     --field-shadow: 0 0 #0000;
   }

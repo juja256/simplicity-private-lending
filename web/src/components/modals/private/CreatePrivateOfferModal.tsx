@@ -1,4 +1,3 @@
-import { Chip } from '@heroui/react'
 import { useMemo } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
@@ -6,6 +5,7 @@ import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import DetailsPanel, { type DetailRow } from '@/components/DetailsPanel'
 import LendingKey from '@/components/LendingKey'
 import Notice from '@/components/Notice'
+import StatusPill from '@/components/StatusPill'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { buildPrivateCreation } from '@/privateLending/flows/creation'
 import { usePrivateFlowDeps } from '@/privateLending/hooks/usePrivateFlowDeps'
@@ -141,7 +141,7 @@ export default function CreatePrivateOfferModal({
       {
         label: 'Lender key',
         value: <LendingKey keyText={draft.lender.keyText} name={draft.lender.name} />,
-        tooltip: 'Compare it with the lender before you sign.',
+        note: 'Compare it with the lender before you sign.',
       },
       { label: 'Collateral', value: formatCollateralDisplay(draft.collateralAmount) },
       { label: 'You receive', value: formatPrincipalAmount(draft.principalAmount) },
@@ -149,7 +149,7 @@ export default function CreatePrivateOfferModal({
       {
         label: 'Interest',
         value: formatPrincipalAmount(draft.repaymentAmount - draft.principalAmount),
-        tooltip: 'The repayment minus the principal.',
+        note: 'The repayment minus the principal.',
       },
       {
         label: 'Term ends at block',
@@ -174,11 +174,7 @@ export default function CreatePrivateOfferModal({
     <PrivateTxShell
       isOpen={isOpen}
       title='Send your proposal'
-      chip={
-        <Chip color='warning' variant='soft' size='sm'>
-          New
-        </Chip>
-      }
+      chip={<StatusPill tone='warning'>New</StatusPill>}
       label='Lock collateral and send'
       eyebrow='Lock collateral and send'
       summary={summary}

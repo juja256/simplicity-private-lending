@@ -6,10 +6,13 @@ import { Link } from 'react-router-dom'
 
 import Logo from '@/components/brand/Logo'
 import LogoLockup from '@/components/brand/LogoLockup'
+import DetailsPanel from '@/components/DetailsPanel'
 import Figure from '@/components/Figure'
 import CheckIcon from '@/components/icons/CheckIcon'
 import KeyCheck from '@/components/KeyCheck'
 import LendingKey from '@/components/LendingKey'
+import PrivateTxShell from '@/components/modals/private/PrivateTxShell'
+import { OfferStatusChip } from '@/components/OfferStatusChip'
 import OutsiderView from '@/components/OutsiderView'
 import PrivacyTag from '@/components/PrivacyTag'
 import StatusPill from '@/components/StatusPill'
@@ -18,6 +21,7 @@ import ThemeSwitch from '@/components/ThemeSwitch'
 import { getStandardTransactionSteps } from '@/components/TransactionStepper/transactionSteps'
 import PrivateTxPanel from '@/components/tx/PrivateTxPanel'
 import { UiButton } from '@/components/ui/UiButton'
+import { UiTextField } from '@/components/ui/UiTextField'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useKeyCheck } from '@/hooks/useKeyCheck'
 import {
@@ -115,15 +119,12 @@ const collateralText = (coins: string) =>
 const FAKE_TXID = 'f00d'.repeat(16)
 
 /**
- * The in-page transaction panel on a fake run: it steps through the stepper, about two seconds a
- * step, and resolves to `FAKE_TXID`. "Done" starts it over, and the link below checks that leaving
- * the page waits for the run. Inside the app's providers, which the panel needs and this page is
- * outside of.
+ * A fake run, through the stepper about two seconds a step, that resolves to `FAKE_TXID`. Inside
+ * the app's providers, which the stepper needs and this page is outside of.
  */
-function TxPanelDemo() {
+function useFakeExecute(): () => Promise<{ txid: string }> {
   const { startTxProgress } = useTxProgress()
-  const [round, setRound] = useState(0)
-  const execute = async () => {
+  return async () => {
     const advance = startTxProgress(getStandardTransactionSteps(null))
     await advance('signing')
     await advance('finalizing')
@@ -131,6 +132,15 @@ function TxPanelDemo() {
     await delay(2000)
     return { txid: FAKE_TXID }
   }
+}
+
+/**
+ * The in-page transaction panel on a fake run. "Done" starts it over, and the link below checks
+ * that leaving the page waits for the run.
+ */
+function TxPanelDemo() {
+  const execute = useFakeExecute()
+  const [round, setRound] = useState(0)
 
   return (
     <div className='flex w-full max-w-md flex-col gap-3'>
@@ -166,6 +176,55 @@ function TxPanelDemo() {
         wait.
       </p>
     </div>
+  )
+}
+
+/**
+ * A transaction dialog on a fake run, as the loan book's Liquidate opens it: a bottom drawer
+ * below 640 px, a centred modal from there, and the kind it opened as while it stays open. While
+ * the run lasts, nothing dismisses it. The field keeps its own text, inside the dialog, so the
+ * text survives only if the dialog is not remounted, such as by a resize.
+ */
+function DialogDemo() {
+  const execute = useFakeExecute()
+  const [isOpen, setIsOpen] = useState(false)
+
+  return (
+    <>
+      <UiButton variant='secondary' onPress={() => setIsOpen(true)}>
+        Open a dialog
+      </UiButton>
+      <PrivateTxShell
+        isOpen={isOpen}
+        title='Liquidate'
+        chip={<StatusPill tone='warning'>Overdue by 3 days</StatusPill>}
+        label='Liquidate'
+        variant='danger-soft'
+        eyebrow='Liquidate'
+        summary={[{ label: 'You take', value: collateralText('0.12') }]}
+        execute={execute}
+        onClose={() => setIsOpen(false)}
+      >
+        <DetailsPanel
+          rows={[
+            { label: 'Borrower', value: <LendingKey keyText={TEXT_2} /> },
+            { label: 'Collateral', value: collateralText('0.12') },
+            { label: 'Principal', value: principalText('5000') },
+            {
+              label: 'Interest',
+              value: principalText('80.14'),
+              note: 'The repayment minus the principal.',
+            },
+            { label: 'Expiry block', value: '#2,843,862' },
+            { label: 'Status', value: <OfferStatusChip status='active' /> },
+          ]}
+        />
+        <UiTextField
+          label='Note'
+          description='A demo field: its text stays when the window is resized.'
+        />
+      </PrivateTxShell>
+    </>
   )
 }
 
@@ -299,14 +358,17 @@ export default function ComponentsPage() {
         </div>
       </Section>
 
-      <Section title='Transaction panel'>
-        {/* A block, as the providers wrap the panel in one that would shrink to it in a row. */}
-        <div className='w-full'>
-          <AppProviders>
+      {/* One set of the app's providers for both demos, which need them. */}
+      <AppProviders>
+        <div className='flex flex-col gap-10'>
+          <Section title='Transaction panel'>
             <TxPanelDemo />
-          </AppProviders>
+          </Section>
+          <Section title='Dialog'>
+            <DialogDemo />
+          </Section>
         </div>
-      </Section>
+      </AppProviders>
 
       <Section title='Logo'>
         <Logo />

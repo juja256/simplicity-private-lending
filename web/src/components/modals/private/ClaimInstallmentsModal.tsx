@@ -1,7 +1,6 @@
-import { Chip } from '@heroui/react'
-
 import { useAmountFormat } from '@/areas/lend/amountFormat'
 import { claimLabel } from '@/areas/lend/loanBook'
+import StatusPill from '@/components/StatusPill'
 import { installmentClaimWeightUnits } from '@/privateLending/actionWeights'
 import { utxoOutpoint } from '@/privateLending/candidate'
 import {
@@ -78,11 +77,7 @@ export default function ClaimInstallmentsModal(props: PrivateOfferActionModalPro
       kind='private_claim_installments'
       requires='active_offer'
       title={name}
-      chip={
-        <Chip color='success' variant='soft' size='sm'>
-          Active
-        </Chip>
-      }
+      chip={<StatusPill tone='good'>Active</StatusPill>}
       label={name}
       eyebrow={name}
       summary={summary}
