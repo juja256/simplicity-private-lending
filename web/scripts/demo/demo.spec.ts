@@ -225,7 +225,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   const lender = await lenderContext.newPage()
   const borrower = await borrowerContext.newPage()
   const lenderNavigation = lender.getByRole('navigation', { name: 'Lender console' })
-  const sidebar = lender.getByRole('complementary').filter({ has: lenderNavigation })
+  const topBar = lender.getByRole('banner').filter({ has: lenderNavigation })
   const lenderNav = (name: string) => lenderNavigation.getByRole('link', { name })
   const borrowerSteps = (name: string) =>
     borrower.getByRole('navigation', { name: 'Borrowing steps' }).getByRole('link', { name })
@@ -235,10 +235,10 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await lender.goto('/lend/profile')
     await connectSeedWallet(lender, env.lenderMnemonic)
     // The header names the key by its short form, and the signer on the wallet button.
-    await expect(sidebar.getByText(shortKeyText(lendingKeys.lender), { exact: true })).toBeVisible({
+    await expect(topBar.getByText(shortKeyText(lendingKeys.lender), { exact: true })).toBeVisible({
       timeout: 2 * MINUTE,
     })
-    await expect(sidebar.getByRole('button', { name: 'Seed phrase' })).toBeVisible()
+    await expect(topBar.getByRole('button', { name: 'Seed phrase' })).toBeVisible()
 
     const publish = lender.getByRole('button', { name: 'Sign and publish' })
     await expect(publish).toBeVisible({ timeout: 2 * MINUTE })
@@ -250,7 +250,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     }
     await publish.click()
     await expect(lender.getByText('Profile published')).toBeVisible({ timeout: 2 * MINUTE })
-    await expect(sidebar.getByText(LENDER_NAME, { exact: true })).toBeVisible({
+    await expect(topBar.getByText(LENDER_NAME, { exact: true })).toBeVisible({
       timeout: 2 * MINUTE,
     })
     await shot(lender, 'lend-profile-published')
@@ -274,16 +274,16 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     }
     await shot(lender, 'lend-profile-prefilled')
 
-    // Desktop first: the sidebar beside the work area; under 1024 px, a bar above it.
+    // The top bar sits above the work area on a desktop, and still at 900 px, where it wraps.
     const main1280 = (await lender.getByRole('main').boundingBox())!
-    const side1280 = (await sidebar.boundingBox())!
-    expect(side1280.x + side1280.width).toBeLessThanOrEqual(main1280.x + 1)
+    const bar1280 = (await topBar.boundingBox())!
+    expect(bar1280.y + bar1280.height).toBeLessThanOrEqual(main1280.y + 1)
     await lender.setViewportSize({ width: 900, height: 800 })
     await expect
       .poll(async () => {
-        const side = (await sidebar.boundingBox())!
+        const bar = (await topBar.boundingBox())!
         const main = (await lender.getByRole('main').boundingBox())!
-        return side.y + side.height <= main.y + 1 && side.width >= 899
+        return bar.y + bar.height <= main.y + 1
       })
       .toBe(true)
     await expectNoHorizontalScroll(lender, 'the lender console at 900 px')

@@ -4,9 +4,9 @@
 //   pnpm exec tsx scripts/screens.ts / /dev/components
 //
 // Writes `screens/<path>-<width>-<theme>.png` (git-ignored) and prints each page's console errors
-// every control smaller than the 44 × 44 px target (spec section 7), and a page wider than the
-// window, which scrolls sideways. SCREENS_BASE_URL changes the server, `http://localhost:5173` by
-// default.
+// every control or link smaller than the 44 × 44 px target (spec section 7), and a page wider than
+// the window, which scrolls sideways. A link inside a paragraph is left out: WCAG 2.5.8 exempts
+// inline links. SCREENS_BASE_URL changes the server, `http://localhost:5173` by default.
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -17,7 +17,7 @@ const WIDTHS = [390, 1280]
 const THEMES = ['light', 'dark'] as const
 const OUT_DIR = path.resolve(import.meta.dirname, '../screens')
 const CONTROLS =
-  'button, [role=button], input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea'
+  'button, [role=button], input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea, a[href]'
 const MIN_TARGET = 44
 
 const paths = process.argv.slice(2)
@@ -55,6 +55,8 @@ try {
           CONTROLS,
           (elements, min) =>
             elements.flatMap(element => {
+              // An inline link, in a sentence, is exempt (WCAG 2.5.8).
+              if (element.tagName === 'A' && element.closest('p') !== null) return []
               const box = element.getBoundingClientRect()
               const style = getComputedStyle(element)
               const visible = box.width > 0 && box.height > 0 && style.visibility !== 'hidden'

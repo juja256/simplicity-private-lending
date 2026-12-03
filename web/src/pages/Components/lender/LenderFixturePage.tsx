@@ -1,0 +1,69 @@
+// The lender console's screens on fixed data, for checking them by eye and with
+// `scripts/screens.ts` without a wallet or an indexer. Registered only in development (App.tsx),
+// outside the app's providers: a screen's view here takes its data as props.
+import type { ComponentType } from 'react'
+import { useParams } from 'react-router-dom'
+
+import { consoleTabs } from '@/areas/lend/consoleTabs'
+import LenderTopBar from '@/areas/lend/LenderTopBar'
+import { WalletFigures } from '@/areas/lend/WalletSummary'
+import { UiButton } from '@/components/ui/UiButton'
+import { RoutePath } from '@/constants/routes'
+
+import {
+  FIXTURE_LENDER,
+  FIXTURE_WAITING,
+  FIXTURE_WALLET,
+  isLenderScreen,
+  type LenderScreen,
+} from './fixtures'
+
+/** Each screen's view on the fixtures; a screen not listed shows a placeholder. */
+const SCREEN_VIEWS: Partial<Record<LenderScreen, ComponentType>> = {}
+
+/**
+ * The fixture behind each tab, so the tab of the screen shown is active. Review is a proposal's
+ * own page, under Proposals, as `/lend/proposals/:offerTxid` is in the console.
+ */
+function fixtureScreenOf(to: RoutePath, screen: LenderScreen | undefined): LenderScreen {
+  if (to === RoutePath.LendLoans) return 'loans'
+  if (to === RoutePath.LendProfile) return 'profile'
+  return screen === 'review' ? 'review' : 'proposals'
+}
+
+export default function LenderFixturePage() {
+  const param = useParams().screen
+  const screen = isLenderScreen(param) ? param : undefined
+  const View = screen && SCREEN_VIEWS[screen]
+  // Dev paths in place of the console's, which only these fixtures use.
+  const tabs = consoleTabs(FIXTURE_WAITING).map(tab => ({
+    ...tab,
+    to: `/dev/lend/${fixtureScreenOf(tab.to, screen)}` as RoutePath,
+  }))
+
+  return (
+    <div className='bg-background text-foreground min-h-screen'>
+      <LenderTopBar
+        tabs={tabs}
+        identity={FIXTURE_LENDER}
+        wallet={
+          <WalletFigures
+            principal={FIXTURE_WALLET.principal}
+            collateral={FIXTURE_WALLET.collateral}
+          >
+            <UiButton variant='secondary'>{FIXTURE_WALLET.signer}</UiButton>
+          </WalletFigures>
+        }
+      />
+      <main className='mx-auto w-full max-w-[1240px] px-4 py-7 sm:px-8 sm:py-9'>
+        {View ? (
+          <View />
+        ) : (
+          <p className='bg-surface text-muted rounded-3xl px-6 py-12 text-center'>
+            No fixture for this screen yet
+          </p>
+        )}
+      </main>
+    </div>
+  )
+}

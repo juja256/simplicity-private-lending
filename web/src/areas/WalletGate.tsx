@@ -7,7 +7,7 @@ import { useWallet } from '@/providers/wallet/useWallet'
 
 function GateMessage({ children }: { children: ReactNode }) {
   return (
-    <div className='bg-surface-secondary flex flex-col items-center gap-4 rounded-2xl px-4 py-12 text-center sm:px-12'>
+    <div className='bg-surface flex flex-col items-center gap-4 rounded-3xl px-4 py-12 text-center sm:px-12'>
       {children}
     </div>
   )

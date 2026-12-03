@@ -1,112 +1,75 @@
-import { Skeleton } from '@heroui/react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useMemo } from 'react'
+import { Link, Outlet } from 'react-router-dom'
 
-import Logo from '@/components/brand/Logo'
+import { useBlockHeight } from '@/api/esplora/hooks'
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import { JadeUnlockModal } from '@/components/JadeUnlockModal'
-import LendingKey from '@/components/LendingKey'
-import ThemeSwitch from '@/components/ThemeSwitch'
-import WalletBalances from '@/components/WalletBalances'
-import { WalletButton } from '@/components/WalletButton'
 import { RoutePath } from '@/constants/routes'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
+import { usePrivateOffers } from '@/privateLending/hooks/usePrivateOffers'
+import { isOpenedOffer } from '@/privateLending/offerView'
 import { useWallet } from '@/providers/wallet/useWallet'
 
 import { NetworkNote } from '../NetworkNote'
-
-const SECTIONS = [
-  { to: RoutePath.LendProposals, label: 'Proposals' },
-  { to: RoutePath.LendLoans, label: 'Loan book' },
-  { to: RoutePath.LendProfile, label: 'Profile' },
-]
+import { bookSummary } from './bookSummary'
+import { consoleTabs } from './consoleTabs'
+import LenderTopBar from './LenderTopBar'
+import WalletSummary from './WalletSummary'
 
 const FOCUS_RING =
   'focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2'
 
 /**
- * The connected lender: its directory name and lending key, its wallet's balance, and the
- * wallet button.
+ * The connected lender for the top bar: the name its verified entry signed (an entry that did
+ * not verify shows the key alone) and its lending key; loading while a wallet that can lend reads
+ * its key.
  */
-function LenderIdentity() {
+function useBarIdentity() {
   const { isReady, privateCapable } = useWallet()
   const { identity, own } = useDirectory({ ownEntry: true })
-  // The name the key signed: an entry that did not verify shows the key alone.
-  const ownName = own?.check?.status === 'verified' ? own.entry?.display_name : undefined
+  const name = own?.check?.status === 'verified' ? own.entry?.display_name : undefined
 
-  return (
-    <div className='flex min-w-0 flex-wrap items-center gap-3 lg:flex-col lg:items-stretch'>
-      {identity ? (
-        <div className='flex min-w-0 flex-col gap-0.5'>
-          <span className='text-muted text-xs'>Your lending key</span>
-          <LendingKey keyText={identity.keyText} name={ownName} />
-        </div>
-      ) : isReady && privateCapable ? (
-        <Skeleton className='h-9 w-40 rounded' />
-      ) : null}
-      <WalletBalances />
-      <div className='flex items-center gap-2'>
-        <WalletButton showSigner />
-        <ThemeSwitch />
-      </div>
-    </div>
-  )
+  if (identity) return { name, keyText: identity.keyText }
+  return isReady && privateCapable ? ('loading' as const) : undefined
 }
 
 /**
- * The lender console: a sidebar with the console's sections on `--background`, the work area on
- * `--surface`. Under 1024 px the sidebar becomes a bar above the work area.
+ * The proposals that wait, as Proposals' title counts them (`bookSummary(…).waiting`): undefined
+ * until the scan answers.
+ */
+function useWaiting(): number | undefined {
+  const offers = usePrivateOffers()
+  const { data: tipHeight } = useBlockHeight()
+  const opened = useMemo(() => offers.data?.lending.filter(isOpenedOffer), [offers.data])
+  return opened === undefined ? undefined : bookSummary(opened, tipHeight).waiting
+}
+
+/**
+ * The lender console: the top bar with the console's tabs, the work area under it on
+ * `--background`, and a footer with the way to the borrower side and the network.
  */
 export default function LenderLayout() {
+  const identity = useBarIdentity()
+  const waiting = useWaiting()
+
   return (
-    <div className='bg-surface text-foreground min-h-screen lg:grid lg:grid-cols-[224px_minmax(0,1fr)]'>
-      <aside className='bg-background border-separator flex flex-col gap-4 border-b p-4 lg:sticky lg:top-0 lg:h-screen lg:gap-8 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-6'>
-        <div className='flex flex-wrap items-center justify-between gap-4 lg:flex-col lg:items-stretch lg:gap-6'>
-          <Link
-            to={RoutePath.Landing}
-            className={`flex flex-col items-start gap-1.5 rounded-sm ${FOCUS_RING}`}
-          >
-            <Logo />
-            <span className='text-muted text-sm'>Lender console</span>
-          </Link>
-          <LenderIdentity />
-        </div>
+    <div className='bg-background text-foreground flex min-h-screen flex-col'>
+      <LenderTopBar tabs={consoleTabs(waiting)} identity={identity} wallet={<WalletSummary />} />
 
-        <nav aria-label='Lender console'>
-          <ul className='flex flex-wrap gap-1 lg:flex-col'>
-            {SECTIONS.map(({ to, label }) => (
-              <li key={to}>
-                <NavLink
-                  to={to}
-                  className={({ isActive }) =>
-                    `block rounded-lg px-3 py-2 text-sm transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
-                      isActive
-                        ? 'bg-surface text-foreground font-medium shadow-sm'
-                        : 'text-muted hover:bg-default hover:text-foreground'
-                    }`
-                  }
-                >
-                  {label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <div className='flex flex-wrap items-center justify-between gap-3 lg:mt-auto lg:flex-col lg:items-start'>
-          <Link
-            to={RoutePath.Borrow}
-            className={`text-private-ink inline-flex items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}
-          >
-            Borrower side
-            <ArrowRightIcon className='size-4' />
-          </Link>
-          <NetworkNote />
-        </div>
-      </aside>
-
-      <main className='min-w-0 px-4 py-6 sm:px-8 lg:px-10 lg:py-8'>
+      <main className='mx-auto w-full max-w-[1240px] px-4 py-7 sm:px-8 sm:py-9'>
         <Outlet />
       </main>
+
+      <footer className='mx-auto mt-auto flex w-full max-w-[1240px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-6 sm:px-8'>
+        <Link
+          to={RoutePath.Borrow}
+          className={`text-private-ink inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}
+        >
+          Borrower side
+          <ArrowRightIcon className='size-4' />
+        </Link>
+        <NetworkNote />
+      </footer>
       <JadeUnlockModal />
     </div>
   )

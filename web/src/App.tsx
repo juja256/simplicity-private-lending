@@ -132,14 +132,21 @@ const router = createBrowserRouter([
       },
       // The old single app: `/app` and its pages lead to the landing page and its two entrances.
       { path: '/app/*', element: <Navigate to={RoutePath.Landing} replace /> },
-      // The components page, in development only: a build drops this branch, the page's module
-      // with it, so the path is in no RoutePath.
+      // The components page and the lender console's fixtures, in development only: a build drops
+      // this branch, the pages' modules with it, so the paths are in no RoutePath. The fixtures
+      // need no wallet, so no WalletGate.
       ...(import.meta.env.DEV
         ? [
             {
               path: '/dev/components',
               lazy: async () => ({
                 Component: (await import('./pages/Components/ComponentsPage')).default,
+              }),
+            },
+            {
+              path: '/dev/lend/:screen',
+              lazy: async () => ({
+                Component: (await import('./pages/Components/lender/LenderFixturePage')).default,
               }),
             },
           ]
