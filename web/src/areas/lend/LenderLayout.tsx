@@ -1,6 +1,7 @@
 import { Skeleton } from '@heroui/react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 
+import Logo from '@/components/brand/Logo'
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import { JadeUnlockModal } from '@/components/JadeUnlockModal'
 import LendingKeyText from '@/components/LendingKeyText'
@@ -60,8 +61,11 @@ export default function LenderLayout() {
     <div className='bg-surface text-foreground min-h-screen lg:grid lg:grid-cols-[224px_minmax(0,1fr)]'>
       <aside className='bg-background border-separator flex flex-col gap-4 border-b p-4 lg:sticky lg:top-0 lg:h-screen lg:gap-8 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-6'>
         <div className='flex flex-wrap items-center justify-between gap-4 lg:flex-col lg:items-stretch lg:gap-6'>
-          <Link to={RoutePath.Landing} className={`flex flex-col rounded-sm ${FOCUS_RING}`}>
-            <span className='text-base font-semibold'>Simplicity Lending</span>
+          <Link
+            to={RoutePath.Landing}
+            className={`flex flex-col items-start gap-1.5 rounded-sm ${FOCUS_RING}`}
+          >
+            <Logo />
             <span className='text-muted text-sm'>Lender console</span>
           </Link>
           <LenderIdentity />

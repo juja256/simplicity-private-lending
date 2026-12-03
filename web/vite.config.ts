@@ -77,7 +77,7 @@ export default defineConfig(({ command, mode }) => {
     // `pnpm test`: the pure rules, in Node. Checks that need the chain are `pnpm e2e:private`.
     test: {
       environment: 'node',
-      include: ['src/**/*.test.ts'],
+      include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     },
   }
 })

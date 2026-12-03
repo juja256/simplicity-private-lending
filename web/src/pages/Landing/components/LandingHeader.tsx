@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import Logo from '@/components/brand/Logo'
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import ArrowSquareOutIcon from '@/components/icons/ArrowSquareOutIcon'
 import MenuIcon from '@/components/icons/MenuIcon'
@@ -71,17 +72,14 @@ export function LandingHeader() {
               isScrolled ? 'scale-75' : 'scale-100'
             }`}
           >
-            <div className='flex items-center gap-2'>
-              <h1 className='text-3xl leading-none font-black tracking-tight uppercase sm:text-4xl lg:text-[43px] lg:leading-10'>
-                Lending
+            <div className='flex items-center gap-3'>
+              <h1>
+                <Logo />
               </h1>
               <Chip color='accent' variant='primary' size='sm'>
                 Beta
               </Chip>
             </div>
-            <span className='text-foreground text-xs font-medium tracking-[0.12em] uppercase whitespace-nowrap sm:tracking-[0.16em]'>
-              powered by Simplicity
-            </span>
           </Link>
 
           <div className='flex items-center gap-2 sm:gap-3'>

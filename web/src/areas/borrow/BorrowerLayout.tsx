@@ -1,5 +1,6 @@
 import { Link, Outlet, useMatch } from 'react-router-dom'
 
+import Logo from '@/components/brand/Logo'
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import { JadeUnlockModal } from '@/components/JadeUnlockModal'
 import ThemeSwitch from '@/components/ThemeSwitch'
@@ -85,8 +86,11 @@ export default function BorrowerLayout() {
       <div className='mx-auto flex min-h-screen w-full max-w-140 flex-col gap-6 px-4 py-6'>
         <header className='flex flex-col gap-4'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
-            <Link to={RoutePath.Landing} className={`flex flex-col rounded-sm ${FOCUS_RING}`}>
-              <span className='text-base font-semibold'>Simplicity Lending</span>
+            <Link
+              to={RoutePath.Landing}
+              className={`flex flex-col items-start gap-1.5 rounded-sm ${FOCUS_RING}`}
+            >
+              <Logo />
               <span className='text-muted text-sm'>Borrow</span>
             </Link>
             <div className='flex items-center gap-2'>
