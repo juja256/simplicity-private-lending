@@ -26,7 +26,8 @@ import PrivateOfferActionShell, {
 
 /**
  * The lender takes the collateral of an expired loan, burning its lender NFT, and sweeps the
- * installments it has not claimed that open with its key.
+ * installments it has not claimed that open with its key. "Liquidate" on the row, the confirm
+ * button and the result (spec 5.6).
  */
 export default function LiquidatePrivateOfferModal(props: PrivateOfferActionModalProps) {
   const { terms } = props.item
@@ -89,15 +90,15 @@ export default function LiquidatePrivateOfferModal(props: PrivateOfferActionModa
       {...props}
       kind='private_liquidate_offer'
       requires='active_offer'
-      title='Liquidate private offer'
+      title='Liquidate'
       chip={
         <Chip color='danger' variant='soft' size='sm'>
           Liquidate
         </Chip>
       }
-      label='Liquidate and claim collateral'
+      label='Liquidate'
       variant='danger-soft'
-      eyebrow='Liquidate private offer'
+      eyebrow='Liquidate'
       summary={summary}
       disabled={!isExpired}
       notice={!isExpired && <Notice>{notYet}</Notice>}

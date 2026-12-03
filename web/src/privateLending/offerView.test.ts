@@ -541,6 +541,34 @@ describe("the lender's installments and claims", () => {
     expect(bookState(claimed, EXPIRY + 1).button).toBeNull()
   })
 
+  it('labels an action by its item, and draws the danger action in the variant asked for', () => {
+    const loan = figures([{ outpoint: INSTALLMENT, amount: 30_000n }], 80_000n)
+    const named: typeof LOAN_ACTIONS = {
+      ...LOAN_ACTIONS,
+      labelOf: (action, item) =>
+        action === 'claimInstallments' && item.txid === TXID
+          ? 'Claim 4 TEST'
+          : LENDER_ACTION_LABELS[action],
+      dangerVariant: 'danger',
+    }
+    const state = (item: OpenedOfferItem, tip: number, actions: typeof LOAN_ACTIONS) =>
+      offerActionState([], item, actions, opened => lenderView(opened, tip, loan))
+    const claim = state(lent('active', PAID_ONCE), EXPIRY - 1, named).button
+    expect(claim).toMatchObject({ action: 'claimInstallments', label: 'Claim 4 TEST' })
+    expect(claim?.variant).toBe('primary')
+    const liquidate = state(lent('active', PAID_ONCE), EXPIRY + 1, named).button
+    expect(liquidate).toMatchObject({ action: 'liquidate', label: 'Liquidate', variant: 'danger' })
+    // without either, today's labels and 'danger-soft'
+    expect(state(lent('active', PAID_ONCE), EXPIRY - 1, LOAN_ACTIONS).button).toMatchObject({
+      label: 'Claim',
+      variant: 'primary',
+    })
+    expect(state(lent('active', PAID_ONCE), EXPIRY + 1, LOAN_ACTIONS).button).toMatchObject({
+      label: 'Liquidate',
+      variant: 'danger-soft',
+    })
+  })
+
   it('broadcasts an unsent installment claim again', () => {
     const item = lent('active', PAID_ONCE)
     const record = unsent(item, 'private_claim_installments')

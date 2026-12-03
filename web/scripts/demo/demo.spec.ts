@@ -437,6 +437,19 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await confirmTransaction(acceptPanel, 'Accept and lend')
   })
 
+  /**
+   * The loan book's filter "All". The book opens on Needs attention, which hides a loan once nothing
+   * in it is urgent: a claimed installment, a claimed repayment, a liquidation.
+   */
+  const showAllLoans = async () => {
+    const all = lender
+      .getByRole('group', { name: 'Show loans' })
+      .getByRole('button', { name: /^All\b/ })
+    await expect(all).toBeVisible({ timeout: CHAIN_TIMEOUT })
+    await all.click()
+    await expect(all).toHaveAttribute('aria-pressed', 'true')
+  }
+
   /** The loan book's cell of the column `name` in `row`. */
   const bookCell = async (row: Locator, name: string): Promise<Locator> => {
     const headers = await lender.getByRole('main').getByRole('columnheader').allTextContents()
@@ -574,35 +587,34 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
 
     // The lender claims the installment: the loan book counts it as repaid and claimable.
     await lenderNav('Loan book').click()
+    await showAllLoans()
     const lent = `${termOf('Smallest principal')} ${PRINCIPAL.symbol}`
     const mainLoan = lender
       .getByRole('main')
       .getByRole('row')
       .filter({
-        has: lender.getByRole('cell', { name: new RegExp(`^${escapeRegExp(lent)}\\s*repays `) }),
+        has: lender.getByRole('cell', { name: new RegExp(`^${escapeRegExp(lent)}\\s*repay `) }),
       })
-    const claim = mainLoan.getByRole('button', { name: 'Claim', exact: true })
+    // The claim is named by what it takes, on the row and in its dialog (spec 5.6).
+    const claimName = `Claim ${principalText(half)}`
+    const claim = mainLoan.getByRole('button', { name: claimName, exact: true })
     await expect(claim).toBeVisible({ timeout: CHAIN_TIMEOUT })
     await expect(await bookCell(mainLoan, 'Repaid')).toHaveText(
-      stacked(principalText(half), `${principalText(rest)} owed`),
+      stacked(principalText(half), `owes ${amountText(rest, PRINCIPAL.decimals)}`),
     )
     await expect(await bookCell(mainLoan, 'Claimable')).toHaveText(principalText(half))
-    // The lender reads the installment, so it computes the collateral released and left, which
-    // the loan book stacks under the collateral.
+    // The lender reads the installment, so it computes what the loan still holds, with what the
+    // installment released under it.
     const collateralCell = await bookCell(mainLoan, 'Collateral')
     await expect(collateralCell).toHaveText(
-      stacked(
-        collateralText(collateralUnits),
-        `${amountText(release, COLLATERAL.decimals)} released`,
-        `${amountText(left, COLLATERAL.decimals)} left`,
-      ),
+      stacked(collateralText(left), `${amountText(release, COLLATERAL.decimals)} released`),
       { timeout: 2 * MINUTE },
     )
     // The row fits the console's width: nothing hides behind the table's sideways scroll.
     await expectTableFits(lender)
     await shot(lender, 'lend-loans-installment')
     await claim.click()
-    await confirmTransaction(lender.getByRole('dialog'), exactly('Claim installments'), {
+    await confirmTransaction(lender.getByRole('dialog'), exactly(claimName), {
       summary: [['You claim', principalText(half)]],
     })
     // Nothing is claimable once the indexer lists the installment as spent.
@@ -654,7 +666,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     // The book shows the loan repaid in full, with nothing left to claim.
     await expect(mainLoan).toContainText('Claimed', { timeout: CHAIN_TIMEOUT })
     await expect(await bookCell(mainLoan, 'Repaid')).toHaveText(
-      stacked(principalText(repayment), `${principalText(0n)} owed`),
+      stacked(principalText(repayment), 'repaid in full'),
       { timeout: 2 * MINUTE },
     )
     await expect(await bookCell(mainLoan, 'Claimable')).toHaveText('–')
@@ -663,11 +675,13 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   })
 
   await test.step('5b. the lender liquidates the short loan once it expired', async () => {
+    // Liquidated, the loan leaves Needs attention.
+    await showAllLoans()
     const liquidate = lender.getByRole('main').getByRole('button', { name: 'Liquidate' })
     await expect(liquidate).toBeVisible({ timeout: 3 * CHAIN_TIMEOUT })
     await expect(tableRow('Overdue')).toBeVisible()
     await liquidate.click()
-    await confirmTransaction(lender.getByRole('dialog'), 'Liquidate and claim collateral')
+    await confirmTransaction(lender.getByRole('dialog'), 'Liquidate')
     await expect(tableRow('Liquidated')).toBeVisible({ timeout: CHAIN_TIMEOUT })
     await shot(lender, 'lend-loans-liquidated')
 

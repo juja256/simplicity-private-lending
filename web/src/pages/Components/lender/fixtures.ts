@@ -2,7 +2,9 @@
 // only: they need not match the configured assets.
 import type { AmountFormat } from '@/areas/lend/amountFormat'
 import type { BookSummary } from '@/areas/lend/bookSummary'
-import { type TermsPair, unitsToDecimal } from '@/privateLending/lenderTerms'
+import type { LoanFilter, LoanRowView } from '@/areas/lend/loanBook'
+import type { PillView } from '@/areas/lend/viewTypes'
+import { BLOCKS_PER_DAY, type TermsPair, unitsToDecimal } from '@/privateLending/lenderTerms'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
 import { groupDecimalText } from '@/utils/decimalText'
 
@@ -154,4 +156,119 @@ export const FIXTURE_PROPOSALS = {
       review: '/dev/lend/review?outside',
     },
   ] satisfies FixtureProposal[],
+}
+
+/** A loan of the book as the page writes it, with the filters it falls in besides All. */
+interface FixtureLoan {
+  row: LoanRowView
+  filters: Exclude<LoanFilter, 'all'>[]
+}
+
+const LOANS_TIP = 2_714_212
+const DAY = BLOCKS_PER_DAY
+
+/** A row's status pill, with its expiry `blocksLeft` after the tip on hover. */
+function fixtureStatus(tone: PillView['tone'], text: string, blocksLeft: number) {
+  return { tone, text, title: `Expires at block #${LOANS_TIP + blocksLeft}` }
+}
+
+/**
+ * The loan book as the canvas draws it: the book's figures with what is ready to claim, the
+ * filters' counts and the five loans that need attention, the most urgent first.
+ */
+export const FIXTURE_LOANS = {
+  syncedHeight: LOANS_TIP,
+  tipHeight: LOANS_TIP,
+  summary: {
+    ...FIXTURE_PROPOSALS.summary,
+    claimable: 2_432_055_000_000n,
+  } satisfies BookSummary,
+  counts: { attention: 5, active: 12, closed: 2, all: 14 } satisfies Record<LoanFilter, number>,
+  loans: [
+    {
+      row: {
+        id: 'loan-overdue',
+        borrower: { keyText: 'lk1e7r5sskpa0r28h70cx0qd63tc2yguggqqdd22j5vdtvcnph62fsy4dsnae' },
+        lent: { value: '3,000 USDt', under: 'repay 3,019.73' },
+        repaid: { value: '1,000 USDt', under: 'owes 2,019.73' },
+        collateral: { value: '0.04013068 L-BTC', under: '0.01986932 released' },
+        claimable: null,
+        status: fixtureStatus('warning', 'Overdue by 2 days', -2 * DAY),
+        action: { kind: 'open', action: 'liquidate', label: 'Liquidate', variant: 'danger' },
+        messages: 0,
+        note: null,
+      },
+      filters: ['attention', 'active'],
+    },
+    {
+      row: {
+        id: 'loan-repaid',
+        borrower: { keyText: 'lk1zfyg2nq4ynkn75t77trspkep6hcquztv80akksaxhjzm9d4hf439nkqae2' },
+        lent: { value: '20,000 USDt', under: 'repay 20,320.55' },
+        repaid: { value: '20,320.55 USDt', under: 'repaid in full' },
+        collateral: { value: '0 L-BTC', under: '0.36 released' },
+        claimable: { amount: '20,320.55 USDt', unknown: false },
+        status: fixtureStatus('neutral', 'Repaid', 20 * DAY),
+        action: {
+          kind: 'open',
+          action: 'claimRepayment',
+          label: 'Claim repayment',
+          variant: 'primary',
+        },
+        messages: 0,
+        note: null,
+      },
+      filters: ['attention', 'closed'],
+    },
+    {
+      row: {
+        id: 'loan-claimable',
+        borrower: { keyText: 'lk1kgj585nt9fn72r9ez0ksa6frzl4dgg6x2mhfr6jfa2al573j7ef8cul80n' },
+        lent: { value: '12,000 USDt', under: 'repay 12,384.66' },
+        repaid: { value: '4,000 USDt', under: 'owes 8,384.66' },
+        collateral: { value: '0.14894436 L-BTC', under: '0.07105564 released' },
+        claimable: { amount: '4,000 USDt', unknown: false },
+        status: fixtureStatus('neutral', 'Due in 61 days', 61 * DAY),
+        action: {
+          kind: 'open',
+          action: 'claimInstallments',
+          label: 'Claim 4,000 USDt',
+          variant: 'primary',
+        },
+        messages: 0,
+        note: null,
+      },
+      filters: ['attention', 'active'],
+    },
+    {
+      row: {
+        id: 'loan-due-5',
+        borrower: { keyText: 'lk1g0089tl4t9l3hykznh3lsj4tq7s53ajkk3k6ktuh4f2vh7j9626n3jpsmd' },
+        lent: { value: '8,000 USDt', under: 'repay 8,092.06' },
+        repaid: { value: '0 USDt', under: 'owes 8,092.06' },
+        collateral: { value: '0.14 L-BTC', under: 'none released' },
+        claimable: null,
+        status: fixtureStatus('warning', 'Due in 5 days', 5 * DAY),
+        action: null,
+        messages: 2,
+        note: null,
+      },
+      filters: ['attention', 'active'],
+    },
+    {
+      row: {
+        id: 'loan-due-6',
+        borrower: { keyText: 'lk17sj9npv2utwtz7w2rg85t7vz6akcyd0hqke368hznxj4jkg66haf2p0gqh' },
+        lent: { value: '6,000 USDt', under: 'repay 6,051.79' },
+        repaid: { value: '0 USDt', under: 'owes 6,051.79' },
+        collateral: { value: '0.105 L-BTC', under: 'none released' },
+        claimable: null,
+        status: fixtureStatus('warning', 'Due in 6 days', 6 * DAY),
+        action: null,
+        messages: 1,
+        note: null,
+      },
+      filters: ['attention', 'active'],
+    },
+  ] satisfies FixtureLoan[],
 }

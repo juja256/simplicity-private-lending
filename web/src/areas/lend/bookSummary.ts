@@ -59,7 +59,8 @@ export interface LoanBookFigures {
   unknownClaimable: number
 }
 
-const DUE_SOON_BLOCKS = 7 * BLOCKS_PER_DAY
+/** How soon a loan's expiry counts as due soon: seven days of blocks. */
+export const DUE_SOON_BLOCKS = 7 * BLOCKS_PER_DAY
 
 /**
  * The row of a lender's loan with its figures `loan`, or null until they are read. The indexer

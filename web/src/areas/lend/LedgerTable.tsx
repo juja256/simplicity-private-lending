@@ -55,24 +55,42 @@ export function Cell({ align, className = '', title, children }: CellProps) {
 
 /**
  * A row's action: a link to a page (a proposal's Review) or a button (a dialog's action, or
- * Discard), with the note why there is none or what it waits for.
+ * Discard), with `children` beside it, such as a loan's Messages, and the note why there is none
+ * or what it waits for. Beside it wraps under it where the table has no room.
  */
-export function ActionCell({ action, note }: { action: ActionView | null; note?: ReactNode }) {
+export function ActionCell({
+  action,
+  note,
+  children,
+}: {
+  action: ActionView | null
+  note?: ReactNode
+  children?: ReactNode
+}) {
   return (
     <td className={`${CELL} text-right`}>
       <div className='flex flex-col items-end gap-1'>
-        {action?.kind === 'link' && (
-          <Link
-            to={action.to}
-            className={`${buttonVariants({ variant: action.variant })} whitespace-nowrap`}
-          >
-            {action.label}
-          </Link>
-        )}
-        {action?.kind === 'button' && (
-          <UiButton variant={action.variant} className='whitespace-nowrap' onPress={action.onPress}>
-            {action.label}
-          </UiButton>
+        {(action !== null || children) && (
+          <div className='flex flex-wrap items-center justify-end gap-2'>
+            {action?.kind === 'link' && (
+              <Link
+                to={action.to}
+                className={`${buttonVariants({ variant: action.variant })} whitespace-nowrap`}
+              >
+                {action.label}
+              </Link>
+            )}
+            {action?.kind === 'button' && (
+              <UiButton
+                variant={action.variant}
+                className='whitespace-nowrap'
+                onPress={action.onPress}
+              >
+                {action.label}
+              </UiButton>
+            )}
+            {children}
+          </div>
         )}
         {note && <span className='text-muted text-note max-w-56'>{note}</span>}
       </div>
@@ -100,20 +118,25 @@ function LedgerHead({ columns }: { columns: LedgerColumn[] }) {
   )
 }
 
+/** The table's least width by default, past which it scrolls sideways inside its box. */
+const MIN_WIDTH = 'min-w-[1000px]'
+
 /** The table: wide, so that on a phone it scrolls sideways inside its box. */
 function Table({
   caption,
   columns,
+  minWidth = MIN_WIDTH,
   children,
 }: {
   caption?: string
   columns: LedgerColumn[]
+  minWidth?: string
   children: ReactNode
 }) {
   return (
     // Relative, so that a screen-reader-only label in a far cell does not widen the page.
     <div className='relative overflow-x-auto'>
-      <table className='w-full min-w-[1000px] border-collapse text-sm tabular-nums'>
+      <table className={`w-full ${minWidth} border-collapse text-sm tabular-nums`}>
         {caption && <caption className='sr-only'>{caption}</caption>}
         <LedgerHead columns={columns} />
         <tbody className='[&>tr]:border-ground [&>tr]:border-t'>{children}</tbody>
@@ -125,9 +148,11 @@ function Table({
 /** Three rows of the table's shape while the scan has not answered. */
 function LedgerSkeleton({
   columns,
+  minWidth,
   loadingText,
 }: {
   columns: LedgerColumn[]
+  minWidth?: string
   loadingText: string
 }) {
   return (
@@ -136,7 +161,7 @@ function LedgerSkeleton({
         {loadingText}
       </p>
       <div aria-hidden='true'>
-        <Table columns={columns}>
+        <Table columns={columns} minWidth={minWidth}>
           {[0, 1, 2].map(row => (
             <tr key={row}>
               {columns.map(({ label, align }) => (
@@ -165,6 +190,8 @@ interface LedgerTableProps {
   emptyText: ReactNode
   /** Above the table, inside its box: such as the lender's terms. */
   header?: ReactNode
+  /** The table's least width, as a class (`min-w-[1000px]` by default). */
+  minWidth?: string
   /** The rows, `<tr>` elements with a cell per column. */
   children: ReactNode
 }
@@ -183,6 +210,7 @@ export default function LedgerTable({
   loadingText,
   emptyText,
   header,
+  minWidth,
   children,
 }: LedgerTableProps) {
   const body = (() => {
@@ -195,7 +223,7 @@ export default function LedgerTable({
           />
         </div>
       ) : (
-        <LedgerSkeleton columns={columns} loadingText={loadingText} />
+        <LedgerSkeleton columns={columns} minWidth={minWidth} loadingText={loadingText} />
       )
     }
     return (
@@ -213,7 +241,7 @@ export default function LedgerTable({
         {isEmpty ? (
           <div className='text-muted flex flex-col items-start gap-1 px-6 py-8'>{emptyText}</div>
         ) : (
-          <Table caption={caption} columns={columns}>
+          <Table caption={caption} columns={columns} minWidth={minWidth}>
             {children}
           </Table>
         )}

@@ -233,8 +233,18 @@ export interface OfferView<A extends string> {
 /** One side's actions on its offers. */
 export interface OfferActions<A extends string, K extends PrivateTxKind> {
   labels: Record<A, string>
+  /**
+   * An action's name for one item, when it depends on the item, such as "Claim 4,000 USDt": the
+   * name its dialog repeats (spec 5.6). `labels` otherwise.
+   */
+  labelOf?: (action: A, item: OpenedOfferItem) => string
   /** The action shown as a danger button. */
   danger: A
+  /**
+   * How the danger action is drawn: `danger-soft` (the default, the borrower's Cancel) or
+   * `danger`, the warning outline (the lender's Liquidate).
+   */
+  dangerVariant?: 'danger' | 'danger-soft'
   /** The action of each transaction kind: its modal broadcasts a saved one again. */
   actionOfKind: Record<K, A>
 }
@@ -250,7 +260,7 @@ export type OfferActionButton<A extends string> =
       item: OpenedOfferItem
       unsentTx?: PrivateTxRecord
       label: string
-      variant: 'primary' | 'secondary' | 'danger-soft'
+      variant: 'primary' | 'secondary' | 'danger' | 'danger-soft'
     }
   | { kind: 'discard'; record: PrivateTxRecord; label: string; variant: 'secondary' }
 
@@ -335,8 +345,9 @@ export function offerActionState<A extends string, K extends PrivateTxKind>(
             kind: 'open',
             action,
             item: opened,
-            label: actions.labels[action],
-            variant: action === actions.danger ? 'danger-soft' : 'primary',
+            label: actions.labelOf?.(action, opened) ?? actions.labels[action],
+            variant:
+              action === actions.danger ? (actions.dangerVariant ?? 'danger-soft') : 'primary',
           }
         : null,
   }
@@ -346,8 +357,9 @@ export type LenderAction = 'accept' | 'claimInstallments' | 'claimRepayment' | '
 
 /**
  * The names of the lender's actions in the console, where "Review" opens the acceptance, "Claim"
- * claims installments and "Claim repayment" is the final claim. Each page tracks only the
- * transactions of the actions it shows (`OfferActions.actionOfKind`).
+ * claims installments (the loan book adds the amount, through `OfferActions.labelOf`) and "Claim
+ * repayment" is the final claim. Each page tracks only the transactions of the actions it shows
+ * (`OfferActions.actionOfKind`).
  */
 export const LENDER_ACTION_LABELS: Record<LenderAction, string> = {
   accept: 'Review',

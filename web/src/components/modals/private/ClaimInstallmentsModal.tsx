@@ -1,7 +1,7 @@
 import { Chip } from '@heroui/react'
-import { useMemo } from 'react'
 
-import { useFormatAmount } from '@/hooks/useFormatAmount'
+import { useAmountFormat } from '@/areas/lend/amountFormat'
+import { claimLabel } from '@/areas/lend/loanBook'
 import { installmentClaimWeightUnits } from '@/privateLending/actionWeights'
 import { utxoOutpoint } from '@/privateLending/candidate'
 import {
@@ -24,12 +24,13 @@ import PrivateOfferActionShell, {
 /**
  * The lender claims the installments the borrower paid on an active loan, those that open with its
  * key: the lender NFT unlocks them and comes back to the wallet. An installment that does not
- * open is left for the final claim, which sweeps it once the loan closes.
+ * open is left for the final claim, which sweeps it once the loan closes. The claim is named by
+ * what it takes, "Claim 4,000 USDt", as the loan book's row names it (spec 5.6).
  */
 export default function ClaimInstallmentsModal(props: PrivateOfferActionModalProps) {
   const { item } = props
   const { getLendingKey } = useWallet()
-  const { formatPrincipalAmount } = useFormatAmount()
+  const fmt = useAmountFormat()
   const { data: loan } = useLoan(item)
 
   // `utxo` is the unspent loan output. The outpoints come from the indexer, read again now: the
@@ -60,29 +61,30 @@ export default function ClaimInstallmentsModal(props: PrivateOfferActionModalPro
     })
   }
 
-  const summary = useMemo(() => {
-    const claimable = claimableInstallments(item.candidate, loan)
-    if (claimable.length === 0) return []
-    const total = claimable.reduce((sum, { amount }) => sum + amount, 0n)
-    return [
-      { label: 'Installments', value: String(claimable.length) },
-      { label: 'You claim', value: formatPrincipalAmount(total) },
-    ]
-  }, [item.candidate, loan, formatPrincipalAmount])
+  const claimable = claimableInstallments(item.candidate, loan)
+  const total = claimable.reduce((sum, { amount }) => sum + amount, 0n)
+  const name = claimLabel(total, fmt)
+  const summary =
+    claimable.length === 0
+      ? []
+      : [
+          { label: 'Installments', value: String(claimable.length) },
+          { label: 'You claim', value: fmt.principal(total) },
+        ]
 
   return (
     <PrivateOfferActionShell
       {...props}
       kind='private_claim_installments'
       requires='active_offer'
-      title='Claim installments'
+      title={name}
       chip={
         <Chip color='success' variant='soft' size='sm'>
           Active
         </Chip>
       }
-      label='Claim installments'
-      eyebrow='Claim installments'
+      label={name}
+      eyebrow={name}
       summary={summary}
       build={build}
     />
