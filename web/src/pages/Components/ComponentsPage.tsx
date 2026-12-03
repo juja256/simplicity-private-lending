@@ -5,15 +5,25 @@ import { type ReactNode, useEffect, useState } from 'react'
 
 import Logo from '@/components/brand/Logo'
 import LogoLockup from '@/components/brand/LogoLockup'
+import Figure from '@/components/Figure'
 import CheckIcon from '@/components/icons/CheckIcon'
 import KeyCheck from '@/components/KeyCheck'
 import LendingKey from '@/components/LendingKey'
+import OutsiderView from '@/components/OutsiderView'
 import PrivacyTag from '@/components/PrivacyTag'
 import StatusPill from '@/components/StatusPill'
+import TermsBar from '@/components/TermsBar'
 import ThemeSwitch from '@/components/ThemeSwitch'
 import { UiButton } from '@/components/ui/UiButton'
+import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useKeyCheck } from '@/hooks/useKeyCheck'
+import {
+  maxPrincipalPerCollateralFromDisplay,
+  type PairTermsInput,
+  unitsFromDecimal,
+} from '@/privateLending/lenderTerms'
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
+import { formatAmount } from '@/utils/format'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -71,6 +81,29 @@ function KeyCheckDemo({ wasm }: { wasm: PrivateLendingWasm }) {
     </div>
   )
 }
+
+const { principalAsset: PRINCIPAL, collateralAsset: COLLATERAL } = NETWORK_CONFIG
+
+/** Acme's published terms, as the canvas's Proposals page shows them. */
+const ACME_TERMS: PairTermsInput = {
+  principal_asset: PRINCIPAL.id,
+  collateral_asset: COLLATERAL.id,
+  min_apr_bps: 600,
+  max_principal_per_collateral: maxPrincipalPerCollateralFromDisplay(
+    '62000',
+    PRINCIPAL.decimals,
+    COLLATERAL.decimals,
+  ).toString(),
+  min_term_days: 30,
+  max_term_days: 180,
+  min_principal: unitsFromDecimal('100', PRINCIPAL.decimals).toString(),
+  max_principal: unitsFromDecimal('50000', PRINCIPAL.decimals).toString(),
+}
+
+const principalText = (coins: string) =>
+  `${formatAmount(unitsFromDecimal(coins, PRINCIPAL.decimals), PRINCIPAL.decimals)} ${PRINCIPAL.symbol}`
+const collateralText = (coins: string) =>
+  `${formatAmount(unitsFromDecimal(coins, COLLATERAL.decimals), COLLATERAL.decimals)} ${COLLATERAL.symbol}`
 
 const VARIANTS = [
   { variant: 'primary', label: 'Primary' },
@@ -153,6 +186,54 @@ export default function ComponentsPage() {
       </Section>
 
       <Section title='Key check'>{wasm ? <KeyCheckDemo wasm={wasm} /> : 'Loading…'}</Section>
+
+      <Section title='Figures'>
+        <div className='grid w-full max-w-xl grid-cols-2 gap-x-6 gap-y-4'>
+          <Figure
+            label='You borrow'
+            value={principalText('5000')}
+            note='Paid out when Acme accepts'
+          />
+          <Figure label='Collateral' value={collateralText('0.12')} />
+          <Figure label='APR' value='6.5 %' />
+          <Figure
+            label='Term'
+            value='90 days'
+            note='Counted from the block your proposal confirms in'
+          />
+        </div>
+        <div className='flex flex-wrap gap-10'>
+          <Figure layout='stat' label='Lent out' value={principalText('125000')} />
+          <Figure layout='stat' label='Active loans' value='14' />
+        </div>
+      </Section>
+
+      <Section title='Terms bar'>
+        <div className='w-full'>
+          <TermsBar
+            title='Your published terms'
+            pair={ACME_TERMS}
+            principal={PRINCIPAL}
+            collateral={COLLATERAL}
+            note='Published 2 days ago'
+          />
+        </div>
+      </Section>
+
+      <Section title='Outsider view'>
+        <div className='w-full max-w-sm'>
+          <OutsiderView
+            rows={[
+              // Spec 5.5: that a private loan was created, and when, is public; its terms are not.
+              { label: 'A private loan created', value: 'Today, 14:02', hidden: false },
+              { label: 'Collateral', value: collateralText('0.12'), hidden: true },
+              { label: 'Borrowed', value: principalText('5000'), hidden: true },
+              { label: 'APR', value: '6.5 %', hidden: true },
+              { label: 'Term', value: '90 days', hidden: true },
+            ]}
+          />
+        </div>
+      </Section>
 
       <Section title='Logo'>
         <Logo />

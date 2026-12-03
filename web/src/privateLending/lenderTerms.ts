@@ -9,6 +9,8 @@
 // React, no `import.meta.env`), so the e2e script and the parity check import it.
 import type { PairAsset } from '@/constants/resolve-network-config'
 
+import { groupDecimalText } from '../utils/decimalText'
+
 export interface PairTermsInput {
   /** The asset lent, 64 hex characters in display order. */
   principal_asset: string
@@ -210,6 +212,42 @@ export function termBlocksOf(expiry: number, createdAtHeight: number): number {
 /** An APR in basis points as a percent, such as `"5.25 %"`. */
 export function formatAprBps(bps: number): string {
   return `${shiftPoint(BigInt(bps), PERCENT_DECIMALS)} %`
+}
+
+/**
+ * A pair's terms in words, in the order the terms bar shows them (spec 5.2): the least APR, the
+ * most principal per collateral coin, the term in days and the principal, each range written once
+ * when its ends are equal. Amounts are exact and grouped, as `formatAmount` writes them.
+ */
+export function describePairTerms(
+  pair: PairTermsInput,
+  principal: PairAsset,
+  collateral: PairAsset,
+): string[] {
+  const coins = (units: string) =>
+    groupDecimalText(unitsToDecimal(BigInt(units), principal.decimals))
+  const days = (count: number) => (count === 1 ? '1 day' : `${count} days`)
+  const rate = groupDecimalText(
+    maxPrincipalPerCollateralToDisplay(
+      BigInt(pair.max_principal_per_collateral),
+      principal.decimals,
+      collateral.decimals,
+    ),
+  )
+  const term =
+    pair.min_term_days === pair.max_term_days
+      ? days(pair.max_term_days)
+      : `${pair.min_term_days} to ${days(pair.max_term_days)}`
+  const amount =
+    BigInt(pair.min_principal) === BigInt(pair.max_principal)
+      ? `${coins(pair.max_principal)} ${principal.symbol}`
+      : `${coins(pair.min_principal)} to ${coins(pair.max_principal)} ${principal.symbol}`
+  return [
+    `APR at least ${formatAprBps(pair.min_apr_bps)}`,
+    `Up to ${rate} ${principal.symbol} per ${collateral.symbol}`,
+    term,
+    amount,
+  ]
 }
 
 /** A Unix time in seconds as a local date and time, for a terms publication. */

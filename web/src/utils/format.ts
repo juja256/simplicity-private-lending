@@ -1,16 +1,12 @@
 import { NETWORK_CONFIG } from '@/constants/network-config'
 
+import { formatDecimalParts, GROUP_LOCALE } from './decimalText'
+
+export { groupDecimalText } from './decimalText'
+
 const MINUTES_PER_BLOCK = 1 // Liquid ~1 min/block
 const MINUTES_PER_HOUR = 60
 const MINUTES_PER_DAY = 1440
-const GROUP_LOCALE = 'en-US'
-
-function formatDecimalParts(whole: bigint, frac: string, negative = false): string {
-  const wholeStr = whole.toLocaleString(GROUP_LOCALE)
-  const fracStr = frac.replace(/0+$/, '')
-  const out = fracStr ? `${wholeStr}.${fracStr}` : wholeStr
-  return negative ? `-${out}` : out
-}
 
 // satoshis → grouped decimal string, trailing zeros trimmed.
 export function formatAmount(amount: bigint, decimals: number): string {

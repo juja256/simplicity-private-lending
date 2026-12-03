@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   BLOCKS_PER_DAY,
+  describePairTerms,
   type LenderTermsInput,
   type PairTermsInput,
   proposalExpiry,
@@ -91,5 +92,47 @@ describe('the terms a lender publishes', () => {
     expect(termsToPublish(formTerms, { pairs: [published, other] }, pair)).toEqual({
       pairs: [configured, other],
     })
+  })
+})
+
+describe('describePairTerms', () => {
+  const principal = { id: 'aa'.repeat(32), decimals: 3, symbol: 'TEST' }
+  const collateral = { id: 'bb'.repeat(32), decimals: 8, symbol: 'tL-BTC' }
+  const pair: PairTermsInput = {
+    principal_asset: principal.id,
+    collateral_asset: collateral.id,
+    min_apr_bps: 600,
+    max_principal_per_collateral: '6200000',
+    min_term_days: 30,
+    max_term_days: 180,
+    min_principal: '100000',
+    max_principal: '5000000',
+  }
+
+  it('writes the terms as a lender publishes them', () => {
+    expect(describePairTerms(pair, principal, collateral)).toEqual([
+      'APR at least 6 %',
+      'Up to 6,200 TEST per tL-BTC',
+      '30 to 180 days',
+      '100 to 5,000 TEST',
+    ])
+  })
+
+  it('writes equal ends once', () => {
+    const terms = (changes: Partial<PairTermsInput>) =>
+      describePairTerms({ ...pair, ...changes }, principal, collateral)
+    expect(terms({ min_term_days: 1, max_term_days: 1 })[2]).toBe('1 day')
+    expect(terms({ min_term_days: 90, max_term_days: 90 })[2]).toBe('90 days')
+    expect(terms({ min_principal: '5000000', max_principal: '5000000' })[3]).toBe('5,000 TEST')
+  })
+
+  it('keeps a fraction of the rate', () => {
+    expect(
+      describePairTerms(
+        { ...pair, max_principal_per_collateral: '6200500' },
+        principal,
+        collateral,
+      )[1],
+    ).toBe('Up to 6,200.5 TEST per tL-BTC')
   })
 })

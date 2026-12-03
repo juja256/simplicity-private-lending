@@ -18,7 +18,7 @@ export default function StatusPill({
 }) {
   return (
     <span
-      className={`text-note inline-flex items-center gap-1.5 rounded-full px-3 py-[3px] font-medium whitespace-nowrap ${TONE[tone]}`}
+      className={`text-note inline-flex items-center gap-1.5 rounded-full px-3 py-[3px] whitespace-nowrap ${TONE[tone]}`}
     >
       {icon && (
         <span aria-hidden='true' className='inline-flex size-4 shrink-0 [&>svg]:size-4'>

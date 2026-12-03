@@ -18,7 +18,7 @@ export default function PrivacyTag({
 }) {
   return (
     <span
-      className={`text-note inline-flex items-center rounded-full px-3 py-[3px] font-semibold whitespace-nowrap ${STYLE[kind]}`}
+      className={`text-note inline-flex items-center rounded-full px-3 py-[3px] whitespace-nowrap ${STYLE[kind]}`}
     >
       {children ?? (kind === 'private' ? 'Private' : 'Public')}
     </span>
