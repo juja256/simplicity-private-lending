@@ -3,7 +3,6 @@
 import { useId, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import type { AmountFormat } from '@/areas/lend/amountFormat'
 import { receivedLine, reviewFacts, reviewTitle, signerNote } from '@/areas/lend/review/reviewFacts'
 import ReviewView, {
   AcceptFacts,
@@ -13,23 +12,11 @@ import ReviewView, {
 } from '@/areas/lend/review/ReviewView'
 import { termRows } from '@/areas/lend/review/termRows'
 import { UiButton } from '@/components/ui/UiButton'
-import { type TermsPair, unitsToDecimal } from '@/privateLending/lenderTerms'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
-import { groupDecimalText } from '@/utils/decimalText'
 
-import { FIXTURE_REVIEW } from './fixtures'
+import { FIXTURE_FMT as FMT, FIXTURE_PAIR as PAIR, FIXTURE_REVIEW } from './fixtures'
 
-const { decimals, principalSymbol, collateralSymbol, terms, figures } = FIXTURE_REVIEW
-
-const FMT: AmountFormat = {
-  principal: units => `${groupDecimalText(unitsToDecimal(units, decimals))} ${principalSymbol}`,
-  collateral: units => `${groupDecimalText(unitsToDecimal(units, decimals))} ${collateralSymbol}`,
-}
-
-const PAIR: TermsPair = {
-  principal: { id: '', decimals, symbol: principalSymbol },
-  collateral: { id: '', decimals, symbol: collateralSymbol },
-}
+const { terms, figures } = FIXTURE_REVIEW
 
 const OUTSIDE: TermsVerdict = {
   kind: 'outside',

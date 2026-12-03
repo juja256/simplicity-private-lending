@@ -397,6 +397,12 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   /** The row of the console's table on screen that holds `text`. */
   const tableRow = (text: string | RegExp) =>
     lender.getByRole('main').getByRole('row').filter({ hasText: text })
+  /** The row of Proposals whose badge is exactly "Within": the proposal within the terms. */
+  const withinRow = () =>
+    lender
+      .getByRole('main')
+      .getByRole('row')
+      .filter({ has: lender.getByText('Within', { exact: true }) })
 
   await test.step('3. a 15-block proposal shows as "term shorter than 1 day"', async () => {
     // An earlier demo's short proposal expired long ago: its confirmed record is removed here,
@@ -406,7 +412,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
 
     await lenderNav('Proposals').click()
     await expect(tableRow(/Term shorter than 1 day/i)).toBeVisible({ timeout: CHAIN_TIMEOUT })
-    await expect(tableRow('Within your terms')).toBeVisible({ timeout: CHAIN_TIMEOUT })
+    await expect(withinRow()).toBeVisible({ timeout: CHAIN_TIMEOUT })
     await shot(lender, 'lend-proposals-badge')
   })
 
@@ -443,7 +449,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     '4. the main loan: accepted, received, paid in two parts that release the collateral, and ' +
     'claimed in two'
   await test.step(step4, async () => {
-    await tableRow('Within your terms').getByRole('link', { name: 'Review' }).click()
+    await withinRow().getByRole('link', { name: 'Review' }).click()
     const review = lender.getByRole('main')
     const acceptPanel = review.getByRole('region', { name: 'Accept' })
     await expect(review.getByText('Within all four', { exact: true })).toBeVisible({
@@ -686,13 +692,13 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expectNoHorizontalScroll(borrower, 'My loans')
     await shot(borrower, 'borrow-loans')
 
-    for (const [name, file] of [
-      ['Proposals', 'lend-proposals'],
-      ['Loan book', 'lend-loans'],
-      ['Profile', 'lend-profile'],
-    ]) {
-      await lenderNav(name).click()
-      await expect(lender.getByRole('heading', { level: 1, name })).toBeVisible()
+    for (const [tab, heading, file] of [
+      ['Proposals', /proposals? waits? for you/i, 'lend-proposals'],
+      ['Loan book', 'Loan book', 'lend-loans'],
+      ['Profile', 'Profile', 'lend-profile'],
+    ] as const) {
+      await lenderNav(tab).click()
+      await expect(lender.getByRole('heading', { level: 1, name: heading })).toBeVisible()
       await shot(lender, file)
     }
   })

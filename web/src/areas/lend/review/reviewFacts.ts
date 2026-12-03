@@ -4,7 +4,7 @@ import type { PrivateOfferTerms } from '@/privateLending/hooks/usePrivateOffers'
 import { BLOCKS_PER_DAY, formatAprBps } from '@/privateLending/lenderTerms'
 import type { WalletSignerType } from '@/providers/wallet/types'
 import { GROUP_LOCALE } from '@/utils/decimalText'
-import { formatBlockSpan } from '@/utils/format'
+import { formatBlockSpan, formatDays, MISSING_FIGURE } from '@/utils/format'
 
 import type { AmountFormat } from '../amountFormat'
 import type { ProposalFigures } from '../proposalFigures'
@@ -18,11 +18,6 @@ export interface ReviewFact extends FigureView {
 
 /** Liquid finds a block about every minute. */
 const MS_PER_BLOCK = 60_000
-const MISSING = '–'
-
-function dayCount(days: number): string {
-  return `${days.toLocaleString(GROUP_LOCALE)} ${days === 1 ? 'day' : 'days'}`
-}
 
 /** `"Lend 5,000 USDt for 90 days"`, or without the term while it is not known. */
 export function reviewTitle(
@@ -31,7 +26,7 @@ export function reviewTitle(
   fmt: AmountFormat,
 ): string {
   const lend = `Lend ${fmt.principal(principal)}`
-  return termBlocks === undefined ? lend : `${lend} for ${dayCount(termBlocks / BLOCKS_PER_DAY)}`
+  return termBlocks === undefined ? lend : `${lend} for ${formatDays(termBlocks / BLOCKS_PER_DAY)}`
 }
 
 /**
@@ -78,14 +73,18 @@ export function reviewFacts(
     },
     {
       label: 'APR',
-      value: aprBps === null ? MISSING : formatAprBps(Number(aprBps)),
+      value: aprBps === null ? MISSING_FIGURE : formatAprBps(Number(aprBps)),
       note: 'from the amounts and the term',
     },
     figures === undefined
-      ? { label: 'Term', value: MISSING, note: 'counted from the block the proposal confirmed in' }
+      ? {
+          label: 'Term',
+          value: MISSING_FIGURE,
+          note: 'counted from the block the proposal confirmed in',
+        }
       : {
           label: 'Term',
-          value: dayCount(figures.termBlocks / BLOCKS_PER_DAY),
+          value: formatDays(figures.termBlocks / BLOCKS_PER_DAY),
           note: `${figures.termBlocks.toLocaleString(GROUP_LOCALE)} blocks`,
         },
     {

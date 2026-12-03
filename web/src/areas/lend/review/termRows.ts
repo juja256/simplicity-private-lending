@@ -11,6 +11,7 @@ import {
   unitsToDecimal,
 } from '@/privateLending/lenderTerms'
 import { GROUP_LOCALE, groupDecimalText } from '@/utils/decimalText'
+import { formatDays, MISSING_FIGURE } from '@/utils/format'
 
 import type { AmountFormat } from '../amountFormat'
 import type { PillView } from '../viewTypes'
@@ -54,12 +55,7 @@ const ROW_BREACHES: Record<
   term: ['TermBelowRange', 'TermAboveRange'],
 }
 
-const MISSING = '–'
 const NO_TERM = 'none'
-
-function dayCount(days: number): string {
-  return `${days.toLocaleString(GROUP_LOCALE)} ${days === 1 ? 'day' : 'days'}`
-}
 
 /** `low to high`, or one figure when they are equal. */
 function range(low: string, high: string): string {
@@ -85,8 +81,8 @@ function yoursOf(ownPair: PairTermsInput | undefined, pair: TermsPair) {
     apr: `at least ${formatAprBps(ownPair.min_apr_bps)}`,
     term:
       minDays === maxDays
-        ? dayCount(maxDays)
-        : `${minDays.toLocaleString(GROUP_LOCALE)} to ${dayCount(maxDays)}`,
+        ? formatDays(maxDays)
+        : `${minDays.toLocaleString(GROUP_LOCALE)} to ${formatDays(maxDays)}`,
   }
 }
 
@@ -123,20 +119,20 @@ export function termRows(
       label: `Principal per ${pair.collateral.symbol}`,
       value:
         proposal.perCollateral === null
-          ? MISSING
+          ? MISSING_FIGURE
           : `${groupDecimalText(proposal.perCollateral)} ${pair.principal.symbol}`,
       yours: yours.perCollateral,
       within: within('perCollateral'),
     },
     {
       label: 'APR',
-      value: proposal.aprBps === null ? MISSING : formatAprBps(Number(proposal.aprBps)),
+      value: proposal.aprBps === null ? MISSING_FIGURE : formatAprBps(Number(proposal.aprBps)),
       yours: yours.apr,
       within: within('apr'),
     },
     {
       label: 'Term',
-      value: dayCount(proposal.termBlocks / BLOCKS_PER_DAY),
+      value: formatDays(proposal.termBlocks / BLOCKS_PER_DAY),
       yours: yours.term,
       within: within('term'),
     },

@@ -17,10 +17,12 @@ import {
   isLenderScreen,
   type LenderScreen,
 } from './fixtures'
+import ProposalsFixture from './ProposalsFixture'
 import ReviewFixture from './ReviewFixture'
 
 /** Each screen's view on the fixtures; a screen not listed shows a placeholder. */
 const SCREEN_VIEWS: Partial<Record<LenderScreen, ComponentType>> = {
+  proposals: ProposalsFixture,
   review: ReviewFixture,
 }
 

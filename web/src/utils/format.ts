@@ -63,11 +63,18 @@ export function formatUsd(
   return negative ? `-$${formatted}` : `$${formatted}`
 }
 
+/** The dash a table or a figure shows for a figure not known (yet). */
+export const MISSING_FIGURE = '–'
+
+// days → "1 day" / "90 days" / "1,500 days".
+export function formatDays(days: number): string {
+  return `${days.toLocaleString(GROUP_LOCALE)} ${days === 1 ? 'day' : 'days'}`
+}
+
 // blocks → "12 min" / "3 h" / "1 day" / "41 days", rounded down, at Liquid's minute a block.
 export function formatBlockSpan(blocks: number): string {
   const minutes = Math.max(0, blocks) * MINUTES_PER_BLOCK
   if (minutes < MINUTES_PER_HOUR) return `${minutes} min`
   if (minutes < MINUTES_PER_DAY) return `${Math.floor(minutes / MINUTES_PER_HOUR)} h`
-  const days = Math.floor(minutes / MINUTES_PER_DAY)
-  return `${days.toLocaleString(GROUP_LOCALE)} ${days === 1 ? 'day' : 'days'}`
+  return formatDays(Math.floor(minutes / MINUTES_PER_DAY))
 }

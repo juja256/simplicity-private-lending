@@ -24,6 +24,7 @@ import {
   type LenderAction,
   lenderSendable,
   lenderView,
+  type OfferActionButton,
   type OfferActions,
   type OfferActionState,
   offerActionState,
@@ -36,6 +37,7 @@ import { formatBlockSpan } from '@/utils/format'
 
 import { bookSummary, type LoanBookFigures, loanBookFigures } from './bookSummary'
 import LedgerTable, { ActionCell, Cell, type LedgerColumn } from './LedgerTable'
+import type { ActionView } from './viewTypes'
 
 /** A loan's installments are claimed, its repayment claimed, or it is liquidated here. */
 const LOAN_ACTIONS: OfferActions<
@@ -146,8 +148,30 @@ function CollateralFigures({ total, state }: { total: bigint; state: CollateralL
   return <Stacked under={detail}>{formatCollateralDisplay(total)}</Stacked>
 }
 
+/**
+ * A loan's action as the ledger draws it: a button that opens the action's dialog, or one that
+ * discards a saved transaction that can no longer be sent.
+ */
+function loanAction(
+  button: OfferActionButton<LenderAction> | null,
+  onOpen: LoanRowProps['onOpen'],
+  onDiscard: (txid: string) => void,
+): ActionView | null {
+  if (button === null) return null
+  const { label, variant } = button
+  return button.kind === 'open'
+    ? {
+        kind: 'button',
+        label,
+        variant,
+        onPress: () => onOpen(button.action, button.item, button.unsentTx),
+      }
+    : { kind: 'button', label, variant, onPress: () => onDiscard(button.record.txid) }
+}
+
 function LoanRow({ item, borrowerName, tipHeight, loan, figures, state, onOpen }: LoanRowProps) {
   const { formatPrincipalAmount } = useFormatAmount()
+  const { discardPrivateTx } = usePendingTransactions()
   const { terms, candidate } = item
   const status = displayStatus(candidate)
   const overdue = status === 'active' && isPastExpiry(terms, tipHeight)
@@ -228,7 +252,14 @@ function LoanRow({ item, borrowerName, tipHeight, loan, figures, state, onOpen }
           </span>
         </div>
       </Cell>
-      <ActionCell state={state} onOpen={onOpen} />
+      <ActionCell
+        action={loanAction(state.button, onOpen, txid =>
+          discardPrivateTx(txid).catch((error: unknown) =>
+            console.warn('[LoanBookPage] Could not discard the transaction', error),
+          ),
+        )}
+        note={state.note}
+      />
     </tr>
   )
 }

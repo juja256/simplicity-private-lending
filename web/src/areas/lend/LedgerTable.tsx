@@ -1,17 +1,25 @@
-import { Skeleton } from '@heroui/react'
-import type { UseQueryResult } from '@tanstack/react-query'
+import { buttonVariants, Skeleton } from '@heroui/react'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import Notice from '@/components/Notice'
 import { OffersLoadError } from '@/components/OffersLoadError'
 import { UiButton } from '@/components/ui/UiButton'
-import type { PrivateOffers } from '@/privateLending/hooks/usePrivateOffers'
-import type { OfferActionState, OpenedOfferItem } from '@/privateLending/offerView'
-import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
-import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-type OffersQuery = UseQueryResult<PrivateOffers>
+import type { ActionView } from './viewTypes'
+
+/**
+ * What the ledger reads of the offers' scan (`usePrivateOffers`): whether it answered, whether it
+ * failed and why, and a retry. Plain values, so the dev fixtures can give one.
+ */
+export interface LedgerScan {
+  /** Undefined until the scan's first answer. */
+  data: unknown
+  isError: boolean
+  error: Error | null
+  refetch: () => unknown
+}
 
 export interface LedgerColumn {
   label: string
@@ -23,6 +31,9 @@ export interface LedgerColumn {
    */
   hideLabel?: boolean
 }
+
+/** A cell's padding: 18 px, and 24 px at the row's ends. */
+const CELL = 'px-3 py-[18px] align-middle first:pl-6 last:pr-6'
 
 interface CellProps {
   /** Amounts align right, on one line. */
@@ -36,67 +47,133 @@ interface CellProps {
 export function Cell({ align, className = '', title, children }: CellProps) {
   const alignClass = align === 'right' ? 'text-right whitespace-nowrap' : 'text-left'
   return (
-    <td className={`px-3 py-2.5 align-middle ${alignClass} ${className}`} title={title}>
+    <td className={`${CELL} ${alignClass} ${className}`} title={title}>
       {children}
     </td>
   )
 }
 
-interface ActionCellProps<A extends string> {
-  state: OfferActionState<A>
-  /** The row's figures are not ready yet: the button waits for them. */
-  isDisabled?: boolean
-  onOpen: (action: A, item: OpenedOfferItem, unsentTx?: PrivateTxRecord) => void
-}
-
 /**
- * A row's action (`offerActionState`): its button, which opens the action's modal or discards a
- * saved transaction, with the note why or what it waits for.
+ * A row's action: a link to a page (a proposal's Review) or a button (a dialog's action, or
+ * Discard), with the note why there is none or what it waits for.
  */
-export function ActionCell<A extends string>({ state, isDisabled, onOpen }: ActionCellProps<A>) {
-  const { note, button } = state
-  const { discardPrivateTx } = usePendingTransactions()
+export function ActionCell({ action, note }: { action: ActionView | null; note?: ReactNode }) {
   return (
-    <td className='px-3 py-2.5 text-right align-middle'>
+    <td className={`${CELL} text-right`}>
       <div className='flex flex-col items-end gap-1'>
-        {button && (
-          <UiButton
-            size='sm'
-            variant={button.variant}
-            // Discarding drops a transaction that can no longer be sent: it waits for nothing.
-            isDisabled={button.kind === 'open' && isDisabled}
-            onPress={() =>
-              button.kind === 'open'
-                ? onOpen(button.action, button.item, button.unsentTx)
-                : discardPrivateTx(button.record.txid).catch((error: unknown) =>
-                    console.warn('[LedgerTable] Could not discard the transaction', error),
-                  )
-            }
+        {action?.kind === 'link' && (
+          <Link
+            to={action.to}
+            className={`${buttonVariants({ variant: action.variant })} whitespace-nowrap`}
           >
-            {button.label}
+            {action.label}
+          </Link>
+        )}
+        {action?.kind === 'button' && (
+          <UiButton variant={action.variant} className='whitespace-nowrap' onPress={action.onPress}>
+            {action.label}
           </UiButton>
         )}
-        {note && <span className='text-muted max-w-56 text-xs'>{note}</span>}
+        {note && <span className='text-muted text-note max-w-56'>{note}</span>}
       </div>
     </td>
   )
 }
 
+function LedgerHead({ columns }: { columns: LedgerColumn[] }) {
+  return (
+    <thead>
+      <tr className='text-muted text-note'>
+        {columns.map(({ label, align, hideLabel }) => (
+          <th
+            key={label}
+            scope='col'
+            className={`px-3 py-3.5 font-medium whitespace-nowrap first:pl-6 last:pr-6 ${
+              align === 'right' ? 'text-right' : 'text-left'
+            }`}
+          >
+            {hideLabel ? <span className='sr-only'>{label}</span> : label}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  )
+}
+
+/** The table: wide, so that on a phone it scrolls sideways inside its box. */
+function Table({
+  caption,
+  columns,
+  children,
+}: {
+  caption?: string
+  columns: LedgerColumn[]
+  children: ReactNode
+}) {
+  return (
+    // Relative, so that a screen-reader-only label in a far cell does not widen the page.
+    <div className='relative overflow-x-auto'>
+      <table className='w-full min-w-[1000px] border-collapse text-sm tabular-nums'>
+        {caption && <caption className='sr-only'>{caption}</caption>}
+        <LedgerHead columns={columns} />
+        <tbody className='[&>tr]:border-ground [&>tr]:border-t'>{children}</tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Three rows of the table's shape while the scan has not answered. */
+function LedgerSkeleton({
+  columns,
+  loadingText,
+}: {
+  columns: LedgerColumn[]
+  loadingText: string
+}) {
+  return (
+    <>
+      <p role='status' className='sr-only'>
+        {loadingText}
+      </p>
+      <div aria-hidden='true'>
+        <Table columns={columns}>
+          {[0, 1, 2].map(row => (
+            <tr key={row}>
+              {columns.map(({ label, align }) => (
+                <td key={label} className={CELL}>
+                  <Skeleton
+                    className={`h-5 rounded ${align === 'right' ? 'ml-auto w-16' : 'w-28'}`}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </Table>
+      </div>
+    </>
+  )
+}
+
 interface LedgerTableProps {
-  offers: OffersQuery
+  offers: LedgerScan
   /** What the table lists, for screen readers. */
   caption: string
   columns: LedgerColumn[]
   isEmpty: boolean
   loadingText: string
-  emptyText: string
+  /** What an empty list says, with what to do next (spec 6.5). */
+  emptyText: ReactNode
+  /** Above the table, inside its box: such as the lender's terms. */
+  header?: ReactNode
   /** The rows, `<tr>` elements with a cell per column. */
   children: ReactNode
 }
 
 /**
- * A ledger of the lender's offers through the scan's states: loading, failed, empty, or a table of
- * 13 px rows with tabular figures. A failed refresh keeps the rows already loaded, under a warning.
+ * A ledger of the lender's offers in a white box, under an optional header, through the scan's
+ * states: loading (rows of the table's shape), failed, empty, or the table, which scrolls
+ * sideways inside the box on a phone. A failed refresh keeps the rows already loaded, under a
+ * warning.
  */
 export default function LedgerTable({
   offers,
@@ -105,60 +182,49 @@ export default function LedgerTable({
   isEmpty,
   loadingText,
   emptyText,
+  header,
   children,
 }: LedgerTableProps) {
-  if (offers.data === undefined) {
-    return offers.isError ? (
-      <OffersLoadError error={offers.error} onRetry={() => void offers.refetch()} />
-    ) : (
-      <div className='flex flex-col gap-2'>
-        <p role='status' className='text-muted text-sm'>
-          {loadingText}
-        </p>
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className='h-10 w-full rounded' />
-        ))}
-      </div>
+  const body = (() => {
+    if (offers.data === undefined) {
+      return offers.isError ? (
+        <div className='p-4 sm:p-6'>
+          <OffersLoadError
+            error={offers.error ?? new Error('The scan failed.')}
+            onRetry={() => void offers.refetch()}
+          />
+        </div>
+      ) : (
+        <LedgerSkeleton columns={columns} loadingText={loadingText} />
+      )
+    }
+    return (
+      <>
+        {offers.isError && (
+          <div className='px-4 pt-4 sm:px-6'>
+            <Notice role='alert' className='flex flex-wrap items-center justify-between gap-2'>
+              <span>The list could not be refreshed: {ErrorHandler.describe(offers.error)}</span>
+              <UiButton size='sm' variant='ghost' onPress={() => void offers.refetch()}>
+                Try again
+              </UiButton>
+            </Notice>
+          </div>
+        )}
+        {isEmpty ? (
+          <div className='text-muted flex flex-col items-start gap-1 px-6 py-8'>{emptyText}</div>
+        ) : (
+          <Table caption={caption} columns={columns}>
+            {children}
+          </Table>
+        )}
+      </>
     )
-  }
+  })()
 
   return (
-    <div className='flex flex-col gap-3'>
-      {offers.isError && (
-        <Notice role='alert' className='flex flex-wrap items-center justify-between gap-2'>
-          <span>The list could not be refreshed: {ErrorHandler.describe(offers.error)}</span>
-          <UiButton size='sm' variant='ghost' onPress={() => void offers.refetch()}>
-            Try again
-          </UiButton>
-        </Notice>
-      )}
-      {isEmpty ? (
-        <p className='border-separator text-muted rounded border border-dashed px-4 py-4 text-sm'>
-          {emptyText}
-        </p>
-      ) : (
-        <div className='overflow-x-auto'>
-          <table className='w-full border-collapse text-[13px] tabular-nums'>
-            <caption className='sr-only'>{caption}</caption>
-            <thead>
-              <tr className='border-separator text-muted border-b text-xs'>
-                {columns.map(({ label, align, hideLabel }) => (
-                  <th
-                    key={label}
-                    scope='col'
-                    className={`px-3 py-2 font-medium whitespace-nowrap ${
-                      align === 'right' ? 'text-right' : 'text-left'
-                    }`}
-                  >
-                    {hideLabel ? <span className='sr-only'>{label}</span> : label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className='divide-separator divide-y'>{children}</tbody>
-          </table>
-        </div>
-      )}
+    <div className='bg-surface overflow-hidden rounded-3xl'>
+      {header}
+      {body}
     </div>
   )
 }
