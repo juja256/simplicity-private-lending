@@ -4,8 +4,9 @@
 //   pnpm exec tsx scripts/screens.ts / /dev/components
 //
 // Writes `screens/<path>-<width>-<theme>.png` (git-ignored) and prints each page's console errors
-// and every control smaller than the 44 × 44 px target (spec section 7). SCREENS_BASE_URL changes
-// the server, `http://localhost:5173` by default.
+// every control smaller than the 44 × 44 px target (spec section 7), and a page wider than the
+// window, which scrolls sideways. SCREENS_BASE_URL changes the server, `http://localhost:5173` by
+// default.
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -67,11 +68,16 @@ try {
           MIN_TARGET,
         )
 
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        )
+
         process.stdout.write(
           `${pagePath} ${width} ${theme}: ${path.relative(process.cwd(), file)}\n`,
         )
         for (const error of errors) process.stdout.write(`  console error: ${error}\n`)
         for (const target of small) process.stdout.write(`  small target: ${target}\n`)
+        if (overflow > 0) process.stdout.write(`  overflow: ${overflow} px wider than the window\n`)
         await page.close()
       }
     }

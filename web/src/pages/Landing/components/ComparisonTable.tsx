@@ -59,7 +59,7 @@ function Cell({
 }) {
   const Icon = VERDICT_ICON[verdict]
   return (
-    <td className={`align-top p-5 ${emphasis ? 'bg-[#f3f1fc]' : ''} ${className}`}>
+    <td className={`align-top p-5 ${emphasis ? 'bg-private-tint' : ''} ${className}`}>
       <div className='flex items-start gap-2.5'>
         <Icon className={`size-6 shrink-0 ${VERDICT_COLOR[verdict]}`} />
         <p className={`text-sm ${emphasis ? 'text-foreground' : 'text-muted'}`}>{text}</p>
@@ -98,7 +98,7 @@ function ComparisonCards() {
           className='border-border flex flex-col gap-4 rounded-2xl border bg-surface p-4'
         >
           <p className='text-foreground text-sm font-bold'>{row.label}</p>
-          <div className='flex flex-col gap-2 rounded-xl bg-[#f3f1fc] p-3'>
+          <div className='flex flex-col gap-2 rounded-xl bg-private-tint p-3'>
             <span className='text-private-ink text-xs font-bold'>Simplicity Bitcoin Lending</span>
             <VerdictRow {...row.simplicity} emphasis />
           </div>
@@ -120,7 +120,7 @@ export function ComparisonTable() {
       </Reveal>
       <Reveal delay={0.1} className='w-full'>
         <ComparisonCards />
-        <div className='hidden w-full overflow-x-auto rounded-3xl border border-[#ebebec] shadow-[0px_2px_8px_0px_rgba(0,0,0,0.06),0px_-6px_12px_0px_rgba(0,0,0,0.03),0px_14px_28px_0px_rgba(0,0,0,0.08)] lg:block'>
+        <div className='hidden w-full overflow-x-auto rounded-3xl border border-divider shadow-[0px_2px_8px_0px_rgba(0,0,0,0.06),0px_-6px_12px_0px_rgba(0,0,0,0.03),0px_14px_28px_0px_rgba(0,0,0,0.08)] lg:block'>
           <table className='w-full min-w-140 border-collapse'>
             <thead>
               <tr>
@@ -129,7 +129,7 @@ export function ComparisonTable() {
                   <p className='text-[15px] font-bold'>Simplicity Bitcoin Lending</p>
                   <p className='text-xs font-normal opacity-85'>Bitcoin-native, on Liquid</p>
                 </th>
-                <th className='border-l border-[#ebebec] p-5 text-left'>
+                <th className='border-l border-divider p-5 text-left'>
                   <p className='text-foreground text-[15px] font-bold'>CeFi lending</p>
                   <p className='text-muted text-xs font-normal'>Ledn · Nexo · Unchained</p>
                 </th>
@@ -137,12 +137,12 @@ export function ComparisonTable() {
             </thead>
             <tbody>
               {ROWS.map(row => (
-                <tr key={row.label} className='border-t border-[#ebebec]'>
+                <tr key={row.label} className='border-t border-divider'>
                   <td className='p-5 align-top'>
                     <p className='text-foreground text-sm font-bold'>{row.label}</p>
                   </td>
                   <Cell {...row.simplicity} emphasis />
-                  <Cell {...row.cefi} className='border-l border-[#ebebec]' />
+                  <Cell {...row.cefi} className='border-l border-divider' />
                 </tr>
               ))}
             </tbody>

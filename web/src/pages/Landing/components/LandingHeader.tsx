@@ -65,7 +65,7 @@ export function LandingHeader() {
       }`}
     >
       <div className='mx-auto flex w-full max-w-7xl flex-col gap-1.5 px-4 sm:px-8 lg:px-20'>
-        <div className='flex items-center justify-between gap-4'>
+        <div className='flex items-center justify-between gap-2 sm:gap-4'>
           <Link
             to={RoutePath.Landing}
             className={`flex origin-left flex-col gap-2 transition-transform duration-300 ease-out ${
@@ -76,13 +76,14 @@ export function LandingHeader() {
               <h1>
                 <Logo />
               </h1>
-              <Chip color='accent' variant='primary' size='sm'>
+              {/* Below 640 px the logo, the theme switch and the menu fill the bar alone. */}
+              <Chip color='accent' variant='primary' size='sm' className='hidden sm:inline-flex'>
                 Beta
               </Chip>
             </div>
           </Link>
 
-          <div className='flex items-center gap-2 sm:gap-3'>
+          <div className='flex items-center gap-1 sm:gap-3'>
             <a
               className={`${buttonVariants({ variant: 'ghost' })} hidden lg:inline-flex`}
               href={ExternalLink.AboutSimplicity}
@@ -114,13 +115,13 @@ export function LandingHeader() {
 
             <Link
               to={RoutePath.Borrow}
-              className={`${buttonVariants({ variant: 'secondary' })} hidden sm:inline-flex`}
+              className={`${buttonVariants({ variant: 'secondary' })} hidden md:inline-flex`}
             >
               Borrow
             </Link>
             <Link
               to={RoutePath.Lend}
-              className={`${buttonVariants({ variant: 'primary' })} hidden sm:inline-flex`}
+              className={`${buttonVariants({ variant: 'primary' })} hidden md:inline-flex`}
             >
               Lender console
             </Link>
