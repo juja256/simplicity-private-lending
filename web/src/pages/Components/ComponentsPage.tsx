@@ -2,6 +2,7 @@
 // with `scripts/screens.ts`. Registered only in development (App.tsx), so builds hold neither the
 // page nor its path.
 import { type ReactNode, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import Logo from '@/components/brand/Logo'
 import LogoLockup from '@/components/brand/LogoLockup'
@@ -14,6 +15,8 @@ import PrivacyTag from '@/components/PrivacyTag'
 import StatusPill from '@/components/StatusPill'
 import TermsBar from '@/components/TermsBar'
 import ThemeSwitch from '@/components/ThemeSwitch'
+import { getStandardTransactionSteps } from '@/components/TransactionStepper/transactionSteps'
+import PrivateTxPanel from '@/components/tx/PrivateTxPanel'
 import { UiButton } from '@/components/ui/UiButton'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useKeyCheck } from '@/hooks/useKeyCheck'
@@ -23,6 +26,9 @@ import {
   unitsFromDecimal,
 } from '@/privateLending/lenderTerms'
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
+import { AppProviders } from '@/providers/AppProviders'
+import { useTxProgress } from '@/providers/txProgress/useTxProgress'
+import { delay } from '@/utils/async'
 import { formatAmount } from '@/utils/format'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -104,6 +110,64 @@ const principalText = (coins: string) =>
   `${formatAmount(unitsFromDecimal(coins, PRINCIPAL.decimals), PRINCIPAL.decimals)} ${PRINCIPAL.symbol}`
 const collateralText = (coins: string) =>
   `${formatAmount(unitsFromDecimal(coins, COLLATERAL.decimals), COLLATERAL.decimals)} ${COLLATERAL.symbol}`
+
+/** A txid no chain holds: the panel's status poll finds nothing, quietly. */
+const FAKE_TXID = 'f00d'.repeat(16)
+
+/**
+ * The in-page transaction panel on a fake run: it steps through the stepper, about two seconds a
+ * step, and resolves to `FAKE_TXID`. "Done" starts it over, and the link below checks that leaving
+ * the page waits for the run. Inside the app's providers, which the panel needs and this page is
+ * outside of.
+ */
+function TxPanelDemo() {
+  const { startTxProgress } = useTxProgress()
+  const [round, setRound] = useState(0)
+  const execute = async () => {
+    const advance = startTxProgress(getStandardTransactionSteps(null))
+    await advance('signing')
+    await advance('finalizing')
+    await advance('broadcasting')
+    await delay(2000)
+    return { txid: FAKE_TXID }
+  }
+
+  return (
+    <div className='flex w-full max-w-md flex-col gap-3'>
+      <div className='border-line rounded-3xl border p-6'>
+        <PrivateTxPanel
+          key={round}
+          heading={<h3 className='text-section font-semibold'>Accept</h3>}
+          label='Accept and lend'
+          eyebrow='Accept and lend'
+          summary={[
+            { label: 'You lend', value: principalText('5000') },
+            { label: 'Collateral', value: collateralText('0.12') },
+          ]}
+          execute={execute}
+          onDone={() => setRound(count => count + 1)}
+          notice={
+            <p className='text-muted text-sm'>
+              The app signs it with the seed phrase you connected.
+            </p>
+          }
+        >
+          <div className='grid grid-cols-2 gap-x-6 gap-y-4'>
+            <Figure label='You lend' value={principalText('5000')} />
+            <Figure label='Due by' value='block 2,843,862' />
+          </div>
+        </PrivateTxPanel>
+      </div>
+      <p className='text-muted text-sm'>
+        While it runs,{' '}
+        <Link className='underline' to='/dev/lend/proposals'>
+          the lender&apos;s proposals
+        </Link>{' '}
+        wait.
+      </p>
+    </div>
+  )
+}
 
 const VARIANTS = [
   { variant: 'primary', label: 'Primary' },
@@ -232,6 +296,15 @@ export default function ComponentsPage() {
               { label: 'Term', value: '90 days', hidden: true },
             ]}
           />
+        </div>
+      </Section>
+
+      <Section title='Transaction panel'>
+        {/* A block, as the providers wrap the panel in one that would shrink to it in a row. */}
+        <div className='w-full'>
+          <AppProviders>
+            <TxPanelDemo />
+          </AppProviders>
         </div>
       </Section>
 

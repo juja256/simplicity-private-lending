@@ -1,12 +1,7 @@
 import { type ReactNode, useMemo } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
-import {
-  fetchPrivateCandidate,
-  type PrivateCandidateDetails,
-  type PrivateUtxo,
-  type PrivateUtxoType,
-} from '@/api/indexer/private'
+import type { PrivateUtxoType } from '@/api/indexer/private'
 import DetailsPanel, { type DetailRow } from '@/components/DetailsPanel'
 import LendingKey from '@/components/LendingKey'
 import { OfferStatusChip } from '@/components/OfferStatusChip'
@@ -14,25 +9,24 @@ import type { TransactionSummaryRow } from '@/components/TransactionModal'
 import type { UiButtonProps } from '@/components/ui/UiButton'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import type { AsyncUpdatedPset, UpdatedPset } from '@/lwk/transaction'
-import { unspentUtxo } from '@/privateLending/candidate'
-import type { PrivateFlowDeps } from '@/privateLending/deps'
-import { PRIVATE_API_BASE_URL, usePrivateFlowDeps } from '@/privateLending/hooks/usePrivateFlowDeps'
-import { useLoadVerifiedOffer } from '@/privateLending/hooks/usePrivateOffers'
-import { usePrivateTransaction } from '@/privateLending/hooks/usePrivateTransaction'
-import { syncInSession } from '@/privateLending/lendingKeyHolder'
+import {
+  type FreshOffer,
+  type RequiredUtxo,
+  useOfferExecute,
+} from '@/privateLending/hooks/useOfferExecute'
 import {
   counterpartyOf,
   displayStatus,
   expiryLabel,
   type OpenedOfferItem,
-  PRIVATE_UTXO_LABEL,
 } from '@/privateLending/offerView'
-import type { VerifiedOffer } from '@/privateLending/verify'
 import type { PrivateTxKind, PrivateTxRecord } from '@/providers/pendingTransactions/types'
-import { useWallet } from '@/providers/wallet/useWallet'
 import { truncateAddress } from '@/utils/format'
 
 import PrivateTxShell from './PrivateTxShell'
+
+// The modals import what a build gets from here, beside the modal's props.
+export type { FreshOffer, RequiredUtxo } from '@/privateLending/hooks/useOfferExecute'
 
 /** What every private offer action modal takes. */
 export interface PrivateOfferActionModalProps {
@@ -46,28 +40,6 @@ export interface PrivateOfferActionModalProps {
    */
   unsentTx?: PrivateTxRecord
   onClose: () => void
-}
-
-/** What a build gets, all read at build time. */
-export interface FreshOffer {
-  /** Fresh deps: the wallet synced just before. */
-  deps: PrivateFlowDeps
-  /** The offer, loaded fresh through the gate with `deps`. */
-  offer: VerifiedOffer
-  /** The indexer's candidate, read again (untrusted: the builder checks every outpoint). */
-  candidate: PrivateCandidateDetails
-  /** The candidate's UTXO the action `requires`: its first unspent one of the type named. */
-  utxo: PrivateUtxo
-}
-
-/**
- * A UTXO an action needs that is not the first unspent one of a type, such as the loan output a
- * close spent: `find` picks it from the candidate, and `missing` says why nothing is built without
- * it.
- */
-export interface RequiredUtxo {
-  find: (candidate: PrivateCandidateDetails) => PrivateUtxo | undefined
-  missing: string
 }
 
 interface PrivateOfferActionShellProps<TSummary> extends PrivateOfferActionModalProps {
@@ -152,10 +124,9 @@ function OfferDetails({
 }
 
 /**
- * An action on a private offer: the offer's details, then on confirm the build through
- * `usePrivateTransaction`, from what is read at that moment: the wallet synced, the candidate read
- * again with the UTXO the action spends still unspent, and the offer loaded fresh through the gate
- * (never the listed result). Broadcast failures are handled by `PrivateTxShell`.
+ * An action on a private offer: the offer's details, then on confirm the build of
+ * `useOfferExecute`, from what is read at that moment. Broadcast failures are handled by
+ * `PrivateTxShell`.
  */
 export default function PrivateOfferActionShell<TSummary>({
   isOpen,
@@ -169,42 +140,7 @@ export default function PrivateOfferActionShell<TSummary>({
   beforeBroadcast,
   ...shell
 }: PrivateOfferActionShellProps<TSummary>) {
-  const { syncWallet, getLendingKey } = useWallet()
-  const getDeps = usePrivateFlowDeps()
-  const loadOffer = useLoadVerifiedOffer()
-  const { run } = usePrivateTransaction()
-
-  const execute = async () => {
-    // The opened offer holds the offer's secrets: freed once the transaction is finalized.
-    const held: { offer?: VerifiedOffer } = {}
-    try {
-      return await run(
-        { kind, offerTxid: item.txid },
-        async () => {
-          await syncInSession(getLendingKey, syncWallet)
-          const candidate = await fetchPrivateCandidate(item.txid, PRIVATE_API_BASE_URL)
-          const utxo =
-            typeof requires === 'string'
-              ? unspentUtxo(candidate, requires)
-              : requires.find(candidate)
-          if (!utxo) {
-            throw new Error(
-              typeof requires === 'string'
-                ? `The indexer no longer lists this ${PRIVATE_UTXO_LABEL[requires]} as open: it ` +
-                    'may have changed since the page loaded.'
-                : requires.missing,
-            )
-          }
-          const deps = await getDeps()
-          held.offer = await loadOffer(deps, item.txid, item.role)
-          return build({ deps, offer: held.offer, candidate, utxo })
-        },
-        beforeBroadcast,
-      )
-    } finally {
-      held.offer?.opened.free()
-    }
-  }
+  const execute = useOfferExecute({ item, kind, requires, build, beforeBroadcast })
 
   return (
     <PrivateTxShell
