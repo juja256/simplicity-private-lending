@@ -92,7 +92,7 @@ async function readRepayment(
  */
 async function readSent(network: string, key: LendingKey, offerTxid: string) {
   try {
-    return await sentMessagesOf(network, key.fingerprint()).forOffer(offerTxid)
+    return await sentMessagesOf(network, key.xOnlyPublicKey()).forOffer(offerTxid)
   } catch (error) {
     console.error('The records of sent messages could not be read', error)
     return []

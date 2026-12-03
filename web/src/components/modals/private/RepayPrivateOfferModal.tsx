@@ -191,7 +191,7 @@ export default function RepayPrivateOfferModal(props: PrivateOfferActionModalPro
     // The loan's carries as the indexer lists them: the builders take them only when they are the
     // carries the loan opens on chain.
     const carryOutpoints = unspentCarries(candidate)
-    const sent = sentMessagesOf(network, lendingKey.fingerprint())
+    const sent = sentMessagesOf(network, lendingKey.xOnlyPublicKey())
     const sentText = message === undefined ? {} : { text: message }
     const offerTxid = offer.creationTx.txid().toString()
     if (freshPlan.kind === 'full') {

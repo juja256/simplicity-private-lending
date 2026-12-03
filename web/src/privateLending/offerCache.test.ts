@@ -31,7 +31,7 @@ function opened(): VerifiedOffer & { free: ReturnType<typeof vi.fn> } {
   return { opened: { free }, free } as unknown as VerifiedOffer & { free: typeof free }
 }
 
-const key = { fingerprint: () => 'fp' } as unknown as LendingKey
+const key = { xOnlyPublicKey: () => 'aa'.repeat(32) } as unknown as LendingKey
 
 /** Deps over which every candidate is addressed to the key, as lender, with txid-matching txs. */
 const deps = {
@@ -89,7 +89,7 @@ describe('the opened offers cache', () => {
     const offer = opened()
     await keep(first, TXID_A, offer)
     expect(openedOffersOf(key)).toBe(first)
-    const other = openedOffersOf({ fingerprint: () => 'other' } as unknown as LendingKey)
+    const other = openedOffersOf({ xOnlyPublicKey: () => 'bb'.repeat(32) } as unknown as LendingKey)
     expect(other).not.toBe(first)
     expect(offer.free).toHaveBeenCalledOnce()
     expect(other.size).toBe(0)
@@ -195,7 +195,7 @@ describe('the opened offers cache', () => {
     const stored: { state?: ScanState } = {}
     const makeStore = (): ScanStore => ({
       get: async () => stored.state,
-      set: async (_fingerprint, state) => {
+      set: async (_pubkey, state) => {
         stored.state = state
       },
     })

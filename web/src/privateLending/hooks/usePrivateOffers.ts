@@ -119,7 +119,7 @@ function syncOnce(
   scope: ScanScope,
   kv: PersistentKv,
 ): Promise<ScanState> {
-  const id = scanStoreKey(scope, key.fingerprint())
+  const id = scanStoreKey(scope, key.xOnlyPublicKey())
   const running = runningSyncs.get(id)
   if (running?.key === key) return running.sync
   const settled = running?.sync.then(
@@ -191,7 +191,7 @@ async function offerItem(
   queryClient: QueryClient,
   deps: PrivateFlowDeps,
   key: LendingKey,
-  scope: { network: string; fingerprint: string },
+  scope: { network: string; owner: string },
   txid: string,
   scanned: ScanResult,
 ): Promise<PrivateOfferItem> {
@@ -203,7 +203,7 @@ async function offerItem(
             queryKey: privateOfferTermsQueryKey(
               scope.network,
               PRIVATE_API_BASE_URL,
-              scope.fingerprint,
+              scope.owner,
               txid,
               scanned.role,
             ),
@@ -261,7 +261,7 @@ export function usePrivateOffers() {
         current.catch(() => {})
         throw new Error('The wallet session ended during the sync')
       }
-      const scope = { network, fingerprint: key.fingerprint() }
+      const scope = { network, owner: key.xOnlyPublicKey() }
       const items = await Promise.all(
         Object.entries(state.offers).map(([txid, scanned]) =>
           offerItem(queryClient, deps, key, scope, txid, scanned),

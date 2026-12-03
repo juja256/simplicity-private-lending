@@ -1,6 +1,7 @@
 // The scan store over a key-value store (the app's `PersistentKv`; a `Map` in Node). Each state is
-// saved under its network, indexer and lending-key fingerprint: a synced height means nothing to
-// another chain or another indexer's database, and applied there it would skip blocks.
+// saved under its network, indexer and lending key (x-only, hex): a synced height means nothing
+// to another chain or another indexer's database, and applied there it would skip blocks. States
+// saved under the key's fingerprint by earlier builds are not read: the scan starts again.
 //
 // It holds exactly what `ScanState` holds: the synced height and, by creation txid, the role and
 // the verification result. Never terms, candidates, nonces or secrets. A stored value that does
@@ -43,10 +44,10 @@ const storedStateSchema = zod
   })
   .strict()
 
-/** The key of a state: network, indexer API base URL (without trailing slashes), fingerprint. */
-export function scanStoreKey(scope: ScanScope, fingerprint: string): string {
+/** The key of a state: network, indexer API base URL (without trailing slashes), lending key. */
+export function scanStoreKey(scope: ScanScope, pubkey: string): string {
   const apiBaseUrl = scope.apiBaseUrl.trim().replace(/\/+$/, '')
-  return JSON.stringify([scope.network, apiBaseUrl, fingerprint])
+  return JSON.stringify([scope.network, apiBaseUrl, pubkey])
 }
 
 /** Copies only the fields of `ScanState`, so nothing else a caller attached is ever stored. */
@@ -76,15 +77,15 @@ export function decodeScanState(bytes: Uint8Array): ScanState | undefined {
   }
 }
 
-/** A `ScanStore` that keeps each fingerprint's state in `kv` under `scope`. */
+/** A `ScanStore` that keeps each lending key's state in `kv` under `scope`. */
 export function kvScanStore(kv: ScanKv, scope: ScanScope): ScanStore {
   return {
-    async get(fingerprint) {
-      const bytes = kv.get(scanStoreKey(scope, fingerprint))
+    async get(pubkey) {
+      const bytes = kv.get(scanStoreKey(scope, pubkey))
       return bytes === undefined ? undefined : decodeScanState(bytes)
     },
-    async set(fingerprint, state) {
-      kv.put(scanStoreKey(scope, fingerprint), encodeScanState(state))
+    async set(pubkey, state) {
+      kv.put(scanStoreKey(scope, pubkey), encodeScanState(state))
     },
   }
 }

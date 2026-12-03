@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { UpdatedPset } from '@/lwk/updatedPset'
 
+import { legacyFingerprint } from './legacyFingerprint'
 import * as sentMessagesModule from './sentMessages'
 import { recordingSent, type SentMessage, type SentMessages, sentMessagesOf } from './sentMessages'
 
@@ -26,9 +27,13 @@ const installment: SentMessage = {
   savedAt: 1_700_000_100_000,
 }
 
-// Every test writes under a fingerprint of its own, so the shared fake database needs no reset.
-let fingerprints = 0
-const freshFingerprint = () => `f${++fingerprints}`
+// Every test writes under an owner key of its own, so the shared fake database needs no reset.
+let owners = 0
+const freshOwner = () => (++owners).toString(16).padStart(64, '0')
+
+// The lending key of the master blinding key [1; 32], as the wasm crate's tests pin it.
+const KEY_1 = 'a9ddbd65b7c05e2f4317706cd0edd6a139b8b6ad44c0772d9805e87843ae9762'
+const OTHER_KEY = '5c'.repeat(32)
 
 /**
  * The module as another tab of the browser loads it: a fresh instance, with its own connection to
@@ -37,6 +42,31 @@ const freshFingerprint = () => `f${++fingerprints}`
 async function anotherTab(): Promise<typeof sentMessagesModule> {
   vi.resetModules()
   return import('./sentMessages')
+}
+
+/**
+ * A new database as builds before the owner index left it (version 1, records by the key's
+ * fingerprint), holding `records`; then the module loads fresh, as in another tab.
+ */
+async function legacyDatabase(records: object[]): Promise<typeof sentMessagesModule> {
+  const { deleteDB, openDB } = await import('idb')
+  await deleteDB(sentMessagesModule.SENT_MESSAGES_DB_NAME)
+  const db = await openDB(sentMessagesModule.SENT_MESSAGES_DB_NAME, 1, {
+    upgrade(db) {
+      const store = db.createObjectStore(sentMessagesModule.SENT_MESSAGES_STORE_NAME, {
+        keyPath: 'txid',
+      })
+      store.createIndex('by-wallet-offer', ['network', 'fingerprint', 'offerTxid'])
+    },
+  })
+  try {
+    for (const record of records) {
+      await db.put(sentMessagesModule.SENT_MESSAGES_STORE_NAME, record)
+    }
+  } finally {
+    db.close()
+  }
+  return anotherTab()
 }
 
 /** The raw records in the database, to see exactly what was stored. */
@@ -56,33 +86,33 @@ afterEach(() => {
 
 describe('sentMessagesOf', () => {
   it('round-trips the messages of one offer, and none of another', async () => {
-    const fingerprint = freshFingerprint()
-    const store = sentMessagesOf('testnet', fingerprint)
+    const owner = freshOwner()
+    const store = sentMessagesOf('testnet', owner)
     await store.save(installment)
     await store.save(acceptance)
     await store.save({ ...installment, offerTxid: OTHER_OFFER, txid: '03'.repeat(32) })
 
-    const reread = sentMessagesOf('testnet', fingerprint)
+    const reread = sentMessagesOf('testnet', owner)
     // in the order they were saved: by `savedAt`
     expect(await reread.forOffer(OFFER)).toEqual([acceptance, installment])
     expect(await reread.forOffer(OTHER_OFFER)).toHaveLength(1)
     expect(await reread.forOffer('cc'.repeat(32))).toEqual([])
   })
 
-  it('keeps fingerprints and networks apart', async () => {
-    const fingerprint = freshFingerprint()
-    await sentMessagesOf('testnet', fingerprint).save(acceptance)
-    expect(await sentMessagesOf('testnet', freshFingerprint()).forOffer(OFFER)).toEqual([])
-    expect(await sentMessagesOf('liquid', fingerprint).forOffer(OFFER)).toEqual([])
-    expect(await sentMessagesOf('testnet', fingerprint).forOffer(OFFER)).toEqual([acceptance])
+  it('keeps owners and networks apart', async () => {
+    const owner = freshOwner()
+    await sentMessagesOf('testnet', owner).save(acceptance)
+    expect(await sentMessagesOf('testnet', freshOwner()).forOffer(OFFER)).toEqual([])
+    expect(await sentMessagesOf('liquid', owner).forOffer(OFFER)).toEqual([])
+    expect(await sentMessagesOf('testnet', owner).forOffer(OFFER)).toEqual([acceptance])
   })
 
   // The bug this store fixes: each tab held the list in memory and wrote it back whole, so a tab's
   // save erased the records another tab had saved since it loaded.
   it("shares the records between tabs: neither tab's save erases the other's", async () => {
-    const fingerprint = freshFingerprint()
-    const tabA = sentMessagesOf('testnet', fingerprint)
-    const tabB = (await anotherTab()).sentMessagesOf('testnet', fingerprint)
+    const owner = freshOwner()
+    const tabA = sentMessagesOf('testnet', owner)
+    const tabB = (await anotherTab()).sentMessagesOf('testnet', owner)
     expect(await tabA.forOffer(OFFER)).toEqual([])
     expect(await tabB.forOffer(OFFER)).toEqual([])
     await tabA.save(acceptance)
@@ -92,7 +122,7 @@ describe('sentMessagesOf', () => {
   })
 
   it('replaces the record of a transaction saved again', async () => {
-    const store = sentMessagesOf('testnet', freshFingerprint())
+    const store = sentMessagesOf('testnet', freshOwner())
     await store.save(acceptance)
     await store.save(installment)
     const resent = { ...acceptance, text: 'the second text', savedAt: installment.savedAt + 1 }
@@ -100,18 +130,18 @@ describe('sentMessagesOf', () => {
     expect(await store.forOffer(OFFER)).toEqual([installment, resent])
   })
 
-  it('stores only the fields of a sent message, with its network and fingerprint', async () => {
-    const fingerprint = freshFingerprint()
+  it('stores only the fields of a sent message, with its network and owner', async () => {
+    const owner = freshOwner()
     const txid = '0a'.repeat(32)
-    const store = sentMessagesOf('testnet', fingerprint)
+    const store = sentMessagesOf('testnet', owner)
     await store.save({ ...installment, txid, secret: 'never stored' } as SentMessage)
     const stored = (await rawRecords()).find(record => (record as SentMessage).txid === txid)
-    expect(stored).toEqual({ ...installment, txid, network: 'testnet', fingerprint })
+    expect(stored).toEqual({ ...installment, txid, network: 'testnet', owner })
     expect(await store.forOffer(OFFER)).toEqual([{ ...installment, txid }])
   })
 
   it('refuses to save a record it could not read back, keeping the others', async () => {
-    const store = sentMessagesOf('testnet', freshFingerprint())
+    const store = sentMessagesOf('testnet', freshOwner())
     await store.save(acceptance)
     const bad = [
       { ...installment, installment: undefined },
@@ -124,10 +154,10 @@ describe('sentMessagesOf', () => {
   })
 
   it('skips a stored record that does not decode, and reads the others', async () => {
-    const fingerprint = freshFingerprint()
-    const store = sentMessagesOf('testnet', fingerprint)
+    const owner = freshOwner()
+    const store = sentMessagesOf('testnet', owner)
     await store.save(acceptance)
-    const scope = { network: 'testnet', fingerprint }
+    const scope = { network: 'testnet', owner }
     const corrupt = [
       { ...installment, ...scope, extra: 1 },
       { ...installment, ...scope, txid: '05'.repeat(32), phase: 'claim' },
@@ -151,7 +181,7 @@ describe('sentMessagesOf', () => {
   // An open connection that ignored `versionchange` would block another tab's upgrade or
   // deletion of the database for as long as it stays open.
   it('closes its connection for another that deletes the database, then opens a new one', async () => {
-    const store = (await anotherTab()).sentMessagesOf('testnet', freshFingerprint())
+    const store = (await anotherTab()).sentMessagesOf('testnet', freshOwner())
     await store.save(acceptance)
     const { deleteDB } = await import('idb')
     const blocked = vi.fn()
@@ -162,9 +192,30 @@ describe('sentMessagesOf', () => {
     expect(await store.forOffer(OFFER)).toEqual([installment])
   })
 
+  it('finds the records saved under the old fingerprint of its key, and rewrites them', async () => {
+    const txid = '0b'.repeat(32)
+    const fingerprint = await legacyFingerprint(KEY_1)
+    const tab = await legacyDatabase([{ ...installment, txid, network: 'testnet', fingerprint }])
+    expect(await tab.sentMessagesOf('testnet', KEY_1).forOffer(OFFER)).toEqual([
+      { ...installment, txid },
+    ])
+    const stored = (await rawRecords()).find(record => (record as SentMessage).txid === txid)
+    expect(stored).toEqual({ ...installment, txid, network: 'testnet', owner: KEY_1 })
+  })
+
+  it("does not take another key's old records", async () => {
+    const txid = '0c'.repeat(32)
+    const fingerprint = await legacyFingerprint(OTHER_KEY)
+    const legacy = { ...installment, txid, network: 'testnet', fingerprint }
+    const tab = await legacyDatabase([legacy])
+    expect(await tab.sentMessagesOf('testnet', KEY_1).forOffer(OFFER)).toEqual([])
+    const stored = (await rawRecords()).find(record => (record as SentMessage).txid === txid)
+    expect(stored).toEqual(legacy)
+  })
+
   it('rejects a save and a read where IndexedDB is unavailable', async () => {
     vi.stubGlobal('indexedDB', undefined)
-    const store = (await anotherTab()).sentMessagesOf('testnet', freshFingerprint())
+    const store = (await anotherTab()).sentMessagesOf('testnet', freshOwner())
     await expect(store.save(acceptance)).rejects.toThrow()
     await expect(store.forOffer(OFFER)).rejects.toThrow()
   })
@@ -193,8 +244,8 @@ describe('recordingSent', () => {
   } as const
 
   it('records the message under the finalized txid before finalize resolves', async () => {
-    const fingerprint = freshFingerprint()
-    const store = sentMessagesOf('testnet', fingerprint)
+    const owner = freshOwner()
+    const store = sentMessagesOf('testnet', owner)
     const inner = built()
     const recording = recordingSent(inner, store, sent)
     expect(recording.pset).toBe(inner.pset)
@@ -203,7 +254,7 @@ describe('recordingSent', () => {
     expect((await recording.finalize({} as Pset)).summary).toBe('summary')
     expect(inner.finalized).toBe(1)
     // read through another tab: the record is in IndexedDB once finalize resolved
-    const reread = (await anotherTab()).sentMessagesOf('testnet', fingerprint)
+    const reread = (await anotherTab()).sentMessagesOf('testnet', owner)
     const [record] = await reread.forOffer(OFFER)
     expect(record).toEqual({ ...sent, txid: TXID, savedAt: record.savedAt })
     expect(record.savedAt).toBeGreaterThanOrEqual(before)
@@ -286,7 +337,7 @@ describe('recordingSent', () => {
   })
 
   it('records a transaction without a message as such', async () => {
-    const store = sentMessagesOf('testnet', freshFingerprint())
+    const store = sentMessagesOf('testnet', freshOwner())
     await recordingSent(built(), store, { offerTxid: OFFER, phase: 'repayment' }).finalize(
       {} as Pset,
     )
@@ -303,7 +354,7 @@ describe('recordingSent', () => {
         forOffer: () => Promise.resolve([]),
       }
       vi.stubGlobal('indexedDB', undefined)
-      const unavailable = (await anotherTab()).sentMessagesOf('testnet', freshFingerprint())
+      const unavailable = (await anotherTab()).sentMessagesOf('testnet', freshOwner())
       for (const store of [rejecting, unavailable]) {
         expect((await recordingSent(built(), store, sent).finalize({} as Pset)).summary).toBe(
           'summary',
@@ -321,7 +372,7 @@ describe('recordingSent', () => {
   })
 
   it("passes on the inner finalize's error, and records nothing", async () => {
-    const store = sentMessagesOf('testnet', freshFingerprint())
+    const store = sentMessagesOf('testnet', freshOwner())
     const failing = {
       ...built(),
       finalize: () => {

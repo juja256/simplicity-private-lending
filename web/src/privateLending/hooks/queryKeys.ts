@@ -28,11 +28,11 @@ export function lendingKeyIdentityQueryKey(scriptPubkeyHex: string | null) {
 export function privateOfferTermsQueryKey(
   network: string,
   apiBaseUrl: string,
-  fingerprint: string,
+  owner: string,
   txid: string,
   role: string,
 ) {
-  return [PRIVATE_OFFER_TERMS_ROOT, network, apiBaseUrl, fingerprint, txid, role] as const
+  return [PRIVATE_OFFER_TERMS_ROOT, network, apiBaseUrl, owner, txid, role] as const
 }
 
 /**
@@ -42,12 +42,12 @@ export function privateOfferTermsQueryKey(
 export function privateLoanQueryKey(
   network: string,
   apiBaseUrl: string,
-  fingerprint: string,
+  owner: string,
   txid: string,
   role: string,
   loanOutpoint: string,
 ) {
-  return [PRIVATE_LOAN_ROOT, network, apiBaseUrl, fingerprint, txid, role, loanOutpoint] as const
+  return [PRIVATE_LOAN_ROOT, network, apiBaseUrl, owner, txid, role, loanOutpoint] as const
 }
 
 /**
@@ -58,7 +58,7 @@ export function privateLoanQueryKey(
 export function privateLoanMessagesQueryKey(
   network: string,
   apiBaseUrl: string,
-  fingerprint: string,
+  owner: string,
   txid: string,
   role: string,
   loanOutpoint: string,
@@ -68,7 +68,7 @@ export function privateLoanMessagesQueryKey(
     PRIVATE_LOAN_MESSAGES_ROOT,
     network,
     apiBaseUrl,
-    fingerprint,
+    owner,
     txid,
     role,
     loanOutpoint,

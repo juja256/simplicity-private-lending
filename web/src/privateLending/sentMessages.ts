@@ -1,5 +1,6 @@
 // The messages this wallet sent, in an IndexedDB database of their own: one record per transaction,
-// keyed by its txid, with the network and the lending-key fingerprint of the wallet that sent it.
+// keyed by its txid, with the network and the lending key (x-only, lowercase hex) of the wallet
+// that sent it.
 //
 // Unlike the scan states, this store holds plaintext: the text of every acceptance, installment and
 // full repayment this browser sends, or a record that it sent none. Their range proofs' nonces are
@@ -14,11 +15,20 @@
 // no tab writes over another's. Earlier builds kept the records in the scan database's key-value
 // store, under ['sent', network, fingerprint]; those are ignored, with no migration (v2 is a demo).
 //
+// Version 1 of this database kept each record under the 64-bit fingerprint of the key instead of
+// the key. Those records cannot be rebuilt from the chain, so they are moved: the first read of a
+// wallet's records in a page also finds the ones under its key's old fingerprint
+// (`legacyFingerprint`) and rewrites them under the key. Another key's records stay where they are,
+// for that key to move. The scan states and the query keys moved to the key with no migration: a
+// scan simply starts again.
+//
 // A stored record that does not decode is skipped; the others still read.
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb'
 import { z as zod } from 'zod'
 
 import type { AsyncUpdatedPset, UpdatedPset } from '@/lwk/updatedPset'
+
+import { legacyFingerprint } from './legacyFingerprint'
 
 /** A message this wallet sent, or the record that a transaction it sent carried none. */
 export interface SentMessage {
@@ -53,17 +63,26 @@ export interface SentMessages {
 
 export const SENT_MESSAGES_DB_NAME = 'simplicity-lending:sent-messages'
 export const SENT_MESSAGES_STORE_NAME = 'sent'
-const DB_VERSION = 1
-const OFFER_INDEX = 'by-wallet-offer'
+const DB_VERSION = 2
+/** Records by network, lending key and offer. */
+const OWNER_INDEX = 'by-owner-offer'
+/** Version 1's index, by network, key fingerprint and offer: kept to move what it still holds. */
+const FINGERPRINT_INDEX = 'by-wallet-offer'
 
-/** A record as stored: a sent message, and the wallet that sent it. */
-type StoredMessage = SentMessage & { network: string; fingerprint: string }
+/** A record as stored: a sent message, and the wallet that sent it, by its lending key. */
+type StoredMessage = SentMessage & { network: string; owner: string }
+
+/** A record as version 1 stored it, under the fingerprint of the key. */
+type LegacyMessage = SentMessage & { network: string; fingerprint: string }
 
 interface SentMessagesDBSchema extends DBSchema {
   [SENT_MESSAGES_STORE_NAME]: {
     key: string
-    value: StoredMessage
-    indexes: { [OFFER_INDEX]: [string, string, string] }
+    value: StoredMessage | LegacyMessage
+    indexes: {
+      [OWNER_INDEX]: [string, string, string]
+      [FINGERPRINT_INDEX]: [string, string, string]
+    }
   }
 }
 
@@ -71,7 +90,7 @@ const txidSchema = zod.string().regex(/^[0-9a-f]{64}$/)
 
 const common = {
   network: zod.string().min(1),
-  fingerprint: zod.string().min(1),
+  owner: zod.string().regex(/^[0-9a-f]{64}$/),
   offerTxid: txidSchema,
   txid: txidSchema,
   text: zod.string().min(1).optional(),
@@ -122,9 +141,16 @@ function getDb(): Promise<IDBPDatabase<SentMessagesDBSchema>> {
   const promise = new Promise<IDBPDatabase<SentMessagesDBSchema>>((resolve, reject) => {
     let refused = false
     openDB<SentMessagesDBSchema>(SENT_MESSAGES_DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        const store = db.createObjectStore(SENT_MESSAGES_STORE_NAME, { keyPath: 'txid' })
-        store.createIndex(OFFER_INDEX, ['network', 'fingerprint', 'offerTxid'])
+      upgrade(db, oldVersion, _newVersion, transaction) {
+        if (oldVersion < 1) {
+          const store = db.createObjectStore(SENT_MESSAGES_STORE_NAME, { keyPath: 'txid' })
+          store.createIndex(FINGERPRINT_INDEX, ['network', 'fingerprint', 'offerTxid'])
+        }
+        if (oldVersion < 2) {
+          transaction
+            .objectStore(SENT_MESSAGES_STORE_NAME)
+            .createIndex(OWNER_INDEX, ['network', 'owner', 'offerTxid'])
+        }
       },
       blocked() {
         refused = true
@@ -147,19 +173,58 @@ function getDb(): Promise<IDBPDatabase<SentMessagesDBSchema>> {
   return promise
 }
 
-/** The sent messages of the wallet with lending-key fingerprint `fingerprint` on `network`. */
-export function sentMessagesOf(network: string, fingerprint: string): SentMessages {
+/** The `(network, owner)` pairs whose version 1 records this page has moved, or is moving. */
+const moves = new Map<string, Promise<void>>()
+
+/**
+ * Rewrites every record under the old fingerprint of `owner` on `network` with `owner` in its
+ * place, in one transaction. Runs once per page for each pair; a failed move runs again next time.
+ */
+function moveLegacyRecords(network: string, owner: string): Promise<void> {
+  const id = JSON.stringify([network, owner])
+  let move = moves.get(id)
+  if (move === undefined) {
+    move = (async () => {
+      const fingerprint = await legacyFingerprint(owner)
+      const db = await getDb()
+      const transaction = db.transaction(SENT_MESSAGES_STORE_NAME, 'readwrite')
+      // Every offer of the fingerprint: an array sorts after any string.
+      const range = IDBKeyRange.bound([network, fingerprint], [network, fingerprint, []])
+      const legacy = await transaction.store.index(FINGERPRINT_INDEX).getAll(range)
+      await Promise.all(
+        legacy.map(record => {
+          const moved: Partial<LegacyMessage> & StoredMessage = { ...record, owner }
+          delete moved.fingerprint
+          return transaction.store.put(moved)
+        }),
+      )
+      await transaction.done
+    })().catch((error: unknown) => {
+      moves.delete(id)
+      throw error
+    })
+    moves.set(id, move)
+  }
+  return move
+}
+
+/**
+ * The sent messages of the wallet whose lending key is `owner` (x-only, lowercase hex) on
+ * `network`.
+ */
+export function sentMessagesOf(network: string, owner: string): SentMessages {
   return {
     async save(message) {
-      const stored = storedSchema.parse({ ...toSentMessage(message), network, fingerprint })
+      const stored = storedSchema.parse({ ...toSentMessage(message), network, owner })
       const db = await getDb()
       await db.put(SENT_MESSAGES_STORE_NAME, stored)
     },
     async forOffer(offerTxid) {
+      await moveLegacyRecords(network, owner)
       const db = await getDb()
-      const records = await db.getAllFromIndex(SENT_MESSAGES_STORE_NAME, OFFER_INDEX, [
+      const records = await db.getAllFromIndex(SENT_MESSAGES_STORE_NAME, OWNER_INDEX, [
         network,
-        fingerprint,
+        owner,
         offerTxid,
       ])
       return records

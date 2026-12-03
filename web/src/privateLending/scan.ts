@@ -31,10 +31,10 @@ export interface ScanState {
   offers: Record<string, ScanResult>
 }
 
-/** Where `syncOffers` keeps each key's state, by lending-key fingerprint. */
+/** Where `syncOffers` keeps each key's state, by x-only lending key (hex). */
 export interface ScanStore {
-  get(fingerprint: string): Promise<ScanState | undefined>
-  set(fingerprint: string, state: ScanState): Promise<void>
+  get(pubkey: string): Promise<ScanState | undefined>
+  set(pubkey: string, state: ScanState): Promise<void>
 }
 
 /**
@@ -77,8 +77,8 @@ export async function syncOffers(
   store: ScanStore,
   cache?: OpenedOfferCache,
 ): Promise<ScanState> {
-  const fingerprint = key.fingerprint()
-  const stored = await store.get(fingerprint)
+  const pubkey = key.xOnlyPublicKey()
+  const stored = await store.get(pubkey)
   const storedHeight = stored?.syncedHeight ?? null
   const offers: Record<string, ScanResult> = { ...stored?.offers }
   const fromHeight = storedHeight === null ? 0 : storedHeight + 1
@@ -133,7 +133,7 @@ export async function syncOffers(
       ? storedHeight
       : lastIndexed
   const state: ScanState = { syncedHeight, offers }
-  await store.set(fingerprint, state)
+  await store.set(pubkey, state)
   cache?.retain(Object.keys(offers))
   return state
 }

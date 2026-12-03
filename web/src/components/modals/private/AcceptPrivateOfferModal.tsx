@@ -178,7 +178,7 @@ export default function AcceptPrivateOfferModal({
     )
     const lendingKey = await getLendingKey()
     const message = messageToSend(messageText)
-    const sent = sentMessagesOf(network, lendingKey.fingerprint())
+    const sent = sentMessagesOf(network, lendingKey.xOnlyPublicKey())
     const built = await buildPrivateAcceptance(deps, offer, {
       principalCoins,
       feeCoins,
