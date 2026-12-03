@@ -2,8 +2,7 @@
 // x-only key, the wallet's own entry, and the signed writes. Each entry is checked against its key
 // (`checkDirectoryEntry`): only verified names and terms are shown or used, and an entry that does
 // not verify is hidden from the lenders and counted. Names are chosen by whoever holds a key and
-// are never an identity, verified or not: always show them (inside <bdi>) next to the key's
-// fingerprint.
+// are never an identity, verified or not: always show them (inside <bdi>) next to the key.
 //
 // The wallet's own entry is read by its x-only key, the one part of the key that leaves the
 // browser (also in the writes and the offers it creates), and checked like any other. Only the
@@ -155,7 +154,7 @@ export function useDirectory({ ownEntry = false }: UseDirectoryOptions = {}) {
   /**
    * The verified entry of an x-only key (any case), if the directory lists one. The signature
    * binds the name, so a key whose entry did not verify, or is not listed, gets undefined: show
-   * its fingerprint with no name.
+   * its key with no name.
    */
   const lookup = useCallback(
     (pubkey: string): DirectoryEntry | undefined => byPubkey.get(normalizeHex(pubkey)),

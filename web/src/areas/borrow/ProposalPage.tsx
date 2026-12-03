@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import MessageField from '@/components/MessageField'
 import CreatePrivateOfferModal, {
   type PrivateOfferDraft,
@@ -160,7 +160,7 @@ function ProposalFormView({ lender, wasm }: ProposalFormViewProps) {
     event.preventDefault()
     if (!canSend || toSend === null) return
     open({
-      lender: { pubkey: lender.pubkey, fingerprint: lender.fingerprint, name: lender.name },
+      lender: { pubkey: lender.pubkey, keyText: lender.keyText, name: lender.name },
       collateralAmount: toSend.collateral,
       principalAmount: toSend.principal,
       repaymentAmount: toSend.repayment,
@@ -314,7 +314,7 @@ export default function ProposalPage() {
         {lender && (
           <p className='text-muted flex flex-wrap items-baseline gap-x-2 text-xs'>
             Lender key
-            <KeyFingerprint fingerprint={lender.fingerprint} />
+            <LendingKeyText keyText={lender.keyText} />
           </p>
         )}
       </header>

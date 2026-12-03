@@ -2,7 +2,7 @@ import { Chip } from '@heroui/react'
 import { type ReactNode, useMemo } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import ClaimInstallmentsModal from '@/components/modals/private/ClaimInstallmentsModal'
 import ClaimRepaymentModal from '@/components/modals/private/ClaimRepaymentModal'
 import LiquidatePrivateOfferModal from '@/components/modals/private/LiquidatePrivateOfferModal'
@@ -163,7 +163,7 @@ function LoanRow({ item, borrowerName, tipHeight, loan, figures, state, onOpen }
     <tr className='hover:bg-[var(--table-row-hover)]'>
       <Cell>
         <div className='flex flex-col items-start gap-0.5'>
-          <KeyFingerprint fingerprint={terms.borrowerFingerprint} name={borrowerName} />
+          <LendingKeyText keyText={terms.borrowerKeyText} name={borrowerName} />
           <MessagesLink item={item} />
         </div>
       </Cell>

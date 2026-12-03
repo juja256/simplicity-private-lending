@@ -6,7 +6,7 @@ import { useMemo } from 'react'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { privateLendingWasmQueryKey } from '@/privateLending/hooks/queryKeys'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
-import { useFingerprintOf } from '@/privateLending/hooks/useFingerprintOf'
+import { useKeyTextOf } from '@/privateLending/hooks/useKeyTextOf'
 import { useLendingKeyIdentity } from '@/privateLending/hooks/usePrivateFlowDeps'
 import { findPairTerms, type PairTermsInput, type TermsPair } from '@/privateLending/lenderTerms'
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
@@ -20,8 +20,9 @@ export const PAIR: TermsPair = {
 export interface Lender {
   /** The x-only key, lowercase. */
   pubkey: string
-  fingerprint: string
-  /** Chosen by whoever holds the key: show it inside <bdi>, next to the fingerprint. */
+  /** The key's `lk1` text. */
+  keyText: string
+  /** Chosen by whoever holds the key: show it inside <bdi>, next to the key. */
   name: string
   /** The verified terms for the configured pair. */
   pair: PairTermsInput
@@ -52,7 +53,7 @@ export function useLenders(): {
 } {
   const { directory, lenders: verified, hiddenKeys } = useDirectory()
   const identity = useLendingKeyIdentity()
-  const fingerprintOf = useFingerprintOf()
+  const keyTextOf = useKeyTextOf()
   const wasm = useQuery({
     queryKey: privateLendingWasmQueryKey(),
     queryFn: getPrivateLendingWasm,
@@ -65,20 +66,20 @@ export function useLenders(): {
     () =>
       verified.flatMap(({ entry, terms }): Lender[] => {
         const pubkey = normalizeHex(entry.pubkey)
-        const fingerprint = fingerprintOf(pubkey)
+        const keyText = keyTextOf(pubkey)
         const pair = findPairTerms(terms, PAIR)
-        if (!fingerprint || pair === undefined || pubkey === ownKey) return []
+        if (!keyText || pair === undefined || pubkey === ownKey) return []
         return [
           {
             pubkey,
-            fingerprint,
+            keyText,
             name: entry.display_name,
             pair,
             publishedAt: entry.terms_published_at,
           },
         ]
       }),
-    [verified, fingerprintOf, ownKey],
+    [verified, keyTextOf, ownKey],
   )
 
   const hiddenCount = hiddenKeys.filter(pubkey => pubkey !== ownKey).length

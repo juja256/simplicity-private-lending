@@ -67,9 +67,9 @@ function pending(status: PrivateOfferStatus = 'pending'): OpenedOfferItem {
     candidate,
     terms: {
       borrowerPublicKey: 'b'.repeat(64),
-      borrowerFingerprint: 'b'.repeat(16),
+      borrowerKeyText: 'lk1borrower',
       lenderPublicKey: 'a'.repeat(64),
-      lenderFingerprint: 'a'.repeat(16),
+      lenderKeyText: 'lk1lender',
       collateralAsset: COLLATERAL,
       collateralAmount: 10n,
       principalAsset: PRINCIPAL,

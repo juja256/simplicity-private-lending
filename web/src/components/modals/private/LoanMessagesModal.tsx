@@ -10,19 +10,19 @@ import { useLoanMessages } from '@/privateLending/hooks/useLoanMessages'
 import type { OpenedOfferItem } from '@/privateLending/offerView'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-/** Both parties of `item`, by their directory names (verified entries only) and fingerprints. */
+/** Both parties of `item`, by their directory names (verified entries only) and lending keys. */
 function useSenders(item: OpenedOfferItem): MessageSenders {
   const { lookup } = useDirectory()
   const { terms, role } = item
   return {
     borrower: {
       name: lookup(terms.borrowerPublicKey)?.display_name,
-      fingerprint: terms.borrowerFingerprint,
+      keyText: terms.borrowerKeyText,
       isYou: role === 'borrower',
     },
     lender: {
       name: lookup(terms.lenderPublicKey)?.display_name,
-      fingerprint: terms.lenderFingerprint,
+      keyText: terms.lenderKeyText,
       isYou: role === 'lender',
     },
   }

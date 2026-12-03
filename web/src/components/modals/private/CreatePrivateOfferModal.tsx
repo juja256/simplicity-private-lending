@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import DetailsPanel, { type DetailRow } from '@/components/DetailsPanel'
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import Notice from '@/components/Notice'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { buildPrivateCreation } from '@/privateLending/flows/creation'
@@ -31,7 +31,8 @@ export interface PrivateOfferDraft {
   lender: {
     /** The lender's lending key, x-only hex, lowercase. */
     pubkey: string
-    fingerprint: string
+    /** Its `lk1` text. */
+    keyText: string
     /** Its directory name, if it is listed. */
     name?: string
   }
@@ -139,7 +140,7 @@ export default function CreatePrivateOfferModal({
     return [
       {
         label: 'Lender key',
-        value: <KeyFingerprint fingerprint={draft.lender.fingerprint} name={draft.lender.name} />,
+        value: <LendingKeyText keyText={draft.lender.keyText} name={draft.lender.name} />,
         tooltip: 'Compare it with the lender before you sign.',
       },
       { label: 'Collateral', value: formatCollateralDisplay(draft.collateralAmount) },

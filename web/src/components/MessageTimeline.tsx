@@ -1,13 +1,14 @@
 import { Chip } from '@heroui/react'
 
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import type { LoanMessage } from '@/privateLending/loanMessages'
 import { MESSAGE_NOTE, shownMessage } from '@/privateLending/messages'
 
-/** Who sent a message: a party's key fingerprint and its directory name, verified entries only. */
+/** Who sent a message: a party's lending key and its directory name, verified entries only. */
 export interface MessageSender {
   name?: string
-  fingerprint: string
+  /** The key's `lk1` text. */
+  keyText: string
   /** The session's own key. */
   isYou?: boolean
 }
@@ -42,7 +43,7 @@ function MessageText({ text }: { text: string | undefined }) {
 }
 
 /**
- * One message: its step, its sender's name and key fingerprint, and its text as plain text
+ * One message: its step, its sender's name and lending key, and its text as plain text
  * (`shownMessage`, `white-space: pre-wrap`, never a link), with an "Unverified" badge when its
  * sender did not sign it for this step. An unreadable one says so and shows nothing of it, and one
  * with nothing visible left says that instead of showing an empty block.
@@ -52,7 +53,7 @@ export function MessageEntry({ message, sender }: { message: LoanMessage; sender
     <article className='flex min-w-0 flex-col gap-1.5'>
       <header className='flex flex-wrap items-baseline gap-x-2 gap-y-1'>
         <span className='text-foreground text-sm font-medium'>{messagePhaseLabel(message)}</span>
-        <KeyFingerprint fingerprint={sender.fingerprint} name={sender.name} />
+        <LendingKeyText keyText={sender.keyText} name={sender.name} />
         {sender.isYou && <span className='text-muted text-xs'>(you)</span>}
         {message.state === 'unverified' && (
           <Chip color='warning' variant='soft' size='sm'>

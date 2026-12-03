@@ -61,7 +61,7 @@ function ProposalMessage({
             state: 'verified',
             text: message,
           }}
-          sender={{ name: borrowerName, fingerprint: item.terms.borrowerFingerprint }}
+          sender={{ name: borrowerName, keyText: item.terms.borrowerKeyText }}
         />
       </div>
       <p className='text-muted text-xs'>{MESSAGE_NOTE}</p>

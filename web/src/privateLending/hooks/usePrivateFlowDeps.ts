@@ -130,8 +130,8 @@ export const esploraSpentBy: SpentBy = async outpoint => {
 export interface LendingKeyIdentity {
   /** The x-only key, 64 hex characters: the only part of the key that leaves the browser. */
   pubkey: string
-  /** `keyFingerprint` of the key, 16 hex characters (shown in 4×4 groups). */
-  fingerprint: string
+  /** The key's `lk1` text, 61 characters: how people see and exchange it. */
+  keyText: string
 }
 
 /**
@@ -148,7 +148,7 @@ export function useLendingKeyIdentity() {
     retry: false,
     queryFn: async (): Promise<LendingKeyIdentity> => {
       const key = await getLendingKey()
-      return { pubkey: key.xOnlyPublicKey(), fingerprint: key.fingerprint() }
+      return { pubkey: key.xOnlyPublicKey(), keyText: key.keyText() }
     },
   })
 }

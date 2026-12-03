@@ -2,7 +2,7 @@ import { buttonVariants, Skeleton } from '@heroui/react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import Notice from '@/components/Notice'
 import PairTermsSummary from '@/components/PairTermsSummary'
 import { UiButton } from '@/components/ui/UiButton'
@@ -58,7 +58,7 @@ function hiddenNote(count: number, more: boolean): string {
 }
 
 function LenderRow({ lender, now }: { lender: Lender; now: number }) {
-  const { pubkey, fingerprint, name, pair, publishedAt } = lender
+  const { pubkey, keyText, name, pair, publishedAt } = lender
   return (
     <li className='border-separator flex flex-col gap-3 border-b py-5 first:pt-0 last:border-b-0'>
       <div className='flex min-w-0 flex-col gap-1'>
@@ -67,7 +67,7 @@ function LenderRow({ lender, now }: { lender: Lender; now: number }) {
         </h2>
         <p className='text-muted flex flex-wrap items-baseline gap-x-2 text-xs'>
           Lender key
-          <KeyFingerprint fingerprint={fingerprint} />
+          <LendingKeyText keyText={keyText} />
         </p>
       </div>
       <PairTermsSummary verifiedTerms={{ pairs: [pair] }} />

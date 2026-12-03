@@ -3,7 +3,7 @@
 // base URL, so Node (the e2e script) runs the same code; the app passes `env.VITE_API_URL`.
 //
 // The indexer is untrusted: it can hide candidates, invent them, or pair a candidate with another
-// transaction. Callers verify every offer (`privateLending/scan.ts`) and show key fingerprints.
+// transaction. Callers verify every offer (`privateLending/scan.ts`) and show lending keys.
 import { z as zod } from 'zod'
 
 import type { LenderTermsInput, PairTermsInput } from '@/privateLending/lenderTerms'

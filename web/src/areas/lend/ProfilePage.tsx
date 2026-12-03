@@ -1,15 +1,12 @@
 import { Skeleton, toast } from '@heroui/react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 
-import CheckIcon from '@/components/icons/CheckIcon'
-import CopyIcon from '@/components/icons/CopyIcon'
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import Notice from '@/components/Notice'
 import PairTermsSummary from '@/components/PairTermsSummary'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { useCopyToClipboard } from '@/hooks/useCopyToClipboard'
 import { type OwnEntry, useDirectory } from '@/privateLending/hooks/useDirectory'
 import { useLendingKeyIdentity } from '@/privateLending/hooks/usePrivateFlowDeps'
 import {
@@ -77,10 +74,9 @@ function ProfileSection({ title, children }: { title: string; children: ReactNod
   )
 }
 
-/** The session's lending key: its fingerprint, the whole x-only key, and "Copy key". */
+/** The session's lending key: its short form with "Copy key", then its whole `lk1` text. */
 function LendingKey({ name }: { name: string | undefined }) {
   const identity = useLendingKeyIdentity()
-  const [copied, copy] = useCopyToClipboard()
 
   if (identity.isError) {
     return (
@@ -91,17 +87,11 @@ function LendingKey({ name }: { name: string | undefined }) {
   }
   if (identity.data === undefined) return <Skeleton className='h-16 w-full rounded' />
 
-  const { fingerprint, pubkey } = identity.data
+  const { keyText } = identity.data
   return (
     <div className='flex flex-col gap-3'>
-      <KeyFingerprint fingerprint={fingerprint} name={name} size='lg' />
-      <p className='text-muted font-mono text-xs break-all'>{pubkey}</p>
-      <div>
-        <UiButton variant='secondary' size='sm' onPress={() => copy(pubkey)}>
-          {copied ? <CheckIcon className='size-4' /> : <CopyIcon className='size-4' />}
-          {copied ? 'Copied' : 'Copy key'}
-        </UiButton>
-      </div>
+      <LendingKeyText keyText={keyText} name={name} size='lg' />
+      <p className='text-muted font-mono text-xs break-all'>{keyText}</p>
     </div>
   )
 }
@@ -168,7 +158,7 @@ function EntryEditor({ own, register }: EntryEditorProps) {
           onChange={setName}
           isDisabled={register.isPending}
           errorMessage={nameError}
-          description={`1 to ${MAX_DISPLAY_NAME_CHARS} characters, without leading or trailing spaces. Anyone can choose any name: borrowers compare your key fingerprint.`}
+          description={`1 to ${MAX_DISPLAY_NAME_CHARS} characters, without leading or trailing spaces. Anyone can choose any name: borrowers compare your lending key.`}
         />
 
         <fieldset className='flex flex-col gap-3'>
@@ -297,7 +287,7 @@ function DirectoryListing({ own, remove }: { own: OwnEntry; remove: Directory['r
 export default function ProfilePage() {
   const { identity: entryKey, own, ownQuery, register, remove } = useDirectory({ ownEntry: true })
   const identity = useLendingKeyIdentity()
-  // The name the key signed: an entry that did not verify shows the fingerprint alone.
+  // The name the key signed: an entry that did not verify shows the key alone.
   const verifiedName = own?.check?.status === 'verified' ? own.entry?.display_name : undefined
 
   return (
@@ -307,7 +297,7 @@ export default function ProfilePage() {
         <p className='text-muted max-w-2xl text-sm'>
           Borrowers address proposals to your lending key, and find you by the name and terms your
           directory entry publishes for it. Anyone can choose any name, so a name is not an
-          identity: share your key fingerprint with borrowers so they can compare it.
+          identity: share your lending key with borrowers so they can compare it.
         </p>
       </header>
 

@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 
 import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import { JadeUnlockModal } from '@/components/JadeUnlockModal'
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import WalletBalances from '@/components/WalletBalances'
 import { WalletButton } from '@/components/WalletButton'
 import { RoutePath } from '@/constants/routes'
@@ -22,13 +22,13 @@ const FOCUS_RING =
   'focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2'
 
 /**
- * The connected lender: its directory name and key fingerprint, its wallet's balance, and the
+ * The connected lender: its directory name and lending key, its wallet's balance, and the
  * wallet button.
  */
 function LenderIdentity() {
   const { isReady, privateCapable } = useWallet()
   const { identity, own } = useDirectory({ ownEntry: true })
-  // The name the key signed: an entry that did not verify shows the fingerprint alone.
+  // The name the key signed: an entry that did not verify shows the key alone.
   const ownName = own?.check?.status === 'verified' ? own.entry?.display_name : undefined
 
   return (
@@ -36,7 +36,7 @@ function LenderIdentity() {
       {identity ? (
         <div className='flex min-w-0 flex-col gap-0.5'>
           <span className='text-muted text-xs'>Your lending key</span>
-          <KeyFingerprint fingerprint={identity.fingerprint} name={ownName} />
+          <LendingKeyText keyText={identity.keyText} name={ownName} />
         </div>
       ) : isReady && privateCapable ? (
         <Skeleton className='h-9 w-40 rounded' />

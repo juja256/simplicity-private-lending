@@ -23,11 +23,6 @@ import type {
 } from '@/providers/pendingTransactions/types'
 import { formatBlockSpan, formatTermLeft } from '@/utils/format'
 
-/** A key fingerprint in groups of four characters: `1aa0 5299 d34b b9f5`. */
-export function groupFingerprint(fingerprint: string): string {
-  return fingerprint.match(/.{1,4}/g)?.join(' ') ?? fingerprint
-}
-
 /** A verified offer whose terms are open and that the indexer still lists. */
 export type OpenedOfferItem = PrivateOfferItem & {
   result: 'verified'
@@ -77,7 +72,7 @@ export function usesConfiguredAssets(terms: PrivateOfferTerms): boolean {
 export interface Counterparty {
   role: 'borrower' | 'lender'
   publicKey: string
-  fingerprint: string
+  keyText: string
 }
 
 export function counterpartyOf(item: OpenedOfferItem): Counterparty
@@ -88,12 +83,12 @@ export function counterpartyOf(item: PrivateOfferItem): Counterparty | null {
     ? {
         role: 'borrower',
         publicKey: item.terms.borrowerPublicKey,
-        fingerprint: item.terms.borrowerFingerprint,
+        keyText: item.terms.borrowerKeyText,
       }
     : {
         role: 'lender',
         publicKey: item.terms.lenderPublicKey,
-        fingerprint: item.terms.lenderFingerprint,
+        keyText: item.terms.lenderKeyText,
       }
 }
 

@@ -44,9 +44,9 @@ function item(
     candidate,
     terms: {
       borrowerPublicKey: 'b'.repeat(64),
-      borrowerFingerprint: 'b'.repeat(16),
+      borrowerKeyText: 'lk1borrower',
       lenderPublicKey: 'a'.repeat(64),
-      lenderFingerprint: 'a'.repeat(16),
+      lenderKeyText: 'lk1lender',
       collateralAsset: 'c'.repeat(64),
       collateralAmount: amounts.collateral,
       principalAsset: 'd'.repeat(64),

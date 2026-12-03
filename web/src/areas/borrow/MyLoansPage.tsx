@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { getTxExplorerUrl } from '@/api/esplora/utils'
 import ArrowSquareOutIcon from '@/components/icons/ArrowSquareOutIcon'
-import KeyFingerprint from '@/components/KeyFingerprint'
+import LendingKeyText from '@/components/LendingKeyText'
 import CancelPrivateOfferModal from '@/components/modals/private/CancelPrivateOfferModal'
 import ClaimPrincipalModal from '@/components/modals/private/ClaimPrincipalModal'
 import CreatePrivateOfferModal from '@/components/modals/private/CreatePrivateOfferModal'
@@ -220,7 +220,7 @@ function LoanRow({ item, lenderName, tipHeight, loan, state, onOpen }: LoanRowPr
           {lender && (
             <p className='text-muted flex flex-wrap items-baseline gap-x-2 text-xs'>
               Lender key
-              <KeyFingerprint fingerprint={lender.fingerprint} />
+              <LendingKeyText keyText={lender.keyText} />
             </p>
           )}
           {isOpenedOffer(item) && <MessagesLink item={item} />}

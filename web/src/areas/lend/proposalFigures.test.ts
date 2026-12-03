@@ -42,9 +42,9 @@ function terms(): PrivateOfferTerms {
   const { minCollateral, minRepayment } = proposalLimits(wasm, PAIR, PRINCIPAL, DAYS)
   return {
     borrowerPublicKey: 'b'.repeat(64),
-    borrowerFingerprint: 'b'.repeat(16),
+    borrowerKeyText: 'lk1borrower',
     lenderPublicKey: 'c'.repeat(64),
-    lenderFingerprint: 'c'.repeat(16),
+    lenderKeyText: 'lk1lender',
     collateralAsset: PAIR.collateral_asset,
     collateralAmount: minCollateral,
     principalAsset: PAIR.principal_asset,

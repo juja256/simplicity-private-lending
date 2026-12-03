@@ -34,11 +34,11 @@ import { PRIVATE_API_BASE_URL, usePrivateFlowDeps } from './usePrivateFlowDeps'
 
 /** An offer's terms for display, opened through the gate in this session and never stored. */
 export interface PrivateOfferTerms {
-  /** x-only keys, hex, and their fingerprints. */
+  /** x-only keys, hex, and their `lk1` texts. */
   borrowerPublicKey: string
-  borrowerFingerprint: string
+  borrowerKeyText: string
   lenderPublicKey: string
-  lenderFingerprint: string
+  lenderKeyText: string
   collateralAsset: string
   collateralAmount: bigint
   principalAsset: string
@@ -160,9 +160,9 @@ async function openTerms(
       const message = opened.message()
       return {
         borrowerPublicKey,
-        borrowerFingerprint: deps.wasm.keyFingerprint(borrowerPublicKey),
+        borrowerKeyText: deps.wasm.encodeLendingKey(borrowerPublicKey),
         lenderPublicKey,
-        lenderFingerprint: deps.wasm.keyFingerprint(lenderPublicKey),
+        lenderKeyText: deps.wasm.encodeLendingKey(lenderPublicKey),
         collateralAsset: opened.collateralAsset(),
         collateralAmount: opened.collateralAmount(),
         principalAsset: opened.principalAsset(),
