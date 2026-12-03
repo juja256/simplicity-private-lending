@@ -13,6 +13,7 @@ import {
   loanActions,
   loanCounts,
   loanFilters,
+  type LoanFlags,
   type LoanFormat,
   loanRow,
   type LoanRowSource,
@@ -48,6 +49,9 @@ function figures(over: Partial<LoanBookFigures> = {}): LoanBookFigures {
 
 const active = (blocksLeft: number) => item('active', blocksLeft, AMOUNTS)
 
+/** No loan has a transaction of yours unsent, nor a read that failed. */
+const noFlags = (): LoanFlags => ({})
+
 describe('the loan book’s filters', () => {
   it('puts overdue, due within 7 days and claimable loans in Needs attention', () => {
     expect(loanFilters(active(-10), TIP, figures())).toEqual(new Set(['attention', 'active']))
@@ -78,7 +82,7 @@ describe('the loan book’s filters', () => {
     expect(loanFilters(liquidated, TIP, figures({ remaining: null }))).toEqual(new Set(['closed']))
     // Active and closed never overlap, so they add up to All.
     const book = [active(-10), active(30 * DAY), repaid, claimed, liquidated]
-    const counts = loanCounts(book, TIP, () => figures())
+    const counts = loanCounts(book, TIP, () => figures(), noFlags)
     expect(counts).toEqual({ attention: 2, active: 2, closed: 3, all: 5 })
     expect(counts.active + counts.closed).toBe(counts.all)
   })
@@ -102,6 +106,64 @@ describe('the loan book’s filters', () => {
     expect(defaultLoanFilter({ attention: 5, active: 12, closed: 2, all: 14 })).toBe('attention')
     expect(defaultLoanFilter({ attention: 0, active: 12, closed: 2, all: 14 })).toBe('all')
   })
+
+  it('puts a loan with a transaction of yours unsent, or whose read failed, in Needs attention', () => {
+    const later = active(30 * DAY)
+    expect(loanFilters(later, TIP, figures(), { unsent: true })).toEqual(
+      new Set(['attention', 'active']),
+    )
+    expect(loanFilters(later, TIP, null, { readFailed: true })).toEqual(
+      new Set(['attention', 'active']),
+    )
+    // A closed loan too: its row offers "Broadcast again", or says why it could not be read.
+    const claimed = item('repaid', -DAY, AMOUNTS, true)
+    expect(loanFilters(claimed, TIP, null, { readFailed: true })).toEqual(
+      new Set(['closed', 'attention']),
+    )
+    const liquidated = item('liquidated', -DAY, AMOUNTS)
+    expect(loanFilters(liquidated, TIP, figures({ remaining: null }), { unsent: true })).toEqual(
+      new Set(['closed', 'attention']),
+    )
+    // Neither: today's rules alone.
+    expect(loanFilters(later, TIP, figures(), {})).toEqual(new Set(['active']))
+    expect(loanFilters(claimed, TIP, figures(), {})).toEqual(new Set(['closed']))
+  })
+
+  it('opens on Needs attention for a transaction of yours unsent, or a read that failed, alone', () => {
+    const later = active(30 * DAY)
+    const claimed = item('repaid', -DAY, AMOUNTS, true)
+    const book = [later, claimed]
+    expect(defaultLoanFilter(loanCounts(book, TIP, () => figures(), noFlags))).toBe('all')
+
+    const unsent = (loan: OpenedOfferItem): LoanFlags => (loan === later ? { unsent: true } : {})
+    const unsentCounts = loanCounts(book, TIP, () => figures(), unsent)
+    expect(unsentCounts).toEqual({ attention: 1, active: 1, closed: 1, all: 2 })
+    expect(defaultLoanFilter(unsentCounts)).toBe('attention')
+    expect(shownLoans(book, 'attention', TIP, () => figures(), unsent)).toEqual([later])
+
+    const failed = (loan: OpenedOfferItem): LoanFlags =>
+      loan === claimed ? { readFailed: true } : {}
+    const figuresOf = (loan: OpenedOfferItem) => (loan === claimed ? null : figures())
+    const failedCounts = loanCounts(book, TIP, figuresOf, failed)
+    expect(failedCounts).toEqual({ attention: 1, active: 1, closed: 1, all: 2 })
+    expect(defaultLoanFilter(failedCounts)).toBe('attention')
+    expect(shownLoans(book, 'attention', TIP, figuresOf, failed)).toEqual([claimed])
+  })
+
+  it('keeps them in Needs attention, the default, while another loan needs attention', () => {
+    const overdue = active(-DAY)
+    const later = active(30 * DAY)
+    const claimed = item('repaid', -DAY, AMOUNTS, true)
+    const book = [overdue, later, claimed]
+    const flagsOf = (loan: OpenedOfferItem): LoanFlags =>
+      loan === later ? { unsent: true } : loan === claimed ? { readFailed: true } : {}
+    const figuresOf = (loan: OpenedOfferItem) => (loan === claimed ? null : figures())
+    const counts = loanCounts(book, TIP, figuresOf, flagsOf)
+    expect(counts.attention).toBe(3)
+    const filter = defaultLoanFilter(counts)
+    expect(filter).toBe('attention')
+    expect(new Set(shownLoans(book, filter, TIP, figuresOf, flagsOf))).toEqual(new Set(book))
+  })
 })
 
 describe('the loan book’s order', () => {
@@ -116,7 +178,7 @@ describe('the loan book’s order', () => {
     const figuresOf = (loan: OpenedOfferItem) =>
       loan === claimable ? figures({ claimable: 4_000_000n }) : figures()
     const book = [later, liquidated, soon, repaid, claimable, overdue, longOverdue]
-    expect(shownLoans(book, 'all', TIP, figuresOf)).toEqual([
+    expect(shownLoans(book, 'all', TIP, figuresOf, noFlags)).toEqual([
       longOverdue,
       overdue,
       claimable,
@@ -132,14 +194,39 @@ describe('the loan book’s order', () => {
       loanUrgency(soon, TIP, figures()),
     )
     // the filter keeps the order
-    expect(shownLoans(book, 'attention', TIP, figuresOf)).toEqual([
+    expect(shownLoans(book, 'attention', TIP, figuresOf, noFlags)).toEqual([
       longOverdue,
       overdue,
       claimable,
       repaid,
       soon,
     ])
-    expect(shownLoans(book, 'closed', TIP, figuresOf)).toEqual([repaid, liquidated])
+    expect(shownLoans(book, 'closed', TIP, figuresOf, noFlags)).toEqual([repaid, liquidated])
+  })
+
+  it('puts your unsent transaction first, and a read that failed with the claimable loans', () => {
+    const overdue = active(-DAY)
+    const unsent = active(40 * DAY)
+    const claimable = active(45 * DAY)
+    const unread = item('liquidated', -10 * DAY, AMOUNTS)
+    const soon = active(5 * DAY)
+    const later = active(61 * DAY)
+    const claimed = item('repaid', -2 * DAY, AMOUNTS, true)
+    const figuresOf = (loan: OpenedOfferItem) =>
+      loan === claimable ? figures({ claimable: 4_000_000n }) : loan === unread ? null : figures()
+    const flagsOf = (loan: OpenedOfferItem): LoanFlags =>
+      loan === unsent ? { unsent: true } : loan === unread ? { readFailed: true } : {}
+    const book = [later, claimed, soon, unread, claimable, overdue, unsent]
+
+    const all = shownLoans(book, 'all', TIP, figuresOf, flagsOf)
+    expect(all).toEqual([unsent, overdue, unread, claimable, soon, later, claimed])
+    expect(loanUrgency(unsent, TIP, figures(), { unsent: true })).toBeLessThan(
+      loanUrgency(overdue, TIP, figures()),
+    )
+    // Every loan that needs attention leads All, in the same order.
+    const attention = shownLoans(book, 'attention', TIP, figuresOf, flagsOf)
+    expect(attention).toEqual([unsent, overdue, unread, claimable, soon])
+    expect(all.slice(0, attention.length)).toEqual(attention)
   })
 })
 

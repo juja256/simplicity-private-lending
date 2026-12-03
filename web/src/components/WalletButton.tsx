@@ -1,5 +1,5 @@
 import { buttonVariants, Chip, Dropdown, Spinner, Tabs } from '@heroui/react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import CopyButton from '@/components/CopyButton'
 import { ConnectWalletModal } from '@/components/modals/ConnectWalletModal'
@@ -8,9 +8,12 @@ import { NETWORK_CONFIG } from '@/constants/network-config'
 import type { PolicyAssetDenomination } from '@/providers/assetDenomination/constants'
 import { useAssetDenomination } from '@/providers/assetDenomination/useAssetDenomination'
 import { useLwk } from '@/providers/lwk/useLwk'
+import { useTxProgress } from '@/providers/txProgress/useTxProgress'
 import type { WalletSignerType } from '@/providers/wallet/types'
 import { useWallet } from '@/providers/wallet/useWallet'
 import { truncateAddress } from '@/utils/format'
+
+import { disconnectOffer } from './walletMenu'
 
 const NETWORK_LABEL: Record<'liquidtestnet' | 'regtest', string> = {
   liquidtestnet: 'Testnet',
@@ -45,6 +48,10 @@ export function WalletButton({ isDisabled, showSigner }: WalletButtonProps = {})
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false)
   const { denomination, setDenomination } = useAssetDenomination()
+  // While a private transaction runs, Disconnect waits: it would take away the page showing it.
+  const { txRunning } = useTxProgress()
+  const disconnectState = disconnectOffer({ txRunning })
+  const disconnectReasonId = useId()
 
   const handleDisconnect = async () => {
     setDisconnecting(true)
@@ -124,11 +131,18 @@ export function WalletButton({ isDisabled, showSigner }: WalletButtonProps = {})
               fullWidth
               className='rounded-lg'
               isPending={disconnecting}
+              isDisabled={disconnectState.isDisabled}
+              aria-describedby={disconnectState.reason ? disconnectReasonId : undefined}
               loadingText='Disconnecting…'
               onPress={handleDisconnect}
             >
               Disconnect
             </UiButton>
+            {disconnectState.reason && (
+              <p id={disconnectReasonId} className='text-muted text-xs'>
+                {disconnectState.reason}
+              </p>
+            )}
           </div>
         </Dropdown.Popover>
       </Dropdown.Root>

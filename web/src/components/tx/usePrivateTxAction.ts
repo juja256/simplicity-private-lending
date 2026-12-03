@@ -1,5 +1,5 @@
 import { type MutationStatus, useMutation } from '@tanstack/react-query'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import type { OfferAction } from '@/components/modals/OfferActionShell'
 import type { TransactionSummaryRow } from '@/components/TransactionModal'
@@ -10,6 +10,7 @@ import {
 } from '@/privateLending/hooks/usePrivateTransaction'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
+import { useTxProgress } from '@/providers/txProgress/useTxProgress'
 import { ErrorHandler } from '@/utils/errorHandler'
 
 import { privateTxAction } from './privateTxAction'
@@ -65,7 +66,10 @@ export interface PrivateTxActionState {
   discardError: string | null
   /** Returns both the run and the broadcast again to idle, as closing the dialog does. */
   reset: () => void
-  /** A transaction is being built, signed or broadcast. */
+  /**
+   * A transaction is being built, signed or broadcast, or broadcast again: the app's `txRunning`
+   * holds meanwhile, so the wallet menu waits to disconnect.
+   */
   isPending: boolean
 }
 
@@ -87,6 +91,7 @@ export function usePrivateTxAction({
 }: PrivateTxCoreProps): PrivateTxActionState {
   const { retryBroadcast } = usePrivateTransaction()
   const { discardPrivateTx } = usePendingTransactions()
+  const { holdTxRunning } = useTxProgress()
   const [discardError, setDiscardError] = useState<string | null>(null)
 
   const [unsent, setUnsent] = useState<UnsentTx | null>(() =>
@@ -155,6 +160,11 @@ export function usePrivateTxAction({
     retry.reset()
   }
 
+  // Held from the build to the broadcast's answer, and released when the run settles or the form
+  // unmounts: a run the form no longer shows must not keep the wallet.
+  const isPending = run.isPending || retry.isPending
+  useEffect(() => (isPending ? holdTxRunning() : undefined), [isPending, holdTxRunning])
+
   return {
     action,
     unsent,
@@ -162,6 +172,6 @@ export function usePrivateTxAction({
     discard,
     discardError,
     reset,
-    isPending: run.isPending || retry.isPending,
+    isPending,
   }
 }

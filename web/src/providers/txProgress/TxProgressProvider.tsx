@@ -15,6 +15,8 @@ export function TxProgressProvider({ children }: { children: React.ReactNode }) 
   const [currentStepId, setCurrentStepId] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const lastChangeAtRef = useRef(0)
+  // A count, not a flag: two forms' runs, or StrictMode's second effect, release only their own.
+  const [runningCount, setRunningCount] = useState(0)
 
   const advance = useCallback(async (stepId: string) => {
     const elapsed = Date.now() - lastChangeAtRef.current
@@ -41,6 +43,17 @@ export function TxProgressProvider({ children }: { children: React.ReactNode }) 
     setErrorMessage(ErrorHandler.describe(error))
   }, [])
 
+  const holdTxRunning = useCallback(() => {
+    setRunningCount(count => count + 1)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      setRunningCount(count => count - 1)
+    }
+  }, [])
+
+  const txRunning = runningCount > 0
   const value = useMemo(
     () => ({
       steps,
@@ -48,8 +61,18 @@ export function TxProgressProvider({ children }: { children: React.ReactNode }) 
       errorMessage,
       startTxProgress,
       setTxProgressError,
+      txRunning,
+      holdTxRunning,
     }),
-    [steps, currentStepId, errorMessage, startTxProgress, setTxProgressError],
+    [
+      steps,
+      currentStepId,
+      errorMessage,
+      startTxProgress,
+      setTxProgressError,
+      txRunning,
+      holdTxRunning,
+    ],
   )
 
   return <TxProgressContext.Provider value={value}>{children}</TxProgressContext.Provider>

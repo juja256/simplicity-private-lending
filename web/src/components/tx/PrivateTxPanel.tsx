@@ -24,8 +24,9 @@ export interface PrivateTxPanelProps extends PrivateTxCoreProps {
  * the form (the details, the notice or the saved transaction's, and the action), or, once
  * confirmed, the transaction's status with its stepper. A failed run returns to the form on
  * "Close", as closing the dialog does. While the transaction is built, signed or broadcast,
- * navigating to another page in the app waits: the run cannot be cancelled, and the saved record
- * already covers a reload.
+ * navigating to another page in the app waits, as does the wallet menu's Disconnect
+ * (`usePrivateTxAction`): the run cannot be cancelled. A reload loses nothing: once signed, the
+ * transaction is saved in this browser before it is broadcast.
  */
 export default function PrivateTxPanel({ heading, onDone, ...core }: PrivateTxPanelProps) {
   const { action, unsent, discard, discardError, reset, isPending } = usePrivateTxAction(core)
@@ -74,7 +75,8 @@ export default function PrivateTxPanel({ heading, onDone, ...core }: PrivateTxPa
             />
             {heldBack && isPending && (
               <Notice role='alert'>
-                Wait until the transaction is signed and broadcast; it is saved in this browser.
+                Wait until the transaction is signed and broadcast. Once signed, it is saved in this
+                browser.
               </Notice>
             )}
             {status === 'success' ? (

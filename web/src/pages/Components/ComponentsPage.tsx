@@ -22,6 +22,7 @@ import { getStandardTransactionSteps } from '@/components/TransactionStepper/tra
 import PrivateTxPanel from '@/components/tx/PrivateTxPanel'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
+import { disconnectOffer } from '@/components/walletMenu'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useKeyCheck } from '@/hooks/useKeyCheck'
 import {
@@ -135,12 +136,15 @@ function useFakeExecute(): () => Promise<{ txid: string }> {
 }
 
 /**
- * The in-page transaction panel on a fake run. "Done" starts it over, and the link below checks
- * that leaving the page waits for the run.
+ * The in-page transaction panel on a fake run. "Done" starts it over, the link below checks that
+ * leaving the page waits for the run, and the line under it what the wallet menu's Disconnect
+ * does meanwhile (the menu itself needs a connected wallet).
  */
 function TxPanelDemo() {
   const execute = useFakeExecute()
   const [round, setRound] = useState(0)
+  const { txRunning } = useTxProgress()
+  const { reason } = disconnectOffer({ txRunning })
 
   return (
     <div className='flex w-full max-w-md flex-col gap-3'>
@@ -174,6 +178,9 @@ function TxPanelDemo() {
           the lender&apos;s proposals
         </Link>{' '}
         wait.
+      </p>
+      <p className='text-muted text-sm'>
+        The wallet menu&apos;s Disconnect: {reason ?? 'offered.'}
       </p>
     </div>
   )

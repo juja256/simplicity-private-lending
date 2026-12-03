@@ -50,42 +50,62 @@ function dueSoon(item: OpenedOfferItem, tipHeight: number): boolean {
 }
 
 /**
+ * What a loan's row shows besides the indexer's view and its figures, as the container reads it:
+ * each needs the lender, whatever the loan's status.
+ */
+export interface LoanFlags {
+  /**
+   * A transaction of this lender's for the loan is saved in this browser and was not broadcast
+   * (`offerTxState`'s `unsent`): the row offers "Broadcast again".
+   */
+  unsent?: boolean
+  /** The loan's read failed: the row says why, in place of its figures. */
+  readFailed?: boolean
+}
+
+/**
  * The filters a loan of the book falls in, besides All, with `figures` its row's
- * (`loanBookFigures`), or null until it is read:
+ * (`loanBookFigures`), or null until it is read, and `flags` what else its row shows:
  * - Active: the loan is active; Closed: repaid, claimed or liquidated. They never overlap.
- * - Needs attention: an active loan overdue, due within 7 days or with something to claim; or a
- *   repaid loan until its repayment is claimed, which needs no read.
+ * - Needs attention: an active loan overdue, due within 7 days or with something to claim; a
+ *   repaid loan until its repayment is claimed, which needs no read; and any loan with a
+ *   transaction of the lender's unsent, or whose read failed.
  */
 export function loanFilters(
   item: OpenedOfferItem,
   tipHeight: number,
   figures: LoanBookFigures | null,
+  { unsent = false, readFailed = false }: LoanFlags = {},
 ): Set<Exclude<LoanFilter, 'all'>> {
+  const flagged = unsent || readFailed
   switch (displayStatus(item.candidate)) {
     case 'active':
-      return dueSoon(item, tipHeight) || hasClaimable(figures)
+      return flagged || dueSoon(item, tipHeight) || hasClaimable(figures)
         ? new Set(['attention', 'active'])
         : new Set(['active'])
     case 'repaid':
       return new Set(['closed', 'attention'])
     case 'claimed':
     case 'liquidated':
-      return new Set(['closed'])
+      return flagged ? new Set(['closed', 'attention']) : new Set(['closed'])
     default:
       return new Set()
   }
 }
 
-/** Each filter's count of `items`, with `figuresOf` each loan's row figures. */
+/** Each filter's count of `items`, with `figuresOf` each loan's row figures and `flagsOf` its flags. */
 export function loanCounts(
   items: readonly OpenedOfferItem[],
   tipHeight: number,
   figuresOf: (item: OpenedOfferItem) => LoanBookFigures | null,
+  flagsOf: (item: OpenedOfferItem) => LoanFlags,
 ): Record<LoanFilter, number> {
   const counts: Record<LoanFilter, number> = { attention: 0, active: 0, closed: 0, all: 0 }
   for (const item of items) {
     counts.all++
-    for (const filter of loanFilters(item, tipHeight, figuresOf(item))) counts[filter]++
+    for (const filter of loanFilters(item, tipHeight, figuresOf(item), flagsOf(item))) {
+      counts[filter]++
+    }
   }
   return counts
 }
@@ -99,19 +119,25 @@ export function defaultLoanFilter(counts: Record<LoanFilter, number>): LoanFilte
 const BAND = 2 ** 32
 
 /**
- * How urgent a loan is, lower first: overdue, then something to claim, then the other active loans,
- * then the closed ones; by expiry within each, so the longest overdue and the soonest due lead.
+ * How urgent a loan is, lower first: a transaction of the lender's unsent, the lender's own action
+ * half done; then overdue; then something to claim, or a read that failed, which may hide one;
+ * then the other active loans, then the closed ones. By expiry within each, so the longest overdue
+ * and the soonest due lead. Every loan that needs attention comes before every other.
  */
 export function loanUrgency(
   item: OpenedOfferItem,
   tipHeight: number,
   figures: LoanBookFigures | null,
+  { unsent = false, readFailed = false }: LoanFlags = {},
 ): number {
   const status = displayStatus(item.candidate)
   const band = (() => {
-    if (status === 'active' && isPastExpiry(item.terms, tipHeight)) return 0
-    if (status === 'repaid' || (status === 'active' && hasClaimable(figures))) return 1
-    return status === 'active' ? 2 : 3
+    if (unsent) return 0
+    if (status === 'active' && isPastExpiry(item.terms, tipHeight)) return 1
+    if (status === 'repaid' || (status === 'active' && hasClaimable(figures)) || readFailed) {
+      return 2
+    }
+    return status === 'active' ? 3 : 4
   })()
   return band * BAND + item.terms.loanExpirationTime
 }
@@ -122,13 +148,18 @@ export function shownLoans(
   filter: LoanFilter,
   tipHeight: number,
   figuresOf: (item: OpenedOfferItem) => LoanBookFigures | null,
+  flagsOf: (item: OpenedOfferItem) => LoanFlags,
 ): OpenedOfferItem[] {
   return items
-    .map(item => ({ item, figures: figuresOf(item) }))
+    .map(item => ({ item, figures: figuresOf(item), flags: flagsOf(item) }))
     .filter(
-      ({ item, figures }) => filter === 'all' || loanFilters(item, tipHeight, figures).has(filter),
+      ({ item, figures, flags }) =>
+        filter === 'all' || loanFilters(item, tipHeight, figures, flags).has(filter),
     )
-    .map(({ item, figures }) => ({ item, urgency: loanUrgency(item, tipHeight, figures) }))
+    .map(({ item, figures, flags }) => ({
+      item,
+      urgency: loanUrgency(item, tipHeight, figures, flags),
+    }))
     .sort((a, b) => a.urgency - b.urgency)
     .map(({ item }) => item)
 }

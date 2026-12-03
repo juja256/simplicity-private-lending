@@ -20,6 +20,7 @@ import {
   type LenderAction,
   lenderSendable,
   offerActionState,
+  offerTxState,
   type OpenedOfferItem,
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
@@ -35,6 +36,7 @@ import {
   type LoanAction,
   loanActions,
   loanCounts,
+  type LoanFlags,
   type LoanFormat,
   loanRow,
   loanView,
@@ -165,10 +167,17 @@ export default function LoanBookPage() {
     ),
   )
   const summary = bookSummary(loans, tipHeight, read, found)
-  const figuresOf = (item: OpenedOfferItem) => loanBookFigures(item, read.get(item.txid))
-  const counts = loanCounts(loans, tipHeight, figuresOf)
-  const filter = parseLoanFilter(params.get('show')) ?? defaultLoanFilter(counts)
   const actions = loanActions(read, fmt)
+  const figuresOf = (item: OpenedOfferItem) => loanBookFigures(item, read.get(item.txid))
+  // What a row shows besides its figures, by the row's own rules: this lender's transaction saved
+  // and not broadcast, which `offerActionState` offers to broadcast again, and a failed read.
+  const txKinds = Object.keys(actions.actionOfKind) as (keyof typeof actions.actionOfKind)[]
+  const flagsOf = (item: OpenedOfferItem): LoanFlags => ({
+    unsent: offerTxState(privateTxs, item.txid, txKinds)?.state === 'unsent',
+    readFailed: reads.get(item.txid)?.error !== undefined,
+  })
+  const counts = loanCounts(loans, tipHeight, figuresOf, flagsOf)
+  const filter = parseLoanFilter(params.get('show')) ?? defaultLoanFilter(counts)
   const answered = offers.data !== undefined
 
   const renderModal = () => {
@@ -206,7 +215,7 @@ export default function LoanBookPage() {
         filter={filter}
         onFilter={show => setParams({ show }, { replace: true })}
       >
-        {shownLoans(loans, filter, tipHeight, figuresOf).map(item => (
+        {shownLoans(loans, filter, tipHeight, figuresOf, flagsOf).map(item => (
           <LoanBookRow
             key={item.txid}
             item={item}
