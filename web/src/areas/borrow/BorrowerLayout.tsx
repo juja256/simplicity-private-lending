@@ -9,7 +9,7 @@ import { RoutePath } from '@/constants/routes'
 import { NetworkNote } from '../NetworkNote'
 
 const FOCUS_RING =
-  'focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2'
+  'focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2'
 
 /** The borrower's steps. "Propose" needs a lender, so it is reached from the lender list only. */
 const STEPS = [
@@ -95,7 +95,7 @@ export default function BorrowerLayout() {
             <Steps />
             <Link
               to={RoutePath.Lend}
-              className={`text-accent inline-flex items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}
+              className={`text-private-ink inline-flex items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}
             >
               Lender console
               <ArrowRightIcon className='size-4' />

@@ -34,7 +34,7 @@ export function WhySimplicity() {
   return (
     <LandingContainer className='flex flex-col gap-10 py-12 lg:py-20' as='section'>
       <Reveal className='flex flex-col gap-4'>
-        <p className='text-accent text-xs font-bold'>WHY SIMPLICITY</p>
+        <p className='text-private-ink text-xs font-bold'>WHY SIMPLICITY</p>
         <p className='text-h2'>Trust the Math Instead.</p>
         <p className='text-foreground text-sm'>
           Your bitcoin is locked in a Simplicity smart contract on the Liquid Network. The contract

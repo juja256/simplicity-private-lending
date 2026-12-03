@@ -1,92 +1,157 @@
+/* The Frosted tokens (spec section 5.1). The palette is declared per theme: light in `:root`, dark
+   in `:root[data-theme='dark']`, with the same names. HeroUI's variables are declared once, from
+   the palette, so they follow the theme without a dark copy. The inline script in `index.html`
+   and `src/theme` keep `data-theme` on <html>. */
 @layer base {
   :root {
-    /* Base radius drives HeroUI scale: xl = ×1.5, 2xl = ×2, 3xl = ×3.
-       8px → chip/item 16px, card/popover/modal 24px (Figma). Fields use --field-radius. */
-    --radius: 0.5rem;
-    --field-radius: 0.75rem;
+    color-scheme: light;
 
-    --background: #f5f5f5;
-    --background-secondary: #ebebeb;
-    --background-tertiary: #e1e1e1;
-    --background-inverse: #18181b;
-
-    --foreground: #18181b;
-    --muted: #71717a;
-    --muted-secondary: #52525b;
-    --link: #18181b;
-    --segment: #ffffff;
-    --segment-foreground: #18181b;
-
+    /* == Palette, light == */
+    --ground: #e6edf3;
     --surface: #ffffff;
+    --surface-quiet: #f3f6f9;
+    --night: #0f2233;
+    --on-night: #ffffff;
+    --on-night-muted: #c9d6e2;
+    --on-night-accent: #a9c2ff;
+    --foreground: #0f2233;
+    --ink-body: #2c3f50;
+    --muted: #475a6b;
+    --line: #c5d2dd;
+    --divider: #e6edf3;
+    /* Fills; `private-ink` is the private colour as text and focus rings. */
+    --private: #2450d6;
+    --on-private: #ffffff;
+    --private-ink: #2450d6;
+    --private-tint: #e3eafb;
+    --private-text: #1b3fa8;
+    --public: #f6e7c8;
+    --public-text: #6e4700;
+    --warning-tint: #fde6cf;
+    --warning-text: #8a3b00;
+    --warning-strong: #6b2e00;
+    --glass: rgba(255, 255, 255, 0.55);
+    --stamp-glass: rgba(255, 255, 255, 0.45);
+    --wordmark: #0f2233;
+    --tagline: #0f2233;
+    /* The one shadow the spec allows: the summary or action panel beside a form. */
+    --panel-shadow: 0 30px 60px -44px rgba(15, 34, 51, 0.5);
+    --overlay-shadow: 0 12px 32px -12px rgba(15, 34, 51, 0.25);
+    --backdrop: rgba(15, 34, 51, 0.4);
+
+    /* == HeroUI, from the palette == */
+    /* Base radius drives HeroUI scale: xl = ×1.5, 2xl = ×2, 3xl = ×3.
+       8px → chip/item 16px, card/popover/modal 24px. Fields use --field-radius. */
+    --radius: 0.5rem;
+    --field-radius: 1rem;
+
+    --background: var(--ground);
+    --background-secondary: var(--surface-quiet);
+    --background-tertiary: var(--line);
+    --background-inverse: var(--night);
+
+    --muted-secondary: var(--ink-body);
+    --link: var(--private-ink);
+    --segment: var(--surface);
+    --segment-foreground: var(--foreground);
+
     --surface-foreground: var(--foreground);
-    --surface-secondary: #fafafa;
+    --surface-secondary: var(--surface-quiet);
     --surface-secondary-foreground: var(--foreground);
-    --surface-tertiary: #efeff0;
+    --surface-tertiary: var(--divider);
     --surface-tertiary-foreground: var(--foreground);
 
-    --overlay: #ffffff;
+    --overlay: var(--surface);
     --overlay-foreground: var(--foreground);
 
-    --default: #ebebec;
-    --default-foreground: #18181b;
+    --default: var(--surface-quiet);
+    --default-foreground: var(--foreground);
+    --default-hover: color-mix(in oklab, var(--default) 88%, var(--foreground));
 
-    --accent: #2706cf;
-    --accent-hover: #573ed5;
-    --accent-foreground: #fcfcfc;
-    --accent-soft: rgba(39, 6, 207, 0.15);
-    --accent-soft-foreground: var(--accent);
-    --accent-soft-hover: rgba(39, 6, 207, 0.2);
+    --accent: var(--private);
+    --accent-hover: color-mix(in oklab, var(--accent) 88%, var(--foreground));
+    --accent-foreground: var(--on-private);
+    --accent-soft: var(--private-tint);
+    --accent-soft-foreground: var(--private-text);
+    --accent-soft-hover: color-mix(in oklab, var(--accent-soft) 88%, var(--foreground));
 
-    --table-row-hover: rgba(39, 6, 207, 0.03);
+    --table-row-hover: var(--surface-quiet);
 
-    --default-hover: #e1e1e2;
+    /* Good news is the private family: the palette has no green. */
+    --success: var(--private-ink);
+    --success-hover: color-mix(in oklab, var(--success) 88%, var(--foreground));
+    --success-foreground: var(--ground);
+    --success-soft: var(--private-tint);
+    --success-soft-foreground: var(--private-text);
+    --success-soft-hover: color-mix(in oklab, var(--success-soft) 88%, var(--foreground));
 
-    --success: #17c964;
-    --success-hover: #21b55d;
-    --success-foreground: #18181b;
-    --success-soft: rgba(23, 201, 100, 0.15);
-    --success-soft-foreground: var(--success);
-    --success-soft-hover: rgba(23, 201, 100, 0.2);
+    --warning: var(--warning-text);
+    --warning-hover: color-mix(in oklab, var(--warning) 88%, var(--foreground));
+    --warning-foreground: var(--warning-tint);
+    --warning-soft: var(--warning-tint);
+    --warning-soft-foreground: var(--warning-text);
+    --warning-soft-hover: color-mix(in oklab, var(--warning-soft) 88%, var(--foreground));
 
-    --warning: #f5a524;
-    --warning-hover: #dc952a;
-    --warning-foreground: #18181b;
-    --warning-soft: rgba(245, 165, 36, 0.15);
-    --warning-soft-foreground: var(--warning);
-    --warning-soft-hover: rgba(220, 149, 42, 0.2);
+    --danger: var(--warning-text);
+    --danger-hover: color-mix(in oklab, var(--danger) 88%, var(--foreground));
+    --danger-foreground: var(--warning-tint);
+    --danger-soft: var(--warning-tint);
+    --danger-soft-foreground: var(--warning-text);
+    --danger-soft-hover: color-mix(in oklab, var(--danger-soft) 88%, var(--foreground));
 
-    --danger: #ff383c;
-    --danger-hover: #ff5551;
-    --danger-foreground: #fcfcfc;
-    --danger-soft: rgba(255, 56, 60, 0.15);
-    --danger-soft-foreground: var(--danger);
-    --danger-soft-hover: rgba(255, 85, 81, 0.2);
+    --field-background: var(--surface-quiet);
+    --field-foreground: var(--foreground);
+    --field-placeholder: var(--muted);
+    --field-border: var(--line);
+    --field-hover: color-mix(in oklab, var(--field-background) 88%, var(--foreground));
 
-    --field-background: #ffffff;
-    --field-foreground: #18181b;
-    --field-placeholder: #71717a;
-    --field-border: transparent;
-    --field-hover: rgba(249, 249, 249, 0.92);
+    --border: var(--line);
+    --separator: var(--divider);
+    --separator-secondary: var(--divider);
+    --separator-tertiary: var(--line);
 
-    --border: #dedee0;
-    --separator: #e4e4e7;
-    --separator-secondary: #d7d7d7;
-    --separator-tertiary: #cdcdce;
+    --focus: var(--private-ink);
 
-    --focus: var(--accent);
-    --backdrop: rgba(0, 0, 0, 0.5);
+    --field-shadow: none;
+    --surface-shadow: none;
 
-    --field-shadow:
-      0 0 1px 0 rgba(0, 0, 0, 0.06), 0 1px 2px 0 rgba(0, 0, 0, 0.06),
-      0 2px 4px 0 rgba(0, 0, 0, 0.04);
-    --surface-shadow:
-      0 0 1px 0 rgba(0, 0, 0, 0.06), 0 1px 2px 0 rgba(0, 0, 0, 0.06),
-      0 2px 4px 0 rgba(0, 0, 0, 0.04);
-    --overlay-shadow:
-      0 2px 8px 0 rgba(0, 0, 0, 0.06), 0 -6px 12px 0 rgba(0, 0, 0, 0.03),
-      0 14px 28px 0 rgba(0, 0, 0, 0.08);
+    --focus-ring: 0 0 0 2px var(--focus);
+    --focus-ring-field: 0 0 0 2px var(--focus);
+  }
 
-    --focus-ring: 0 0 0 2px var(--background), 0 0 0 4px var(--accent);
-    --focus-ring-field: 0 0 0 2px var(--accent);
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+
+    /* == Palette, dark == */
+    --ground: #0f1c2a;
+    --surface: #172a3d;
+    --surface-quiet: #1e3349;
+    /* A deep cobalt, so key panels still stand out. */
+    --night: #12244a;
+    --on-night: #e8eff6;
+    --on-night-muted: #afc0d1;
+    --on-night-accent: #a9c2ff;
+    --foreground: #e8eff6;
+    --ink-body: #c3d1de;
+    --muted: #93a6ba;
+    --line: #2c445e;
+    --divider: #22384f;
+    --private: #2450d6;
+    --on-private: #ffffff;
+    --private-ink: #8fb0ff;
+    --private-tint: #1c2f5c;
+    --private-text: #a9c2ff;
+    --public: #3a2e14;
+    --public-text: #f3d48a;
+    --warning-tint: #3d2210;
+    --warning-text: #ffb27a;
+    --warning-strong: #ffd2b0;
+    --glass: rgba(23, 42, 61, 0.55);
+    --stamp-glass: rgba(23, 42, 61, 0.45);
+    --wordmark: #eef3f8;
+    --tagline: #c3d1de;
+    --panel-shadow: 0 30px 60px -44px rgba(0, 0, 0, 0.7);
+    --overlay-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6);
+    --backdrop: rgba(5, 10, 16, 0.6);
   }
 }

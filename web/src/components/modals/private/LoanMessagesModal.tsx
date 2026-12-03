@@ -77,7 +77,7 @@ export function MessagesLink({ item }: { item: OpenedOfferItem }) {
     <>
       <button
         type='button'
-        className='text-accent cursor-pointer self-start text-sm hover:underline'
+        className='text-private-ink cursor-pointer self-start text-sm hover:underline'
         onClick={() => setIsOpen(true)}
       >
         Messages ({messages.length})

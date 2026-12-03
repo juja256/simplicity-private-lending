@@ -1,4 +1,6 @@
-import '@fontsource-variable/inter'
+import '@fontsource-variable/bricolage-grotesque/opsz.css'
+import '@fontsource-variable/hanken-grotesk/wght.css'
+import '@fontsource-variable/jetbrains-mono/wght.css'
 import '@/styles/index.css'
 
 import { StrictMode } from 'react'

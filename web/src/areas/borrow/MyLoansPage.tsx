@@ -334,7 +334,7 @@ function NewProposalRow({
               ? 'It is confirmed, and shows here with its lender once the indexer lists it.'
               : 'It waits for its confirmation.'}{' '}
           <a
-            className='text-accent inline-flex items-center gap-1 hover:underline'
+            className='text-private-ink inline-flex items-center gap-1 hover:underline'
             href={getTxExplorerUrl(record.txid)}
             target='_blank'
             rel='noopener noreferrer'

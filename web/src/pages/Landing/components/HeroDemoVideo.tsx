@@ -217,7 +217,7 @@ export function HeroDemoVideo() {
             </MockupFrame>
             <div className='absolute inset-0 flex items-center justify-center'>
               <span className='bg-surface/90 flex size-14 items-center justify-center rounded-full shadow-lg backdrop-blur-sm transition-transform group-hover:scale-105 sm:size-16'>
-                <PlayIcon className='text-accent size-6' />
+                <PlayIcon className='text-private-ink size-6' />
               </span>
             </div>
           </motion.div>

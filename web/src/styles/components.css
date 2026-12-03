@@ -1,9 +1,4 @@
 @layer components {
-  /* Figma uses 4px button radius, HeroUI default is rounded-3xl (24px). */
-  .button {
-    @apply rounded-sm;
-  }
-
   .input:where(:focus, :focus-visible, [data-focused='true'], [data-focus-visible='true']) {
     --field-shadow: 0 0 #0000;
   }

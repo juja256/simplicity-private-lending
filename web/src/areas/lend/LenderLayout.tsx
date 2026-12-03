@@ -19,7 +19,7 @@ const SECTIONS = [
 ]
 
 const FOCUS_RING =
-  'focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2'
+  'focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2'
 
 /**
  * The connected lender: its directory name and lending key, its wallet's balance, and the
@@ -87,7 +87,7 @@ export default function LenderLayout() {
         <div className='flex flex-wrap items-center justify-between gap-3 lg:mt-auto lg:flex-col lg:items-start'>
           <Link
             to={RoutePath.Borrow}
-            className={`text-accent inline-flex items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}
+            className={`text-private-ink inline-flex items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}
           >
             Borrower side
             <ArrowRightIcon className='size-4' />

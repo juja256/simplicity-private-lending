@@ -14,3 +14,36 @@ body {
   color: var(--color-foreground);
   overflow-anchor: none;
 }
+
+@layer base {
+  body {
+    font-size: var(--text-ui);
+    line-height: 1.5;
+    /* Hanken's figures are already of equal width; Bricolage takes `tnum`. */
+    font-variant-numeric: tabular-nums;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  /* Every focusable element shows the ring in the private colour (spec 7); HeroUI's components
+     draw their own ring from the same --focus. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

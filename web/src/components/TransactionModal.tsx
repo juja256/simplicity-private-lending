@@ -117,7 +117,7 @@ export function TransactionBody({
               label: 'Transaction ID',
               value: (
                 <a
-                  className='text-accent underline'
+                  className='text-private-ink underline'
                   href={getTxExplorerUrl(txid)}
                   target='_blank'
                   rel='noopener noreferrer'

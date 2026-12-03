@@ -34,7 +34,7 @@ export function HowItWorks() {
     <section className='bg-surface-secondary'>
       <LandingContainer className='flex flex-col gap-10 py-12 lg:py-20'>
         <Reveal className='flex flex-col gap-2'>
-          <p className='text-accent text-xs font-bold'>HOW IT WORKS</p>
+          <p className='text-private-ink text-xs font-bold'>HOW IT WORKS</p>
           <p className='text-h2'>Get a Loan in Three Steps</p>
         </Reveal>
         <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'>

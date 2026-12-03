@@ -11,12 +11,64 @@
   --color-danger-hover: var(--danger-hover);
 
   --color-muted-secondary: var(--muted-secondary);
+
+  /* The Frosted palette (tokens.css), for utilities such as `bg-surface-quiet` or `text-private-ink`. */
+  --color-ground: var(--ground);
+  --color-surface-quiet: var(--surface-quiet);
+  --color-night: var(--night);
+  --color-on-private: var(--on-private);
+  --color-on-night: var(--on-night);
+  --color-on-night-muted: var(--on-night-muted);
+  --color-on-night-accent: var(--on-night-accent);
+  --color-ink-body: var(--ink-body);
+  --color-line: var(--line);
+  --color-divider: var(--divider);
+  --color-private: var(--private);
+  --color-private-ink: var(--private-ink);
+  --color-private-tint: var(--private-tint);
+  --color-private-text: var(--private-text);
+  --color-public: var(--public);
+  --color-public-text: var(--public-text);
+  --color-warning-tint: var(--warning-tint);
+  --color-warning-text: var(--warning-text);
+  --color-warning-strong: var(--warning-strong);
+  --color-wordmark: var(--wordmark);
+  --color-tagline: var(--tagline);
+  --color-focus: var(--focus);
+
+  --shadow-panel: var(--panel-shadow);
 }
 
 @theme {
-  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
-  --font-mono:
-    ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  /* The faces are bundled (main.tsx imports them); these are the names Fontsource registers. */
+  --font-sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  /* The Frosted type scale (spec 5.1): text 13 / 15 / 17, display 22 to 76. */
+  --text-note: 0.8125rem;
+  --text-note--line-height: 1.4;
+  --text-ui: 0.9375rem;
+  --text-ui--line-height: 1.5;
+  --text-reading: 1.0625rem;
+  --text-reading--line-height: 1.55;
+  --text-section: 1.375rem;
+  --text-section--line-height: 1.2;
+  --text-section--letter-spacing: -0.01em;
+  --text-figure: 1.875rem;
+  --text-figure--line-height: 1.1;
+  --text-figure--letter-spacing: -0.02em;
+  --text-title-phone: 2.125rem;
+  --text-title-phone--line-height: 1.02;
+  --text-title-phone--letter-spacing: -0.03em;
+  --text-title: 2.75rem;
+  --text-title--line-height: 1;
+  --text-title--letter-spacing: -0.03em;
+  --text-hero: 4.75rem;
+  --text-hero--line-height: 0.95;
+  --text-hero--letter-spacing: -0.035em;
+
+  /* The scale before the redesign, until its pages are redone. */
 
   --text-h1: 2.25rem;
   --text-h1--line-height: 2.5rem;
@@ -78,4 +130,31 @@
 }
 @utility z-modal {
   z-index: var(--z-modal);
+}
+
+/* A night panel (the key check, the key on Profile). Its focus ring is the on-night accent: the
+   private colour reads 2.5:1 on night. The rings are redeclared here because a variable computed
+   on :root does not follow a descendant's --focus. */
+@utility surface-night {
+  background-color: var(--night);
+  color: var(--on-night);
+  --focus: var(--on-night-accent);
+  --focus-ring: 0 0 0 2px var(--focus);
+  --focus-ring-field: 0 0 0 2px var(--focus);
+}
+
+/* A warning inside any panel. It takes the private ring back: the on-night accent reads 1.5:1 on
+   the warning tint. */
+@utility warning-box {
+  background-color: var(--warning-tint);
+  color: var(--warning-strong);
+  --focus: var(--private-ink);
+  --focus-ring: 0 0 0 2px var(--focus);
+  --focus-ring-field: 0 0 0 2px var(--focus);
+}
+
+/* Glass, only where the design shows what outsiders see (spec 5.1). */
+@utility glass {
+  background-color: var(--glass);
+  backdrop-filter: blur(22px);
 }

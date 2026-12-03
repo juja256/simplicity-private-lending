@@ -99,7 +99,7 @@ function ComparisonCards() {
         >
           <p className='text-foreground text-sm font-bold'>{row.label}</p>
           <div className='flex flex-col gap-2 rounded-xl bg-[#f3f1fc] p-3'>
-            <span className='text-accent text-xs font-bold'>Simplicity Bitcoin Lending</span>
+            <span className='text-private-ink text-xs font-bold'>Simplicity Bitcoin Lending</span>
             <VerdictRow {...row.simplicity} emphasis />
           </div>
           <div className='flex flex-col gap-2'>

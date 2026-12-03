@@ -62,7 +62,7 @@ export function JadeUnlockModal() {
       ) : (
         <div className='flex flex-col items-center gap-4 py-2 text-center'>
           <Spinner size='lg' />
-          <p className='text-sm text-gray-500'>Enter your PIN on the Jade device to continue.</p>
+          <p className='text-sm text-muted'>Enter your PIN on the Jade device to continue.</p>
         </div>
       )}
     </UiModal>

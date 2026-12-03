@@ -295,7 +295,7 @@ export function ConnectWalletModal({ isOpen, onOpenChange }: ConnectWalletModalP
             <div className='bg-surface-secondary flex items-center justify-between gap-2 rounded-lg p-2 px-3'>
               <a
                 href={loginLink}
-                className='text-accent truncate font-mono text-xs underline-offset-2 hover:underline'
+                className='text-private-ink truncate font-mono text-xs underline-offset-2 hover:underline'
               >
                 {loginLink}
               </a>
