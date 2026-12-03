@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { initialKeyCheckInput, keyCheckReducer, type KeyCheckView, keyCheckView } from './keyCheck'
+import {
+  initialKeyCheckInput,
+  type KeyCheckEvent,
+  keyCheckForLender,
+  keyCheckReducer,
+  type KeyCheckState,
+  type KeyCheckView,
+  keyCheckView,
+  toKeyCheckAction,
+} from './keyCheck'
 import type { PastedKey } from './keyText'
 
 // The view never decodes, so these need only be distinct strings in the shapes keys take.
@@ -79,5 +88,79 @@ describe('keyCheckReducer', () => {
     const ticked = keyCheckReducer({ value: '  ', anywayFor: null }, tick)
     expect(ticked).toEqual({ value: '  ', anywayFor: KEY_1 })
     expect(keyCheckReducer(ticked, { ...tick, checked: false }).anywayFor).toBeNull()
+  })
+})
+
+describe('an unknown directory key', () => {
+  it('never sends, even ticked', () => {
+    for (const key of ['', 'nope', 'b'.repeat(63)]) {
+      expect(keyCheckView({ state: 'empty' }, key, key), key).toEqual({
+        state: 'empty',
+        sendTo: null,
+      })
+      const tick = { type: 'sendAnyway', checked: true, expectedPubkey: key } as const
+      expect(keyCheckReducer(initialKeyCheckInput, tick).anywayFor, key).toBeNull()
+    }
+  })
+})
+
+describe('toKeyCheckAction', () => {
+  it('stamps a tick with the directory key, and passes an input through', () => {
+    expect(toKeyCheckAction({ type: 'sendAnyway', checked: true }, KEY_1)).toEqual({
+      type: 'sendAnyway',
+      checked: true,
+      expectedPubkey: KEY_1,
+    })
+    expect(toKeyCheckAction({ type: 'input', value: 'x' }, KEY_1)).toEqual({
+      type: 'input',
+      value: 'x',
+    })
+  })
+})
+
+describe('the field over a session', () => {
+  /** The field for `expectedPubkey` after `events`, as useKeyCheck keeps it. */
+  function run(state: KeyCheckState | null, expectedPubkey: string, events: KeyCheckEvent[]) {
+    let current = keyCheckForLender(state, expectedPubkey)
+    for (const event of events) {
+      current = {
+        ...current,
+        input: keyCheckReducer(current.input, toKeyCheckAction(event, expectedPubkey)),
+      }
+    }
+    return current
+  }
+  const sendTo = (state: KeyCheckState, expectedPubkey: string) =>
+    keyCheckView({ state: 'empty' }, expectedPubkey, state.input.anywayFor).sendTo
+  const tick: KeyCheckEvent = { type: 'sendAnyway', checked: true }
+
+  it('keeps the field while the lender stays', () => {
+    const ticked = run(null, KEY_1, [tick])
+    expect(sendTo(ticked, KEY_1)).toBe(KEY_1)
+    expect(keyCheckForLender(ticked, KEY_1)).toBe(ticked)
+    expect(keyCheckForLender(ticked, KEY_1.toUpperCase())).toBe(ticked)
+  })
+
+  it('forgets the field and the tick on a change of lender, and on the way back', () => {
+    const ticked = run(null, KEY_1, [
+      { type: 'input', value: TEXT_1 },
+      { type: 'input', value: '' },
+      tick,
+    ])
+    const onOther = run(ticked, OTHER, [])
+    expect(onOther.input).toEqual(initialKeyCheckInput)
+    expect(sendTo(onOther, OTHER)).toBeNull()
+    const back = run(onOther, KEY_1, [])
+    expect(back.input).toEqual(initialKeyCheckInput)
+    expect(sendTo(back, KEY_1)).toBeNull()
+  })
+
+  it('drops the tick when a key is pasted and then cleared', () => {
+    const state = run(null, KEY_1, [
+      tick,
+      { type: 'input', value: TEXT_1 },
+      { type: 'input', value: '' },
+    ])
+    expect(sendTo(state, KEY_1)).toBeNull()
   })
 })

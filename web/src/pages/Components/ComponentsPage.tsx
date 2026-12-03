@@ -26,10 +26,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 // The key `keyText.test.ts` pins: the lending key of the master blinding key [1; 32].
 const TEXT_1 = 'lk148wm6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawja3qwdgp3x'
+// The lending key of the master blinding key [2; 32].
+const TEXT_2 = 'lk1rhtk02ht3dmtx5agttchy6zc64eukd6w5ly4hk2zpf64v3wuc6dstmgz5e'
+const LENDERS = [
+  { name: 'Acme Capital', keyText: TEXT_1 },
+  { name: 'Borealis Credit', keyText: TEXT_2 },
+]
 
-/** The paste field against TEXT_1 as the directory's key, for Acme Capital. */
+/**
+ * The paste field against a directory lender: Acme Capital (TEXT_1) or Borealis Credit, switched
+ * on one page as `/borrow/:lenderKey` switches them.
+ */
 function KeyCheckDemo({ wasm }: { wasm: PrivateLendingWasm }) {
-  const [expectedPubkey] = useState(() => wasm.decodeLendingKey(TEXT_1))
+  const [lenderIndex, setLenderIndex] = useState(0)
+  const lender = LENDERS[lenderIndex]
+  const expectedPubkey = wasm.decodeLendingKey(lender.keyText)
   const { input, dispatch, view } = useKeyCheck({
     expectedPubkey,
     ownPubkey: undefined,
@@ -39,8 +50,15 @@ function KeyCheckDemo({ wasm }: { wasm: PrivateLendingWasm }) {
 
   return (
     <div className='flex w-full max-w-xl flex-col gap-3'>
+      <UiButton
+        variant='tertiary'
+        className='self-start'
+        onPress={() => setLenderIndex(index => 1 - index)}
+      >
+        Switch lender
+      </UiButton>
       <KeyCheck
-        lenderName='Acme Capital'
+        lenderName={lender.name}
         input={input}
         view={view}
         onInput={dispatch}

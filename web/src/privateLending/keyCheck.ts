@@ -21,6 +21,37 @@ export type KeyCheckAction =
   | { type: 'input'; value: string }
   | { type: 'sendAnyway'; checked: boolean; expectedPubkey: string }
 
+/** An x-only key as the directory gives it. Anything else, such as a key still loading, is none. */
+const X_ONLY_HEX = /^[0-9a-f]{64}$/
+
+function isDirectoryKey(pubkey: string): boolean {
+  return X_ONLY_HEX.test(pubkey.toLowerCase())
+}
+
+/** The event from the field, with the directory key a tick is for. */
+export function toKeyCheckAction(event: KeyCheckEvent, expectedPubkey: string): KeyCheckAction {
+  return event.type === 'sendAnyway' ? { ...event, expectedPubkey } : event
+}
+
+/** The field and the directory key it was filled in for. */
+export interface KeyCheckState {
+  forKey: string
+  input: KeyCheckInput
+}
+
+/**
+ * The field for the lender `expectedPubkey`: `state` itself for the same lender, a fresh field for
+ * another. `useKeyCheck` stores the result on every render, so a change of lender forgets what
+ * was pasted and ticked, also on the way back.
+ */
+export function keyCheckForLender(
+  state: KeyCheckState | null,
+  expectedPubkey: string,
+): KeyCheckState {
+  const forKey = expectedPubkey.toLowerCase()
+  return state !== null && state.forKey === forKey ? state : { forKey, input: initialKeyCheckInput }
+}
+
 /**
  * Any input clears "anyway": the tick answers an empty field, so it never outlives a paste. It
  * can be set only while the field is empty, and is set for one directory key, so it does not
@@ -32,7 +63,7 @@ export function keyCheckReducer(state: KeyCheckInput, action: KeyCheckAction): K
       return { value: action.value, anywayFor: null }
     case 'sendAnyway':
       if (!action.checked) return { ...state, anywayFor: null }
-      if (state.value.trim() !== '') return state
+      if (state.value.trim() !== '' || !isDirectoryKey(action.expectedPubkey)) return state
       return { ...state, anywayFor: action.expectedPubkey }
   }
 }
@@ -48,7 +79,7 @@ export type KeyCheckView =
  * (lowercase hex) a proposal may go to now, or null while sending is blocked: a match goes to the
  * pasted key; an empty field goes to the directory's key only with "anyway" ticked for that key;
  * anything else is blocked. A valid key with no directory key to compare cannot arise here and
- * fails closed, as a different key.
+ * fails closed, as a different key; so does an `expectedPubkey` that is not an x-only key.
  */
 export function keyCheckView(
   pasted: PastedKey,
@@ -60,7 +91,10 @@ export function keyCheckView(
     case 'empty':
       return {
         state: 'empty',
-        sendTo: anywayFor !== null && anywayFor.toLowerCase() === expected ? expected : null,
+        sendTo:
+          isDirectoryKey(expected) && anywayFor !== null && anywayFor.toLowerCase() === expected
+            ? expected
+            : null,
       }
     case 'match':
       return { state: 'match', sendTo: pasted.pubkey }
