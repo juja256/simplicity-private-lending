@@ -22,7 +22,10 @@ pub use blind::{InputSecret, PinnedBlinding, blind_pset};
 pub use build::{NewOffer, OfferTermsInput, contract_hash_from_json, issued_asset_id};
 pub use directory::{DirectoryAction, sign_directory_action, verify_directory_entry};
 pub use inspect::inspect_pset;
-pub use keys::{LendingKey, confidential_address, fresh_issuer_pubkey, key_fingerprint};
+pub use keys::{
+    LendingKey, confidential_address, decode_lending_key, decode_lending_key_hex,
+    encode_lending_key, encode_lending_key_hex, fresh_issuer_pubkey, key_fingerprint,
+};
 pub use lender_terms::{
     apr_bps, check_proposal, decode_lender_terms, encode_lender_terms, min_collateral,
     min_repayment, principal_per_collateral,

@@ -1,5 +1,7 @@
 //! Lending keys in the browser.
 
+use bech32::primitives::decode::CheckedHrpstring;
+use bech32::{Bech32m, Hrp};
 use elements::secp256k1_zkp::{PublicKey, Secp256k1, XOnlyPublicKey};
 use elements::{Address, AddressParams, Script};
 use private_lending_core::{
@@ -11,6 +13,9 @@ use wasm_bindgen::prelude::*;
 use crate::error::{bad_input, decode_hex, decode_hex_array, encode_hex};
 
 const FINGERPRINT_TAG: &str = "simplicity-lending/lending-key-fingerprint/v1";
+
+/// The human-readable part of a lending key's text, on every network.
+const LENDING_KEY_HRP: Hrp = Hrp::parse_unchecked("lk");
 
 /// A user's lending key, derived from the wallet's SLIP-77 master blinding key.
 #[wasm_bindgen]
@@ -47,6 +52,12 @@ impl LendingKey {
         encode_hex(&self.0.x_only_public_key().serialize())
     }
 
+    /// The key as people exchange it: `lk1…`, bech32m of the x-only key, 61 characters.
+    #[wasm_bindgen(js_name = keyText)]
+    pub fn key_text(&self) -> String {
+        encode_lending_key(&self.0.x_only_public_key())
+    }
+
     /// A short identifier of the key, 16 hex characters.
     pub fn fingerprint(&self) -> String {
         fingerprint(&self.0.x_only_public_key().serialize())
@@ -57,7 +68,50 @@ impl LendingKey {
     }
 }
 
-/// The fingerprint of an x-only public key given as 64 hex characters.
+/// The text of a lending key: bech32m with the human-readable part `lk` over the 32-byte x-only
+/// key, 61 characters in lower case.
+pub fn encode_lending_key(key: &XOnlyPublicKey) -> String {
+    bech32::encode_lower::<Bech32m>(LENDING_KEY_HRP, &key.serialize())
+        .expect("32 bytes fit a bech32m string")
+}
+
+/// The x-only key of a lending key's text, all upper or all lower case. `bad-input` for mixed
+/// case, another prefix, a bech32 (not m) or failed checksum, nonzero padding bits, a payload of
+/// other than 32 bytes, or 32 bytes that are not an x-only key.
+pub fn decode_lending_key(text: &str) -> Result<XOnlyPublicKey, String> {
+    let checked = CheckedHrpstring::new::<Bech32m>(text)
+        .map_err(|e| bad_input(format!("not a lending key: {e}")))?;
+    if checked.hrp() != LENDING_KEY_HRP {
+        return Err(bad_input(format!(
+            "not a lending key: the prefix is {}, not lk",
+            checked.hrp()
+        )));
+    }
+    // Nonzero padding bits would give one key a second text.
+    checked
+        .validate_segwit_padding()
+        .map_err(|e| bad_input(format!("not a lending key: {e}")))?;
+    let bytes: Vec<u8> = checked.byte_iter().collect();
+    let bytes: [u8; 32] = bytes.try_into().map_err(|bytes: Vec<u8>| {
+        bad_input(format!("not a lending key: {} bytes, not 32", bytes.len()))
+    })?;
+    XOnlyPublicKey::from_slice(&bytes).map_err(|e| bad_input(format!("not a lending key: {e}")))
+}
+
+/// [`encode_lending_key`] of an x-only key given as 64 hex characters.
+#[wasm_bindgen(js_name = encodeLendingKey)]
+pub fn encode_lending_key_hex(x_only_hex: &str) -> Result<String, String> {
+    let key = XOnlyPublicKey::from_slice(&decode_hex_array::<32>(x_only_hex)?)
+        .map_err(|e| bad_input(format!("not an x-only public key: {e}")))?;
+    Ok(encode_lending_key(&key))
+}
+
+/// [`decode_lending_key`], the key as 64 lowercase hex characters.
+#[wasm_bindgen(js_name = decodeLendingKey)]
+pub fn decode_lending_key_hex(text: &str) -> Result<String, String> {
+    Ok(encode_hex(&decode_lending_key(text)?.serialize()))
+}
+
 /// The 33-byte compressed public key (hex) of an x-only lending key, the point with even Y. It is
 /// the blinding key of outputs addressed to that lending key.
 #[wasm_bindgen(js_name = liftLendingKey)]
@@ -202,6 +256,54 @@ mod tests {
             let error = LendingKey::from_descriptor(&case).err().unwrap();
             assert!(error.starts_with("bad-input:"), "{case}: {error}");
         }
+    }
+
+    const KEY_1: &str = "a9ddbd65b7c05e2f4317706cd0edd6a139b8b6ad44c0772d9805e87843ae9762";
+    const TEXT_1: &str = "lk148wm6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawja3qwdgp3x";
+
+    #[test]
+    fn key_text_is_bech32m_of_the_x_only_key() {
+        let key = LendingKey::from_master_blinding_key(&encode_hex(&[1; 32])).unwrap();
+        assert_eq!(key.x_only_public_key(), KEY_1);
+        assert_eq!(key.key_text(), TEXT_1);
+        assert_eq!(encode_lending_key_hex(KEY_1).unwrap(), TEXT_1);
+        assert_eq!(TEXT_1.len(), 61);
+        assert_eq!(decode_lending_key_hex(TEXT_1).unwrap(), KEY_1);
+        assert_eq!(
+            decode_lending_key_hex(&TEXT_1.to_uppercase()).unwrap(),
+            KEY_1
+        );
+    }
+
+    #[test]
+    fn bad_key_texts_are_rejected() {
+        let cases = [
+            // bech32, not bech32m, of the same key
+            "lk148wm6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawja3qm3cd5y",
+            // another prefix
+            "lq148wm6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawja3qt9kgfe",
+            // 31 and 33 bytes
+            "lk148wm6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawju5pkrgq",
+            "lk1q25am0t9klq9ut6rzacxe58d66snnw9k44zvqaednqz7s7zr46tkynsp4a7",
+            // one character changed
+            "lk148wm6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawja3qwdgp3y",
+            // mixed case
+            "lk148WM6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawja3qwdgp3x",
+            // the same key with a padding bit set: a second text for one key
+            "lk148wm6edhcp0z7schwpkdpmwk5yum3d4dgnq8wtvcqh58ssawja3pnmu5v5",
+            // x = 0 is not on the curve
+            "lk1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqggnytw",
+            "",
+        ];
+        for case in cases {
+            let error = decode_lending_key_hex(case).unwrap_err();
+            assert!(error.starts_with("bad-input:"), "{case}: {error}");
+        }
+        assert!(
+            encode_lending_key_hex(&"00".repeat(32))
+                .unwrap_err()
+                .starts_with("bad-input:")
+        );
     }
 
     #[test]
