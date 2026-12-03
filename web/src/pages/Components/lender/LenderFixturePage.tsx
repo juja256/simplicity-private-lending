@@ -17,9 +17,12 @@ import {
   isLenderScreen,
   type LenderScreen,
 } from './fixtures'
+import ReviewFixture from './ReviewFixture'
 
 /** Each screen's view on the fixtures; a screen not listed shows a placeholder. */
-const SCREEN_VIEWS: Partial<Record<LenderScreen, ComponentType>> = {}
+const SCREEN_VIEWS: Partial<Record<LenderScreen, ComponentType>> = {
+  review: ReviewFixture,
+}
 
 /**
  * The fixture behind each tab, so the tab of the screen shown is active. Review is a proposal's

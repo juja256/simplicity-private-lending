@@ -183,32 +183,33 @@ async function expectTableFits(page: Page): Promise<void> {
 }
 
 /**
- * Confirms the open action modal with its `label` button and waits for the broadcast; with
+ * Confirms the action in `scope` with its `label` button and waits for the broadcast; with
  * `confirmed`, also for the first confirmation. Checks the transaction's `summary` rows, then
- * closes it with "Done".
+ * closes it with "Done". `scope` is the open dialog (`page.getByRole('dialog')`) or Review's
+ * Accept panel (`getByRole('region', { name: 'Accept' })`), whose "Done" returns to Proposals:
+ * either way it is gone after.
  */
 async function confirmTransaction(
-  page: Page,
+  scope: Locator,
   label: string | RegExp,
   {
     confirmed = true,
     summary = [],
   }: { confirmed?: boolean; summary?: [label: string, value: string][] } = {},
 ): Promise<void> {
-  const dialog = page.getByRole('dialog')
-  const button = dialog.getByRole('button', { name: label })
+  const button = scope.getByRole('button', { name: label })
   await expect(button).toBeEnabled({ timeout: 2 * MINUTE })
   await button.click()
-  const outcome = dialog.getByText(
+  const outcome = scope.getByText(
     confirmed ? /Transaction (Complete|Failed)/ : /Transaction (Pending…|Complete|Failed)/,
   )
   await expect(outcome).toBeVisible({ timeout: CHAIN_TIMEOUT })
   if ((await outcome.textContent())?.includes('Failed')) {
-    throw new Error(`the transaction failed: ${await dialog.innerText()}`)
+    throw new Error(`the transaction failed: ${await scope.innerText()}`)
   }
-  for (const [name, value] of summary) await expect(dialog).toContainText(detailRow(name, value))
-  await dialog.getByRole('button', { name: 'Done' }).click()
-  await expect(dialog).toBeHidden()
+  for (const [name, value] of summary) await expect(scope).toContainText(detailRow(name, value))
+  await scope.getByRole('button', { name: 'Done' }).click()
+  await expect(scope).toBeHidden()
 }
 
 test('the lender console and the borrower app on Liquid testnet', async ({ browser }) => {
@@ -378,7 +379,9 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
 
     await send.click()
     await expect(borrower.getByRole('dialog')).toContainText('Send your proposal')
-    await confirmTransaction(borrower, 'Lock collateral and send', { confirmed: false })
+    await confirmTransaction(borrower.getByRole('dialog'), 'Lock collateral and send', {
+      confirmed: false,
+    })
     await expect(borrower).toHaveURL(/\/borrow\/loans$/)
     await expect(borrower.getByText('Your new proposal')).toBeVisible()
 
@@ -410,18 +413,22 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   await test.step('5a. the lender accepts the short proposal outside its terms', async () => {
     // Its term is 15 blocks: it is accepted at once, and liquidated once the main loan is done.
     await tableRow(/Term shorter than 1 day/i)
-      .getByRole('button', { name: 'Review' })
+      .getByRole('link', { name: 'Review' })
       .click()
-    const dialog = lender.getByRole('dialog')
-    await expect(dialog).toContainText('This proposal is outside your terms:')
-    await expect(dialog).toContainText('term shorter than 1 day')
-    const accept = dialog.getByRole('button', { name: 'Accept and lend' })
+    // Review: the proposal's own page, with its Accept panel.
+    const review = lender.getByRole('main')
+    const acceptPanel = review.getByRole('region', { name: 'Accept' })
+    await expect(review).toContainText('This proposal is outside your terms:', {
+      timeout: CHAIN_TIMEOUT,
+    })
+    await expect(review).toContainText('term shorter than 1 day')
+    const accept = acceptPanel.getByRole('button', { name: 'Accept and lend' })
     await expect(accept).toBeDisabled()
-    await dialog.getByText('Accept outside my terms').click()
-    await expect(dialog.getByRole('checkbox', { name: 'Accept outside my terms' })).toBeChecked()
+    await review.getByText('Accept outside my terms').click()
+    await expect(review.getByRole('checkbox', { name: 'Accept outside my terms' })).toBeChecked()
     await expect(accept).toBeEnabled()
     await shot(lender, 'lend-accept-outside-terms')
-    await confirmTransaction(lender, 'Accept and lend')
+    await confirmTransaction(acceptPanel, 'Accept and lend')
   })
 
   /** The loan book's cell of the column `name` in `row`. */
@@ -436,24 +443,25 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     '4. the main loan: accepted, received, paid in two parts that release the collateral, and ' +
     'claimed in two'
   await test.step(step4, async () => {
-    await tableRow('Within your terms').getByRole('button', { name: 'Review' }).click()
-    const dialog = lender.getByRole('dialog')
-    await expect(dialog).toContainText('The proposal is within your published terms.')
-    await expect(dialog.getByText('Accept outside my terms')).toHaveCount(0)
+    await tableRow('Within your terms').getByRole('link', { name: 'Review' }).click()
+    const review = lender.getByRole('main')
+    const acceptPanel = review.getByRole('region', { name: 'Accept' })
+    await expect(review.getByText('Within all four', { exact: true })).toBeVisible({
+      timeout: CHAIN_TIMEOUT,
+    })
+    await expect(review.getByText('Accept outside my terms')).toHaveCount(0)
     await shot(lender, 'lend-accept-within-terms')
 
     // The review shows the borrower's message, and the lender answers in the acceptance.
-    const proposalMessage = dialog.getByRole('region', { name: 'Message from the borrower' })
+    const proposalMessage = review.getByRole('region', { name: 'Message from the borrower' })
     await expect(proposalMessage).toContainText(PROPOSAL_MESSAGE)
     await expect(proposalMessage).toContainText(MESSAGE_NOTE)
-    await dialog
-      .getByRole('textbox', { name: 'Private message (optional)' })
-      .fill(ACCEPTANCE_MESSAGE)
+    await review.getByRole('textbox', { name: 'Private reply (optional)' }).fill(ACCEPTANCE_MESSAGE)
     await expect(
-      dialog.getByText(`${messageBytes(ACCEPTANCE_MESSAGE)} / ${MESSAGE_LIMITS.signed} bytes`),
+      review.getByText(`${messageBytes(ACCEPTANCE_MESSAGE)} / ${MESSAGE_LIMITS.signed} bytes`),
     ).toBeVisible()
     await shot(lender, 'lend-review-message')
-    await confirmTransaction(lender, 'Accept and lend')
+    await confirmTransaction(acceptPanel, 'Accept and lend')
 
     // The borrower receives the principal.
     const receive = ownLoan.getByRole('button', { name: /^Receive / })
@@ -483,7 +491,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(timeline).toBeHidden()
     await receive.click()
     await confirmTransaction(
-      borrower,
+      borrower.getByRole('dialog'),
       `Receive ${termOf('Smallest principal')} ${PRINCIPAL.symbol}`,
     )
 
@@ -536,14 +544,18 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(warning).toBeVisible()
     await warning.scrollIntoViewIfNeeded()
     await shot(borrower, 'borrow-repay-installment')
-    await confirmTransaction(borrower, exactly(`Pay ${principalText(half, 2)}`), {
-      summary: [
-        ['You pay', principalText(half)],
-        ['Still owed after it', principalText(rest)],
-        ['Collateral released', collateralText(release)],
-        ['Collateral left after it', collateralText(left)],
-      ],
-    })
+    await confirmTransaction(
+      borrower.getByRole('dialog'),
+      exactly(`Pay ${principalText(half, 2)}`),
+      {
+        summary: [
+          ['You pay', principalText(half)],
+          ['Still owed after it', principalText(rest)],
+          ['Collateral released', collateralText(release)],
+          ['Collateral left after it', collateralText(left)],
+        ],
+      },
+    )
     // The row counts the installment once the indexer lists it, and shows the collateral it
     // released and what the loan still holds.
     await expect(ownLoan).toContainText(repaidOf(half), { timeout: CHAIN_TIMEOUT })
@@ -584,7 +596,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expectTableFits(lender)
     await shot(lender, 'lend-loans-installment')
     await claim.click()
-    await confirmTransaction(lender, exactly('Claim installments'), {
+    await confirmTransaction(lender.getByRole('dialog'), exactly('Claim installments'), {
       summary: [['You claim', principalText(half)]],
     })
     // Nothing is claimable once the indexer lists the installment as spent.
@@ -607,12 +619,16 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await warning.scrollIntoViewIfNeeded()
     await shot(borrower, 'borrow-repay-rest')
     // The full repayment gives back what the installment left of the collateral.
-    await confirmTransaction(borrower, exactly(`Repay ${principalText(rest, 2)}`), {
-      summary: [
-        ['You repay', principalText(rest)],
-        ['Collateral back to you', collateralText(left)],
-      ],
-    })
+    await confirmTransaction(
+      borrower.getByRole('dialog'),
+      exactly(`Repay ${principalText(rest, 2)}`),
+      {
+        summary: [
+          ['You repay', principalText(rest)],
+          ['Collateral back to you', collateralText(left)],
+        ],
+      },
+    )
     await expect(ownLoan).toContainText('Repaid', { timeout: CHAIN_TIMEOUT })
     // The row waits for the repayment's second confirmation before it drops its spinner.
     await expect(ownLoan).toContainText('Your collateral came back to you.', {
@@ -626,7 +642,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
       timeout: 2 * MINUTE,
     })
     await claimRepayment.click()
-    await confirmTransaction(lender, exactly('Claim repayment'), {
+    await confirmTransaction(lender.getByRole('dialog'), exactly('Claim repayment'), {
       summary: [['You claim now', principalText(rest)]],
     })
     // The book shows the loan repaid in full, with nothing left to claim.
@@ -645,7 +661,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(liquidate).toBeVisible({ timeout: 3 * CHAIN_TIMEOUT })
     await expect(tableRow('Overdue')).toBeVisible()
     await liquidate.click()
-    await confirmTransaction(lender, 'Liquidate and claim collateral')
+    await confirmTransaction(lender.getByRole('dialog'), 'Liquidate and claim collateral')
     await expect(tableRow('Liquidated')).toBeVisible({ timeout: CHAIN_TIMEOUT })
     await shot(lender, 'lend-loans-liquidated')
 

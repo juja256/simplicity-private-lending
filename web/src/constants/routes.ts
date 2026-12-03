@@ -4,6 +4,8 @@ export const RoutePath = {
   Landing: '/',
   Lend: '/lend',
   LendProposals: '/lend/proposals',
+  /** One proposal, to review and accept: `lendReviewPath`. */
+  LendReview: '/lend/proposals/:offerTxid',
   LendLoans: '/lend/loans',
   /** Redirects to the profile, which holds the terms. */
   LendTerms: '/lend/terms',
@@ -18,4 +20,9 @@ export type RoutePath = (typeof RoutePath)[keyof typeof RoutePath]
 /** The proposal page for the lender with this lending key, given as its `lk1` text. */
 export function borrowLenderPath(keyText: string): string {
   return `${RoutePath.Borrow}/${encodeURIComponent(keyText)}`
+}
+
+/** The Review page of the proposal whose creation is `offerTxid`. */
+export function lendReviewPath(offerTxid: string): string {
+  return `${RoutePath.LendProposals}/${encodeURIComponent(offerTxid)}`
 }

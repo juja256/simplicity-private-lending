@@ -12,6 +12,8 @@ interface MessageFieldProps {
   channel: MessageChannel
   value: string
   onChange: (value: string) => void
+  /** The field's label: `'Private message (optional)'` unless the page names it otherwise. */
+  label?: string
 }
 
 /**
@@ -19,11 +21,16 @@ interface MessageFieldProps {
  * against the channel's limit, and `messageError` once it is over. The caller sends the text as
  * typed (`messageToSend`), and nothing while it is empty or blank.
  */
-export default function MessageField({ channel, value, onChange }: MessageFieldProps) {
+export default function MessageField({
+  channel,
+  value,
+  onChange,
+  label = 'Private message (optional)',
+}: MessageFieldProps) {
   const error = messageError(value, channel)
   return (
     <TextField value={value} onChange={onChange} isInvalid={error !== null}>
-      <Label>Private message (optional)</Label>
+      <Label>{label}</Label>
       <TextArea rows={3} className='min-h-20' />
       <Description className='tabular-nums'>
         {messageBytes(value)} / {MESSAGE_LIMITS[channel]} bytes

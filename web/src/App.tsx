@@ -15,6 +15,7 @@ import LenderLayout from '@/areas/lend/LenderLayout'
 import LoanBookPage from '@/areas/lend/LoanBookPage'
 import ProfilePage from '@/areas/lend/ProfilePage'
 import ProposalsPage from '@/areas/lend/ProposalsPage'
+import ReviewPage from '@/areas/lend/review/ReviewPage'
 import { WalletGate } from '@/areas/WalletGate'
 import { RoutePath } from '@/constants/routes'
 import { AppProviders } from '@/providers/AppProviders'
@@ -73,6 +74,15 @@ const router = createBrowserRouter([
             element: (
               <WalletGate>
                 <ProposalsPage />
+              </WalletGate>
+            ),
+          },
+          // A proposal, reviewed and accepted on its own page.
+          {
+            path: RoutePath.LendReview,
+            element: (
+              <WalletGate>
+                <ReviewPage />
               </WalletGate>
             ),
           },

@@ -1,15 +1,16 @@
+import { buttonVariants } from '@heroui/react'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
 import LendingKey from '@/components/LendingKey'
-import AcceptPrivateOfferModal from '@/components/modals/private/AcceptPrivateOfferModal'
 import Notice from '@/components/Notice'
 import { ScanNote } from '@/components/ScanNote'
 import { UiButton } from '@/components/ui/UiButton'
 import { NETWORK_CONFIG } from '@/constants/network-config'
+import { lendReviewPath } from '@/constants/routes'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
-import { useKeyedModal } from '@/hooks/useKeyedModal'
 import { privateLendingWasmQueryKey } from '@/privateLending/hooks/queryKeys'
 import { useFoundCollaterals } from '@/privateLending/hooks/useCollateralLeft'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
@@ -32,15 +33,13 @@ import {
   offerActionState,
   type OpenedOfferItem,
 } from '@/privateLending/offerView'
-import type { TermsVerdict } from '@/privateLending/proposalCheck'
 import { getPrivateLendingWasm } from '@/privateLending/wasm'
-import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { ErrorHandler } from '@/utils/errorHandler'
 import { formatBlockSpan } from '@/utils/format'
 
 import { bookSummary } from './bookSummary'
-import LedgerTable, { ActionCell, Cell, type LedgerColumn } from './LedgerTable'
+import LedgerTable, { Cell, type LedgerColumn } from './LedgerTable'
 import { type ProposalFigures, proposalFigures } from './proposalFigures'
 import SummaryStrip from './SummaryStrip'
 import TermsBadge from './TermsBadge'
@@ -98,7 +97,45 @@ interface ProposalRowProps {
   tipHeight: number
   checkFailed: boolean
   state: OfferActionState<LenderAction>
-  onOpen: (action: LenderAction, item: OpenedOfferItem, unsentTx?: PrivateTxRecord) => void
+}
+
+/**
+ * A row's action (`offerActionState`): Review, or "Broadcast again" for a saved acceptance, as a
+ * link to the proposal's own page, which waits for the check against the lender's terms; or
+ * Discard, which drops a saved acceptance that can no longer be sent. With the note why or what it
+ * waits for.
+ */
+function ProposalActionCell({ state }: { state: OfferActionState<LenderAction> }) {
+  const { note, button } = state
+  const { discardPrivateTx } = usePendingTransactions()
+  return (
+    <td className='px-3 py-2.5 text-right align-middle'>
+      <div className='flex flex-col items-end gap-1'>
+        {button?.kind === 'open' && (
+          <Link
+            to={lendReviewPath(button.item.txid)}
+            className={buttonVariants({ size: 'sm', variant: button.variant })}
+          >
+            {button.label}
+          </Link>
+        )}
+        {button?.kind === 'discard' && (
+          <UiButton
+            size='sm'
+            variant={button.variant}
+            onPress={() =>
+              discardPrivateTx(button.record.txid).catch((error: unknown) =>
+                console.warn('[ProposalsPage] Could not discard the transaction', error),
+              )
+            }
+          >
+            {button.label}
+          </UiButton>
+        )}
+        {note && <span className='text-muted max-w-56 text-xs'>{note}</span>}
+      </div>
+    </td>
+  )
 }
 
 function ProposalRow({
@@ -109,7 +146,6 @@ function ProposalRow({
   tipHeight,
   checkFailed,
   state,
-  onOpen,
 }: ProposalRowProps) {
   const { formatCollateralDisplay, formatPrincipalAmount } = useFormatAmount()
   const { terms, candidate } = item
@@ -151,8 +187,7 @@ function ProposalRow({
           pending={pendingOf(creationHeight)}
         />
       </Cell>
-      {/* Review waits for the check against the lender's terms, which the acceptance shows. */}
-      <ActionCell state={state} isDisabled={figures?.verdict === undefined} onOpen={onOpen} />
+      <ProposalActionCell state={state} />
     </tr>
   )
 }
@@ -161,16 +196,11 @@ function formatDays(days: number): string {
   return `${days.toLocaleString('en-US')} ${days === 1 ? 'day' : 'days'}`
 }
 
-interface ModalRequest {
-  item: OpenedOfferItem
-  verdict: TermsVerdict
-  unsentTx?: PrivateTxRecord
-}
-
 /**
  * The lender's proposals: the book's figures, then the pending offers addressed to the wallet's
  * lending key, newest first, each checked against the lender's own verified terms. Review opens
- * the acceptance, which warns about a proposal outside the terms; nothing is accepted without it.
+ * the proposal's own page, which warns about a proposal outside the terms; nothing is accepted
+ * without it.
  */
 export default function ProposalsPage() {
   const offers = usePrivateOffers()
@@ -183,7 +213,6 @@ export default function ProposalsPage() {
     staleTime: Infinity,
     gcTime: Infinity,
   })
-  const { modal, isOpen, open, close } = useKeyedModal<ModalRequest>()
 
   const lending = useMemo(() => offers.data?.lending ?? [], [offers.data])
   const opened = useMemo(() => lending.filter(isOpenedOffer), [lending])
@@ -286,12 +315,6 @@ export default function ProposalsPage() {
               opened => lenderView(opened, tipHeight),
               lenderSendable(tipHeight),
             )}
-            onOpen={(action, opened, unsentTx) => {
-              const verdict = figures.get(opened.txid)?.verdict
-              if (action === 'accept' && verdict !== undefined) {
-                open({ item: opened, verdict, unsentTx })
-              }
-            }}
           />
         ))}
       </LedgerTable>
@@ -306,18 +329,6 @@ export default function ProposalsPage() {
         )}
         <p>Accepting asks you to confirm the terms and sign; nothing is accepted automatically.</p>
       </div>
-
-      {modal !== null && (
-        <AcceptPrivateOfferModal
-          key={modal.key}
-          isOpen={isOpen}
-          item={modal.request.item}
-          verdict={modal.request.verdict}
-          counterpartyName={borrowerName(modal.request.item)}
-          unsentTx={modal.request.unsentTx}
-          onClose={close}
-        />
-      )}
     </div>
   )
 }

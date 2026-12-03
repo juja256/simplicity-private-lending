@@ -63,6 +63,13 @@ export interface SavePrivateTxInput {
 export interface PendingTransactionsContextValue {
   /** Private lending transactions of the connected wallet, saved before their broadcast. */
   privateTxs: PrivateTxRecord[]
+  /**
+   * Whether `privateTxs` holds the wallet's stored records: false until their first load settles,
+   * whether it succeeds or fails, so that a page opened cold does not offer a fresh action beside
+   * a saved transaction. True while the store is disabled (no wallet, or one that cannot run
+   * private loans), as there is nothing to load.
+   */
+  privateTxsLoaded: boolean
   /** The installments the wallet discarded, kept as their discard's trace (`discardedAt`). */
   discardedTxs: PrivateTxRecord[]
   /**

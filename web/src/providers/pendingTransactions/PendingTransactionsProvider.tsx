@@ -170,6 +170,8 @@ function usePendingTxConfirmationTracking(
  */
 function usePrivateTxStore(scriptPubkey: string | null, enabled: boolean) {
   const [records, setRecords] = useState<PrivateTxRecord[]>([])
+  // Set once the stored records loaded, or failed to: until then `privateTxs` may miss a saved one.
+  const [loaded, setLoaded] = useState(false)
   const privateTxs = useMemo(
     () => records.filter(record => record.discardedAt === undefined),
     [records],
@@ -196,6 +198,7 @@ function usePrivateTxStore(scriptPubkey: string | null, enabled: boolean) {
           ...prev,
           ...records.filter(record => !prev.some(saved => saved.txid === record.txid)),
         ])
+        setLoaded(true)
       })
     return () => {
       cancelled = true
@@ -321,6 +324,8 @@ function usePrivateTxStore(scriptPubkey: string | null, enabled: boolean) {
 
   return {
     privateTxs,
+    // Nothing to load without a wallet, or while the store is disabled.
+    privateTxsLoaded: !scriptPubkey || !enabled || loaded,
     discardedTxs,
     savePrivateTx,
     updatePrivateTx,
@@ -344,19 +349,28 @@ function PendingTransactionsStore({
   children: ReactNode
 }) {
   const store = usePrivateTxStore(scriptPubkey, privateCapable)
-  const { privateTxs, discardedTxs, savePrivateTx, updatePrivateTx } = store
+  const { privateTxs, privateTxsLoaded, discardedTxs, savePrivateTx, updatePrivateTx } = store
   const { removePrivateTx, discardPrivateTx } = store
 
   const contextValue = useMemo(
     () => ({
       privateTxs,
+      privateTxsLoaded,
       discardedTxs,
       savePrivateTx,
       updatePrivateTx,
       removePrivateTx,
       discardPrivateTx,
     }),
-    [privateTxs, discardedTxs, savePrivateTx, updatePrivateTx, removePrivateTx, discardPrivateTx],
+    [
+      privateTxs,
+      privateTxsLoaded,
+      discardedTxs,
+      savePrivateTx,
+      updatePrivateTx,
+      removePrivateTx,
+      discardPrivateTx,
+    ],
   )
 
   return (
