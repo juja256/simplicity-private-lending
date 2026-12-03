@@ -163,7 +163,7 @@ broadcasts real Liquid testnet transactions. It never touches mainnet.
 
 With no stage named, every stage below but `short-proposal` runs in this order.
 
-- `wallets`: prints each wallet's address, confirmed balances and lending-key fingerprint. A
+- `wallets`: prints each wallet's address, confirmed balances and lending key (`lk1…`). A
   wallet with too few confirmed tL-BTC coins is split into 6 × 15 000 tL-sats (borrower) or
   3 × 5 000 (lender), again once an earlier split was spent (its record `wallets-split-<wallet>`
   is replaced).
@@ -388,9 +388,9 @@ transactions and waits for their blocks: a run takes about 20 minutes. One test,
 part:
 
 1. the lender publishes the `directory` stage's terms as "E2E Lender" on `/lend/profile`, and the
-   console shows the name, the key fingerprint and "Seed phrase" on the wallet button; the name
-   and terms form opens pre-filled from the verified entry; under 1024 px the sidebar becomes a
-   top bar;
+   console shows the name, the lending key's short form and "Seed phrase" on the wallet button;
+   the name and terms form opens pre-filled from the verified entry; under 1024 px the sidebar
+   becomes a top bar;
 2. the borrower picks the lender on `/borrow`; the form opens at the lender's minimums, the
    summary sentence follows the typing, an APR one basis point low and a collateral one base unit
    low each show their error and keep "Lock collateral and send" disabled; at the minimums the

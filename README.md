@@ -46,7 +46,7 @@ contract restriction. This remains a testnet demo with incomplete manual sign-of
 The landing page opens two areas: the lender console at `/lend`, where a lender publishes terms
 and reviews the proposals addressed to it, and the borrower app at `/borrow`, where a borrower
 chooses a lender and proposes a loan within its terms. Connect Jade or use explicit test-seed login
-in demo mode, and compare lending-key fingerprints with your counterparty before proposing.
+in demo mode, and compare lending keys (`lk1…`, in full) with your counterparty before proposing.
 Directory names are not verified identities.
 
 - [Private-loan user guide](docs/docs/private-loans/guide.md): setup, both roles, recovery, and troubleshooting.

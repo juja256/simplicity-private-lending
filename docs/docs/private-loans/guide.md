@@ -43,9 +43,10 @@ on the device for every signing operation.
 
 ## Lending keys and the directory
 
-Each wallet has a lending key, derived in the browser. The console's **Profile** shows it as **Your
-lending key** with its fingerprint, and **Copy key** copies the whole key. Proposals reach a lender
-through this key.
+Each wallet has a lending key, derived in the browser. People exchange it as text that starts with
+`lk1`, 61 characters long. The app shows a short form for recognition, such as `lk148wm6…dgp3x`,
+with a copy button that copies the whole key. The console shows **Your lending key** in its header,
+and **Profile** shows it in full. Proposals reach a lender through this key.
 
 A lender is listed for borrowers by publishing a display name and terms under **Name and terms** on
 the console's **Profile**. The terms are for the pair the app is built for (tL-BTC collateral and
@@ -58,9 +59,10 @@ Proposals and loans already made are not affected by a removal. The old `/lend/t
 the profile.
 
 The borrower app lists only lenders whose signed terms verify, each with when the terms were
-published, and shows each lender's fingerprint as **Lender key**. A lender whose entry does not
-verify is hidden and only counted. Anyone can choose a directory name, so a familiar name alone does
-not authenticate its owner: compare the fingerprint through a trusted channel. The lending key is
+published, and shows each lender's key in its short form as **Lender key**. A lender whose entry
+does not verify is hidden and only counted. Anyone can choose a directory name, so a familiar name
+alone does not authenticate its owner: compare the whole key, not only its short form, with the one
+the lender gave you through a trusted channel. The lending key is
 not a payment address or a recovery phrase. Never share a seed to exchange lending keys.
 
 For testing both roles, use separate browser profiles with distinct wallets. A proposal to one
@@ -72,8 +74,8 @@ The borrower app does not list your own key.
 1. Fund the borrower with confirmed testnet L-BTC for collateral and fees. Proposing currently needs
    at least **three confirmed collateral-asset coins (UTXOs)**, as well as enough total value. A
    single large coin is not sufficient for the two role-token issuances and collateral.
-2. Under **Choose a lender**, compare the lenders' terms and their **Lender key** fingerprints, then
-   select **Borrow from** the lender you want.
+2. Under **Choose a lender**, compare the lenders' terms and check each **Lender key** against the
+   key the lender gave you, then select **Borrow from** the lender you want.
 3. On **Propose**, enter the principal, the term in days, the collateral, and the APR, each within
    the lender's terms. A field outside them says which term it breaks, and the proposal cannot be
    sent until every field is within them. **Repayment** shows what you repay and the interest in it,
@@ -242,7 +244,7 @@ broadcast never shows as sent.
 The lender reads the borrower's message in the proposal's review. Afterwards, a loan with messages
 has a **Messages (n)** link, under **My loans** and in the **Loan book**, which opens its timeline:
 each message in chain order with its step (**Proposal**, **Acceptance**, **Installment n** or
-**Full repayment**), its sender's key fingerprint, the sender's directory name when its entry
+**Full repayment**), its sender's lending key, the sender's directory name when its entry
 verifies, and "(you)" on your own.
 
 Every message shows the note "A message is not part of the terms, and the contract does not enforce
@@ -297,7 +299,7 @@ finish before attempting another action.
 
 | Symptom | What to check |
 | --- | --- |
-| Balances appear but proposals do not | Confirm the network and wallet fingerprint, the lender's key, creation confirmation, and indexer progress. Separate profiles must use the intended distinct wallets. |
+| Balances appear but proposals do not | Confirm the network and the wallet's lending key, the lender's key, creation confirmation, and indexer progress. Separate profiles must use the intended distinct wallets. |
 | A lender is missing from Choose a lender | The lender has not published terms for this pair, or its entry did not verify. The note under the list counts hidden lenders. |
 | Loading fails or requests are rate-limited | Let the upstream limit recover, then retry the scan. Repeated refreshes can add requests. Check the local indexer/API if running locally. Do not propose again just because a proposal is missing from the list. |
 | Lock collateral and send is disabled | Bring every field within the lender's terms, wait for funding confirmation, and check the number of separate confirmed coins and the fee reserve. Refresh wallet balances after new funding. |

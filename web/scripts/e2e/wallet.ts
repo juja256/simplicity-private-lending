@@ -96,8 +96,3 @@ export function flowDeps(wallet: SeedWallet, chain: Chain): PrivateFlowDeps {
     assets: { ...TESTNET_ASSETS },
   }
 }
-
-/** A lending key fingerprint in groups of four hex characters, as the app shows it. */
-export function fingerprintGroups(fingerprint: string): string {
-  return (fingerprint.match(/.{1,4}/g) ?? []).join(' ')
-}

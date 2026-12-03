@@ -20,6 +20,13 @@ The borrower addresses an offer to an x-only lending public key. The parties der
 needed to open the confidential offer and verify its commitments locally. The indexer supplies
 public candidates and transaction data, rather than plaintext loan terms.
 
+People exchange a lending key as its `lk1…` text: bech32m (BIP350) with the human-readable part
+`lk` over the 32-byte x-only key, 61 characters in lower case, the same on every network. Decoding
+takes all-upper or all-lower case and refuses another prefix, a failed or bech32 (not m) checksum,
+nonzero padding bits, another length, and 32 bytes that are not an x-only key. The app shows a short
+form, such as `lk148wm6…dgp3x`, for recognition only: anything that checks a key compares all 32
+bytes. The directory and the offers carry the x-only key in hex.
+
 | Information | Visibility |
 | --- | --- |
 | Collateral, principal, repayment assets and amounts | Confidential on-chain; available to parties with the required offer-opening secrets. |
@@ -139,7 +146,7 @@ A message is shown as plain text, with `white-space: pre-wrap`, and no link in i
 clickable. Before it is shown, the C0 and C1 control characters except the newline, and the
 bidirectional controls U+061C, U+200E, U+200F, U+202A–U+202E and U+2066–U+2069, are removed. Every
 message shows "A message is not part of the terms, and the contract does not enforce it." with its
-sender's key fingerprint, and its directory name when the entry verifies.
+sender's lending key, and its directory name when the entry verifies.
 
 ## Proportional collateral release
 
@@ -296,7 +303,10 @@ plaintext or the fact that it carried none, in IndexedDB, per network and lendin
 of an acceptance or a full repayment rereads its message only from this record. The plaintext stays
 on the device after a disconnect, like the saved transactions. The timeline matches a record to the
 loan's transactions by txid, so a discarded transaction's message never shows as sent, and a message
-sent from another browser does not show.
+sent from another browser does not show. Builds before the `lk1` keys kept these records under a
+64-bit fingerprint of the key; the first read of a wallet's records moves the ones under its own
+key's fingerprint to the key. Scan progress kept under the fingerprint is not read: the scan starts
+again.
 
 | Repository path | Responsibility |
 | --- | --- |

@@ -159,7 +159,7 @@ import {
   saveNftReceiver,
   saveWalletIdentity,
 } from './e2e/state'
-import { fingerprintGroups, flowDeps, initRuntime, type SeedWallet, seedWallet } from './e2e/wallet'
+import { flowDeps, initRuntime, type SeedWallet, seedWallet } from './e2e/wallet'
 
 interface Context {
   chain: ReturnType<typeof createChain>
@@ -296,7 +296,7 @@ async function walletsStage(ctx: Context): Promise<void> {
     out(`  address     ${wallet.address()}`)
     out(`  tL-BTC      ${confirmedBalance(wallet, TESTNET_ASSETS.policy)} sats (confirmed)`)
     out(`  TEST        ${confirmedBalance(wallet, TESTNET_ASSETS.principal)} units (confirmed)`)
-    out(`  lending key ${fingerprintGroups(wallet.lendingKey.fingerprint())}`)
+    out(`  lending key ${wallet.lendingKey.keyText()}`)
   }
 
   for (const name of NAMES) {
@@ -865,7 +865,7 @@ async function lenderView(ctx: Context, stage: CreationRecord, txid: string): Pr
   }
 
   out('the lender sees (verified):')
-  out(`  from         ${fingerprintGroups(wasm.keyFingerprint(opened.borrowerPublicKey()))}`)
+  out(`  from         ${wasm.encodeLendingKey(opened.borrowerPublicKey())}`)
   out(`  collateral   ${opened.collateralAmount()} tL-sats`)
   out(`  principal    ${opened.principalAmount()} TEST units`)
   out(`  repayment    ${opened.repaymentAmount()} TEST units`)
@@ -4204,7 +4204,7 @@ async function scanAs(
   const deps = flowDeps(wallet, ctx.chain)
   const key = wallet.lendingKey
   const store = memoryScanStore()
-  out(`${name} (${fingerprintGroups(key.fingerprint())})`)
+  out(`${name} (${key.keyText()})`)
 
   proxy.requests.length = 0
   const first = await syncOffers(deps, key, proxy.url, store)
@@ -4229,7 +4229,7 @@ async function scanAs(
       throw new Error(`${name} fetched ${txid}'s transaction, but its candidate passes no check`)
     }
   }
-  if (!isDeepStrictEqual(await store.get(key.fingerprint()), first)) {
+  if (!isDeepStrictEqual(await store.get(key.xOnlyPublicKey()), first)) {
     throw new Error(`${name}'s store does not hold the state its first sync returned`)
   }
   out(
@@ -4308,7 +4308,7 @@ async function strangerScan(
     }
   }
   out(
-    `stranger (${fingerprintGroups(key.fingerprint())}): no offers; fetched the transaction of ` +
+    `stranger (${key.keyText()}): no offers; fetched the transaction of ` +
       `${fetched.length} of ${candidateCount} candidates`,
   )
 }
@@ -4415,7 +4415,7 @@ async function localFaultScan(ctx: Context): Promise<void> {
   const fault = new Error('RuntimeError: unreachable (the e2e stand-in for a broken wasm)')
   const seeded: ScanState = { syncedHeight: 0, offers: {} }
   const store = memoryScanStore()
-  await store.set(key.fingerprint(), seeded)
+  await store.set(key.xOnlyPublicKey(), seeded)
   const outcome = await syncOffers(
     withViewTagCheck(() => {
       throw fault
@@ -4430,7 +4430,7 @@ async function localFaultScan(ctx: Context): Promise<void> {
   if (outcome !== fault) {
     throw new Error(`a local fault in the view-tag check did not fail the sync: ${String(outcome)}`)
   }
-  if (!isDeepStrictEqual(await store.get(key.fingerprint()), seeded)) {
+  if (!isDeepStrictEqual(await store.get(key.xOnlyPublicKey()), seeded)) {
     throw new Error('the sync that failed on a local fault changed the stored state')
   }
 
@@ -4548,7 +4548,7 @@ async function directoryStage(ctx: Context): Promise<void> {
   const pubkey = key.xOnlyPublicKey()
   const name = 'E2E Lender'
   const { collateralAsset: collateral, principalAsset: principal } = TESTNET_PAIR
-  out(`directory ${ctx.apiUrl}: lender ${fingerprintGroups(key.fingerprint())}`)
+  out(`directory ${ctx.apiUrl}: lender ${key.keyText()}`)
 
   // The lender: the terms from what it types, then the signed write.
   const form = e2eTermsForm()

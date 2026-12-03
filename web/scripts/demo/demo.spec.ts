@@ -14,6 +14,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { amountText } from '@/areas/borrow/proposalForm'
 import { releaseForPayment } from '@/privateLending/collateralFigures'
+import { shortKeyText } from '@/privateLending/keyText'
 import { PERCENT_DECIMALS, unitsFromDecimal, unitsToDecimal } from '@/privateLending/lenderTerms'
 import { MESSAGE_LIMITS, MESSAGE_NOTE, messageBytes } from '@/privateLending/messages'
 
@@ -80,16 +81,16 @@ function runE2e(stage: string): Promise<string> {
   })
 }
 
-/** Each wallet's lending-key fingerprint as the `wallets` stage prints it, in 4×4 groups. */
-function fingerprintsOf(walletsOutput: string): Record<Wallet, string> {
+/** Each wallet's lending key as the `wallets` stage prints it: its whole `lk1` text. */
+function lendingKeysOf(walletsOutput: string): Record<Wallet, string> {
   const found: Partial<Record<Wallet, string>> = {}
   let wallet: Wallet | undefined
   for (const line of walletsOutput.split('\n')) {
     if (line === 'borrower' || line === 'lender') wallet = line
-    const key = /^ {2}lending key ([0-9a-f]{4}(?: [0-9a-f]{4}){3})$/.exec(line)
+    const key = /^ {2}lending key (lk1[02-9ac-hj-np-z]{58})$/.exec(line)
     if (key && wallet) found[wallet] = key[1]
   }
-  if (!found.borrower || !found.lender) throw new Error('the wallets stage printed no fingerprints')
+  if (!found.borrower || !found.lender) throw new Error('the wallets stage printed no lending keys')
   return { borrower: found.borrower, lender: found.lender }
 }
 
@@ -215,7 +216,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   const env = loadEnv()
 
   // The `wallets` stage exits 1 naming each shortfall, with the address to fund.
-  const fingerprints = fingerprintsOf(
+  const lendingKeys = lendingKeysOf(
     await test.step('the e2e wallets are funded', () => runE2e('wallets')),
   )
 
@@ -233,8 +234,8 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   await test.step('1. the lender publishes its name and terms on /lend/profile', async () => {
     await lender.goto('/lend/profile')
     await connectSeedWallet(lender, env.lenderMnemonic)
-    // The header names the key by its fingerprint, and the signer on the wallet button.
-    await expect(sidebar.getByText(fingerprints.lender, { exact: true })).toBeVisible({
+    // The header names the key by its short form, and the signer on the wallet button.
+    await expect(sidebar.getByText(shortKeyText(lendingKeys.lender), { exact: true })).toBeVisible({
       timeout: 2 * MINUTE,
     })
     await expect(sidebar.getByRole('button', { name: 'Seed phrase' })).toBeVisible()
@@ -254,11 +255,11 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     })
     await shot(lender, 'lend-profile-published')
 
-    // The profile shows the same key, whole.
+    // The profile shows the same key, short and whole.
     const main = lender.getByRole('main')
-    await expect(main.getByText(fingerprints.lender, { exact: true })).toBeVisible()
-    lenderKey = (await main.getByText(/^[0-9a-f]{64}$/).textContent()) ?? ''
-    expect(lenderKey).toMatch(/^[0-9a-f]{64}$/)
+    await expect(main.getByText(shortKeyText(lendingKeys.lender), { exact: true })).toBeVisible()
+    await expect(main.getByText(lendingKeys.lender, { exact: true })).toBeVisible()
+    lenderKey = lendingKeys.lender
 
     // Opened again, the form starts from the published entry, verified against the key.
     await lenderNav('Proposals').click()
@@ -311,7 +312,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     walletAddress = (await walletButton.textContent()) ?? ''
 
     const lenderRow = borrower.getByRole('listitem').filter({ hasText: LENDER_NAME })
-    await expect(lenderRow).toContainText(fingerprints.lender, { timeout: 2 * MINUTE })
+    await expect(lenderRow).toContainText(shortKeyText(lendingKeys.lender), { timeout: 2 * MINUTE })
     await shot(borrower, 'borrow-choose-lender')
     await lenderRow.getByRole('link', { name: `Borrow from ${LENDER_NAME}` }).click()
     await expect(borrower).toHaveURL(new RegExp(`/borrow/${lenderKey}$`))

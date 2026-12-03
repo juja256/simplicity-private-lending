@@ -1520,7 +1520,7 @@ async function checkLendingKeyHolder(): Promise<void> {
   const settle = () => new Promise(resolve => setTimeout(resolve, 0))
   const isFreed = (key: wasm.LendingKey) => {
     try {
-      key.fingerprint()
+      key.keyText()
       return false
     } catch {
       return true
@@ -1534,8 +1534,8 @@ async function checkLendingKeyHolder(): Promise<void> {
   const firstKey = await derivation
   equal(
     'lending key holder: the key of the descriptor',
-    firstKey.fingerprint(),
-    wasm.LendingKey.fromMasterBlindingKey(fixture.lender_master_blinding_key).fingerprint(),
+    firstKey.xOnlyPublicKey(),
+    wasm.LendingKey.fromMasterBlindingKey(fixture.lender_master_blinding_key).xOnlyPublicKey(),
   )
   check('lending key holder: deriving does not end the session', sessionEnds === 0)
 
@@ -1625,8 +1625,8 @@ async function checkSyncInSession(): Promise<void> {
   const key = await syncInSession(getKey, async () => {})
   equal(
     name('an unchanged session gives its key'),
-    key.fingerprint(),
-    wasm.LendingKey.fromMasterBlindingKey(fixture.lender_master_blinding_key).fingerprint(),
+    key.xOnlyPublicKey(),
+    wasm.LendingKey.fromMasterBlindingKey(fixture.lender_master_blinding_key).xOnlyPublicKey(),
   )
 
   const toOther = await errorOf(
