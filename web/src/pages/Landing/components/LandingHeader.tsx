@@ -73,9 +73,9 @@ export function LandingHeader() {
             }`}
           >
             <div className='flex items-center gap-3'>
-              <h1>
+              <span>
                 <Logo />
-              </h1>
+              </span>
               {/* Below 640 px the logo, the theme switch and the menu fill the bar alone. */}
               <Chip color='accent' variant='primary' size='sm' className='hidden sm:inline-flex'>
                 Beta

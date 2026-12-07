@@ -32,6 +32,9 @@
     --warning-strong: #6b2e00;
     --glass: rgba(255, 255, 255, 0.55);
     --stamp-glass: rgba(255, 255, 255, 0.45);
+    /* The landing's large figures behind its two views, and the glass view's border. */
+    --hero-figure: rgba(36, 80, 214, 0.16);
+    --glass-line: rgba(255, 255, 255, 0.9);
     --wordmark: #0f2233;
     --tagline: #0f2233;
     /* The one shadow the spec allows: the summary or action panel beside a form. */
@@ -148,6 +151,8 @@
     --warning-strong: #ffd2b0;
     --glass: rgba(23, 42, 61, 0.55);
     --stamp-glass: rgba(23, 42, 61, 0.45);
+    --hero-figure: rgba(58, 100, 232, 0.32);
+    --glass-line: rgba(169, 194, 255, 0.25);
     --wordmark: #eef3f8;
     --tagline: #c3d1de;
     --panel-shadow: 0 30px 60px -44px rgba(0, 0, 0, 0.7);

@@ -1,20 +1,18 @@
-import { ComparisonTable } from './components/ComparisonTable'
-import { GetStarted } from './components/GetStarted'
-import { Hero } from './components/Hero'
-import { HowItWorks } from './components/HowItWorks'
 import { LandingFooter } from './components/LandingFooter'
 import { LandingHeader } from './components/LandingHeader'
-import { WhySimplicity } from './components/WhySimplicity'
+import { LandingHero } from './components/LandingHero'
+import { LoanSteps } from './components/LoanSteps'
+import { RolesSection } from './components/RolesSection'
+import { WhatIsHidden } from './components/WhatIsHidden'
 
 export default function LandingPage() {
   return (
-    <main className='bg-surface text-foreground min-h-screen'>
+    <main className='bg-background text-foreground min-h-screen'>
       <LandingHeader />
-      <Hero />
-      <WhySimplicity />
-      <HowItWorks />
-      <ComparisonTable />
-      <GetStarted />
+      <LandingHero />
+      <WhatIsHidden />
+      <LoanSteps />
+      <RolesSection />
       <LandingFooter />
     </main>
   )

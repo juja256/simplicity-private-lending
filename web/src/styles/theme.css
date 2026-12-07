@@ -22,6 +22,8 @@
   --color-on-night-accent: var(--on-night-accent);
   --color-ink-body: var(--ink-body);
   --color-line: var(--line);
+  --color-hero-figure: var(--hero-figure);
+  --color-glass-line: var(--glass-line);
   --color-divider: var(--divider);
   --color-private: var(--private);
   --color-private-ink: var(--private-ink);

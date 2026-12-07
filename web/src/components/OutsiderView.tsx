@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 
+import HiddenValue from '@/components/HiddenValue'
 import PrivacyTag from '@/components/PrivacyTag'
 
 interface OutsiderRow {
@@ -35,16 +36,7 @@ export default function OutsiderView({
           <Fragment key={label}>
             <dt className='text-muted'>{label}</dt>
             <dd className='text-right font-semibold'>
-              {hidden ? (
-                <>
-                  <span aria-hidden='true' className='blur-[6px] select-none'>
-                    {value}
-                  </span>
-                  <span className='sr-only'>hidden</span>
-                </>
-              ) : (
-                value
-              )}
+              {hidden ? <HiddenValue>{value}</HiddenValue> : value}
             </dd>
           </Fragment>
         ))}
