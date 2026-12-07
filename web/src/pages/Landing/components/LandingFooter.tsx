@@ -1,50 +1,40 @@
-import { buttonVariants } from '@heroui/react'
-import { Link } from 'react-router-dom'
-
+import { env } from '@/constants/env'
 import { ExternalLink } from '@/constants/links'
-import { RoutePath } from '@/constants/routes'
 
-import { LandingContainer } from './LandingContainer'
+import { landingNetwork } from '../landingContent'
 
-const NAV = [
-  { label: 'About', href: ExternalLink.AboutSimplicity },
-  { label: 'Docs', href: ExternalLink.Docs },
-  { label: 'GitHub', href: ExternalLink.GitHub },
-  { label: 'Community', href: ExternalLink.Community },
-]
+/** The ring of a plain link (spec 7), which HeroUI's `data-focus-visible` ring never reaches. */
+const LINK_FOCUS_RING =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid'
 
+/**
+ * The landing's footer (6.1): what the app runs on and is built with, then the docs, the source
+ * and, only where there is a faucet (Liquid testnet), the test assets. Each opens in a new tab.
+ */
 export function LandingFooter() {
-  return (
-    <LandingContainer
-      className='flex flex-col items-start gap-6 py-10 sm:flex-row sm:items-center sm:justify-between'
-      as='footer'
-    >
-      <Link to={RoutePath.Landing} className='flex flex-col gap-1.5'>
-        <p className='text-3xl leading-none font-black tracking-tight uppercase sm:text-4xl lg:text-[43px] lg:leading-10'>
-          Lending
-        </p>
-        <span className='text-foreground text-xs font-medium tracking-[0.16em] uppercase'>
-          powered by Simplicity
-        </span>
-      </Link>
+  const { footer, testAssets } = landingNetwork(env.VITE_NETWORK)
+  const links = [
+    { label: 'Docs', href: ExternalLink.Docs },
+    { label: 'Source', href: ExternalLink.GitHub },
+    ...(testAssets ? [{ label: 'Get test assets', href: ExternalLink.Faucet }] : []),
+  ]
 
-      <nav className='flex flex-wrap items-center gap-1'>
-        {NAV.map(({ label, href }) => (
+  return (
+    <footer className='text-muted mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 pt-7 pb-10 text-sm sm:px-8'>
+      <p>{footer}</p>
+      <div className='-mx-2 flex flex-wrap gap-x-2'>
+        {links.map(({ label, href }) => (
           <a
             key={label}
-            className={buttonVariants({ variant: 'ghost' })}
             href={href}
             target='_blank'
             rel='noopener noreferrer'
+            className={`hover:text-foreground inline-flex min-h-11 items-center rounded-sm px-2 transition-colors motion-reduce:transition-none ${LINK_FOCUS_RING}`}
           >
             {label}
           </a>
         ))}
-      </nav>
-
-      <p className='text-muted text-sm'>
-        © {new Date().getFullYear()} Simplicity. All rights reserved.
-      </p>
-    </LandingContainer>
+      </div>
+    </footer>
   )
 }

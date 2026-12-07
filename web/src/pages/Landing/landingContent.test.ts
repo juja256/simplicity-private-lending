@@ -7,6 +7,7 @@ import {
   EXAMPLE_LOAN,
   HERO,
   HIDDEN_GROUPS,
+  landingNetwork,
   LOAN_STEPS,
   ROLES,
   SECTION_IDS,
@@ -43,5 +44,33 @@ describe('the landing content', () => {
     expect(EXAMPLE_LOAN.rows.map(r => r.value)).toEqual(
       expect.arrayContaining(EXAMPLE_LOAN.figures),
     )
+  })
+})
+
+describe('landingNetwork', () => {
+  it('is the canvas on Liquid testnet', () => {
+    expect(landingNetwork('liquidtestnet')).toEqual({
+      tag: 'Liquid testnet demo',
+      footer:
+        'A demo on Liquid testnet, built with SimplicityHL contracts. Use test wallets and test assets.',
+      testAssets: true,
+    })
+  })
+  it('names regtest, with no faucet', () => {
+    expect(landingNetwork('regtest')).toEqual({
+      tag: 'Regtest demo',
+      footer:
+        'A demo on a local regtest network, built with SimplicityHL contracts. Use test wallets and test assets.',
+      testAssets: false,
+    })
+  })
+  it('says nothing of a test or a demo on Liquid', () => {
+    const liquid = landingNetwork('liquid')
+    expect(liquid).toEqual({
+      tag: 'Liquid',
+      footer: 'Confidential loans on Liquid, built with SimplicityHL contracts.',
+      testAssets: false,
+    })
+    expect(JSON.stringify(Object.values(liquid))).not.toMatch(/test|demo/i)
   })
 })

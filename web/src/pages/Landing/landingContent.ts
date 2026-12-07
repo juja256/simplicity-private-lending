@@ -1,6 +1,7 @@
 // The landing page's words (spec 6.1), in the canvas's copy: what each section says, kept apart
 // from how it is drawn so the copy rules (5.5) can be checked. The example loan is an
 // illustration, not the wallet's data.
+import type { NetworkName } from '@/constants/env'
 import { ExternalLink } from '@/constants/links'
 import { RoutePath } from '@/constants/routes'
 
@@ -20,6 +21,40 @@ export const ANCHORS: { label: string; href: string }[] = [
   { label: 'Lenders', href: `#${SECTION_IDS.lenders}` },
   { label: 'Docs', href: ExternalLink.Docs },
 ]
+
+/**
+ * What the header's tag and the footer say of the network the app runs on (`VITE_NETWORK`). The
+ * canvas's "Liquid testnet demo" would be false on regtest or on Liquid, and only testnet has a
+ * faucet to link to.
+ */
+export function landingNetwork(network: NetworkName): {
+  tag: string
+  footer: string
+  testAssets: boolean
+} {
+  switch (network) {
+    case 'liquidtestnet':
+      return {
+        tag: 'Liquid testnet demo',
+        footer:
+          'A demo on Liquid testnet, built with SimplicityHL contracts. Use test wallets and test assets.',
+        testAssets: true,
+      }
+    case 'regtest':
+      return {
+        tag: 'Regtest demo',
+        footer:
+          'A demo on a local regtest network, built with SimplicityHL contracts. Use test wallets and test assets.',
+        testAssets: false,
+      }
+    case 'liquid':
+      return {
+        tag: 'Liquid',
+        footer: 'Confidential loans on Liquid, built with SimplicityHL contracts.',
+        testAssets: false,
+      }
+  }
+}
 
 export const HERO: { headline: string; subline: string } = {
   headline: 'Borrow from an institution. Keep the numbers to yourselves.',

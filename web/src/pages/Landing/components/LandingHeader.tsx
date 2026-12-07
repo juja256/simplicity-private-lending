@@ -1,196 +1,106 @@
-import { buttonVariants, Chip, Drawer } from '@heroui/react'
-import type { CSSProperties } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { buttonVariants, Drawer } from '@heroui/react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import Logo from '@/components/brand/Logo'
-import ArrowRightIcon from '@/components/icons/ArrowRightIcon'
 import ArrowSquareOutIcon from '@/components/icons/ArrowSquareOutIcon'
 import MenuIcon from '@/components/icons/MenuIcon'
 import ThemeSwitch from '@/components/ThemeSwitch'
 import { env } from '@/constants/env'
-import { ExternalLink } from '@/constants/links'
 import { RoutePath } from '@/constants/routes'
 
-const SCROLL_ENTER_THRESHOLD = 40
-const SCROLL_EXIT_THRESHOLD = 12
+import { ANCHORS, landingNetwork } from '../landingContent'
 
-const MENU_LINKS = [
-  { label: 'About Simplicity', href: ExternalLink.AboutSimplicity },
-  { label: 'Docs', href: ExternalLink.Docs },
-  { label: 'GitHub', href: ExternalLink.GitHub },
-  { label: 'Community', href: ExternalLink.Community },
-]
+/**
+ * The ring of a plain link (spec 7). HeroUI's ring follows react-aria's `data-focus-visible`,
+ * which a plain link never gets, so it is drawn here.
+ */
+const LINK_FOCUS_RING =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid'
 
+/** An anchor to this page's sections stays in the tab; Docs, like every external link, opens a new one. */
+function linkTarget(href: string) {
+  return href.startsWith('#') ? {} : { target: '_blank', rel: 'noopener noreferrer' }
+}
+
+/**
+ * The landing's header (6.1): the logo, the anchors, the network tag and the theme switch. It is
+ * not sticky and does not shrink. Below 1024 px the anchors move into the menu Drawer; below
+ * 640 px the tag goes too, so the logo, the switch and Menu share one row. The entrances are in
+ * the hero and under If you borrow / If you lend, not here.
+ */
 export function LandingHeader() {
-  const [isScrolled, setIsScrolled] = useState(false)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-
-  const closeMenu = () => setIsMenuOpen(false)
-
-  const menuLinks = useMemo(
-    () =>
-      env.VITE_NETWORK === 'liquidtestnet'
-        ? [...MENU_LINKS, { label: 'Get test funds', href: ExternalLink.Faucet }]
-        : MENU_LINKS,
-    [],
-  )
-
-  useEffect(() => {
-    let ticking = false
-
-    const updateScrolled = () => {
-      setIsScrolled(prevScrolled => {
-        const scrollY = window.scrollY
-        return prevScrolled ? scrollY > SCROLL_EXIT_THRESHOLD : scrollY > SCROLL_ENTER_THRESHOLD
-      })
-      ticking = false
-    }
-
-    const onScroll = () => {
-      if (ticking) return
-      ticking = true
-      requestAnimationFrame(updateScrolled)
-    }
-
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
+  const { tag } = landingNetwork(env.VITE_NETWORK)
 
   return (
-    <header
-      className={`bg-surface z-sticky sticky top-0 w-full transition-[padding,box-shadow] duration-300 ease-out ${
-        isScrolled ? 'py-3 shadow-sm' : 'py-6 shadow-none lg:py-10'
-      }`}
-    >
-      <div className='mx-auto flex w-full max-w-7xl flex-col gap-1.5 px-4 sm:px-8 lg:px-20'>
-        <div className='flex items-center justify-between gap-2 sm:gap-4'>
-          <Link
-            to={RoutePath.Landing}
-            className={`flex origin-left flex-col gap-2 transition-transform duration-300 ease-out ${
-              isScrolled ? 'scale-75' : 'scale-100'
-            }`}
-          >
-            <div className='flex items-center gap-3'>
-              <span>
-                <Logo />
-              </span>
-              {/* Below 640 px the logo, the theme switch and the menu fill the bar alone. */}
-              <Chip color='accent' variant='primary' size='sm' className='hidden sm:inline-flex'>
-                Beta
-              </Chip>
-            </div>
-          </Link>
+    <header className='mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-4 py-5 sm:px-8'>
+      <Link
+        to={RoutePath.Landing}
+        className={`inline-flex min-h-11 shrink-0 items-center rounded-sm ${LINK_FOCUS_RING}`}
+      >
+        <Logo />
+      </Link>
 
-          <div className='flex items-center gap-1 sm:gap-3'>
+      <div className='flex items-center gap-2 sm:gap-4 lg:gap-6'>
+        <nav aria-label='On this page' className='hidden items-center gap-3 lg:flex'>
+          {ANCHORS.map(({ label, href }) => (
             <a
-              className={`${buttonVariants({ variant: 'ghost' })} hidden lg:inline-flex`}
-              href={ExternalLink.AboutSimplicity}
-              target='_blank'
-              rel='noopener noreferrer'
+              key={label}
+              href={href}
+              {...linkTarget(href)}
+              className={`hover:text-private-ink inline-flex min-h-11 items-center rounded-sm px-1.5 text-[15px] font-medium transition-colors motion-reduce:transition-none ${LINK_FOCUS_RING}`}
             >
-              About Simplicity
-              <ArrowSquareOutIcon className='size-4' />
+              {label}
             </a>
-            {env.VITE_NETWORK === 'liquidtestnet' && (
-              <a
-                className={`${buttonVariants({ variant: 'outline' })} hidden lg:inline-flex`}
-                style={
-                  {
-                    borderColor: 'var(--private-ink)',
-                    '--button-fg': 'var(--private-ink)',
-                    '--button-bg-hover': 'var(--accent-soft)',
-                    '--button-bg-pressed': 'var(--accent-soft-hover)',
-                  } as CSSProperties
-                }
-                href={ExternalLink.Faucet}
-                target='_blank'
-                rel='noopener noreferrer'
-              >
-                Get test funds
-                <ArrowSquareOutIcon className='size-4' />
-              </a>
-            )}
+          ))}
+        </nav>
 
-            <Link
-              to={RoutePath.Borrow}
-              className={`${buttonVariants({ variant: 'secondary' })} hidden md:inline-flex`}
-            >
-              Borrow
-            </Link>
-            <Link
-              to={RoutePath.Lend}
-              className={`${buttonVariants({ variant: 'primary' })} hidden md:inline-flex`}
-            >
-              Lender console
-            </Link>
+        <span className='bg-surface text-muted text-note hidden shrink-0 rounded-full px-3 py-[5px] sm:inline-flex'>
+          {tag}
+        </span>
 
-            <ThemeSwitch />
+        <ThemeSwitch />
 
-            <Drawer.Root isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
-              <Drawer.Trigger
-                aria-label='Menu'
-                className={`${buttonVariants({ variant: 'ghost', isIconOnly: true })} lg:hidden`}
-              >
-                <span className='flex size-full items-center justify-center'>
-                  <MenuIcon className='size-5' />
-                </span>
-              </Drawer.Trigger>
-              <Drawer.Backdrop className='z-modal' variant='opaque'>
-                <Drawer.Content placement='bottom' className='z-modal'>
-                  <Drawer.Dialog className='overflow-hidden pb-[calc(1.5rem+env(safe-area-inset-bottom))]'>
-                    <Drawer.Handle />
-                    <Drawer.Heading className='sr-only'>Menu</Drawer.Heading>
-                    <Drawer.Body className='overflow-x-hidden'>
-                      <nav className='divide-border -mx-6 flex flex-col divide-y'>
-                        {menuLinks.map(({ label, href }) => (
-                          <a
-                            key={label}
-                            className='hover:bg-default active:bg-default text-foreground flex items-center justify-between px-6 py-4 text-base font-medium transition-colors'
-                            href={href}
-                            target='_blank'
-                            rel='noopener noreferrer'
-                            onClick={closeMenu}
-                          >
-                            {label}
-                            <ArrowSquareOutIcon className='text-muted size-4 shrink-0' />
-                          </a>
-                        ))}
-                      </nav>
-                    </Drawer.Body>
-                    <Drawer.Footer className='flex-col items-stretch'>
-                      <Link
-                        to={RoutePath.Lend}
-                        className={buttonVariants({
-                          variant: 'primary',
-                          size: 'lg',
-                          fullWidth: true,
-                        })}
-                        onClick={closeMenu}
+        <Drawer.Root isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
+          <Drawer.Trigger
+            aria-label='Menu'
+            className={`${buttonVariants({ variant: 'ghost', isIconOnly: true })} min-h-11 min-w-11 lg:hidden`}
+          >
+            <span className='flex size-full items-center justify-center'>
+              <MenuIcon className='size-5' />
+            </span>
+          </Drawer.Trigger>
+          <Drawer.Backdrop className='z-modal' variant='opaque'>
+            <Drawer.Content placement='bottom' className='z-modal'>
+              <Drawer.Dialog className='overflow-hidden pb-[calc(1.5rem+env(safe-area-inset-bottom))]'>
+                <Drawer.Handle />
+                <Drawer.Heading className='sr-only'>Menu</Drawer.Heading>
+                <Drawer.Body className='overflow-x-hidden'>
+                  <nav
+                    aria-label='On this page'
+                    className='divide-border -mx-6 flex flex-col divide-y'
+                  >
+                    {ANCHORS.map(({ label, href }) => (
+                      <a
+                        key={label}
+                        href={href}
+                        {...linkTarget(href)}
+                        onClick={() => setIsMenuOpen(false)}
+                        className='hover:bg-default active:bg-default text-foreground focus-visible:outline-focus flex min-h-11 items-center justify-between px-6 py-4 text-base font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid motion-reduce:transition-none'
                       >
-                        Open lender console
-                        <ArrowRightIcon className='size-4' />
-                      </Link>
-                      <Link
-                        to={RoutePath.Borrow}
-                        className={buttonVariants({
-                          variant: 'secondary',
-                          size: 'lg',
-                          fullWidth: true,
-                        })}
-                        onClick={closeMenu}
-                      >
-                        Borrow
-                        <ArrowRightIcon className='size-4' />
-                      </Link>
-                    </Drawer.Footer>
-                  </Drawer.Dialog>
-                </Drawer.Content>
-              </Drawer.Backdrop>
-            </Drawer.Root>
-          </div>
-        </div>
+                        {label}
+                        {!href.startsWith('#') && (
+                          <ArrowSquareOutIcon className='text-muted size-4 shrink-0' />
+                        )}
+                      </a>
+                    ))}
+                  </nav>
+                </Drawer.Body>
+              </Drawer.Dialog>
+            </Drawer.Content>
+          </Drawer.Backdrop>
+        </Drawer.Root>
       </div>
     </header>
   )
