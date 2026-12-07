@@ -19,16 +19,28 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 
 import {
   type ClosedStatus,
+  panelFigures,
   type PayState,
   type RepayEntry,
   repayEntry,
   type RepayEntryInput,
+  type SavedWithoutLoan,
 } from './repayEntry'
 import { dueLine, loanSoFar } from './repayFacts'
 import RepayPanel from './RepayPanel'
-import RepayView, { BackToLoans, RepaySkeleton } from './RepayView'
+import RepayView, { BackToLoans, LoanNote, RepaySkeleton, SavedPaymentView } from './RepayView'
+import SavedPaymentPanel from './SavedPaymentPanel'
 
 const MISSING_TEXT = "This loan isn't among yours."
+
+/** The page without the loan, with a payment this browser saved to reach. */
+type SavedEntry = Extract<RepayEntry, { kind: 'failed' | 'unopened' }> & {
+  saved: SavedWithoutLoan
+}
+
+function hasSaved(entry: RepayEntry): entry is SavedEntry {
+  return (entry.kind === 'failed' || entry.kind === 'unopened') && entry.saved !== null
+}
 
 /** What became of a loan that takes no payment, in the borrower's words. */
 function closedText(status: ClosedStatus): string {
@@ -56,6 +68,8 @@ function heldPay(entry: Exclude<RepayEntry, { kind: 'open' }>): PayState {
       return { kind: 'blocked', note: closedText(entry.status) }
     case 'missing':
       return { kind: 'blocked', note: MISSING_TEXT }
+    case 'unopened':
+      return { kind: 'blocked', note: entry.note }
     case 'loading':
     case 'failed':
       return { kind: 'waiting', note: 'Waiting for the list of your loans.' }
@@ -67,14 +81,34 @@ function RepayNote({ children }: { children: ReactNode }) {
   return (
     <div className='flex flex-col gap-6'>
       <BackToLoans />
-      <div className='bg-surface flex flex-col items-start gap-3 rounded-3xl px-6 py-10'>
-        <p className='text-reading'>{children}</p>
-      </div>
+      <LoanNote>{children}</LoanNote>
     </div>
   )
 }
 
-/** The page for a loan it cannot open: the scan loading or failed, the loan gone or closed. */
+/** Why the loan's page cannot open without the loan: the scan failed, or its terms did not open. */
+function WithoutLoanNote({
+  entry,
+  offers,
+}: {
+  entry: Extract<RepayEntry, { kind: 'failed' | 'unopened' }>
+  offers: ReturnType<typeof usePrivateOffers>
+}) {
+  return entry.kind === 'failed' ? (
+    <OffersLoadError
+      title='Couldn’t load your loans'
+      error={offers.error ?? new Error('The scan failed.')}
+      onRetry={() => void offers.refetch()}
+    />
+  ) : (
+    <LoanNote>{entry.note}</LoanNote>
+  )
+}
+
+/**
+ * The page for a loan it cannot open: the scan loading or failed, the loan's terms not opened, the
+ * loan gone or closed.
+ */
 function EntryNote({
   entry,
   offers,
@@ -86,14 +120,11 @@ function EntryNote({
     case 'loading':
       return <RepaySkeleton />
     case 'failed':
+    case 'unopened':
       return (
         <div className='flex flex-col gap-6'>
           <BackToLoans />
-          <OffersLoadError
-            title='Couldn’t load your loans'
-            error={offers.error ?? new Error('The scan failed.')}
-            onRetry={() => void offers.refetch()}
-          />
+          <WithoutLoanNote entry={entry} offers={offers} />
         </div>
       )
     case 'missing':
@@ -184,7 +215,8 @@ function RepayLoan({
         <RepayPanel
           item={item}
           pay={pay}
-          loan={figures}
+          // None of a loan that ended, as the left column shows none (`soFarOf`).
+          loan={panelFigures(status, figures)}
           loanError={loanError}
           lenderName={lenderName}
           started={started}
@@ -204,13 +236,21 @@ function RepayLoan({
  * until "Done", whatever the scan or this browser's records say meanwhile: the payment moves to
  * `processing`, then the indexer to the loan's next output or to `repaid`, while the stepper
  * still runs.
+ *
+ * Without the loan (the scan failed, or its terms did not open this sync), a payment this browser
+ * saved and did not send is still reached, in a reduced panel that only broadcasts it again or
+ * discards it (`SavedPaymentPanel`). Once its broadcast starts, the page holds that entry
+ * (`heldSaved`) until "Done" in the same way: the record turns `processing`, or the scan recovers,
+ * while its stepper still runs.
  */
 function Repay({ offerTxid }: { offerTxid: string }) {
   const offers = usePrivateOffers()
   const { data: tipHeight } = useBlockHeight()
   const { privateTxs, privateTxsLoaded } = usePendingTransactions()
+  const navigate = useNavigate()
   // Set as a run starts, never cleared: the page is keyed by the loan.
   const [held, setHeld] = useState<OpenedOfferItem | null>(null)
+  const [heldSaved, setHeldSaved] = useState<SavedEntry | null>(null)
 
   const input = {
     txid: offerTxid,
@@ -222,6 +262,21 @@ function Repay({ offerTxid }: { offerTxid: string }) {
   // Whether the page opens the loan does not depend on its read, which needs the loan's item:
   // `RepayLoan` reads it, and decides the panel with it.
   const entry = repayEntry({ ...input, loan: {} })
+  const saved = heldSaved ?? (hasSaved(entry) ? entry : null)
+  if (held === null && saved !== null) {
+    return (
+      <SavedPaymentView
+        alert={<WithoutLoanNote entry={saved} offers={offers} />}
+        panel={
+          <SavedPaymentPanel
+            saved={saved.saved}
+            onStart={() => setHeldSaved(current => current ?? saved)}
+            onDone={() => void navigate(RoutePath.BorrowLoans)}
+          />
+        }
+      />
+    )
+  }
   const item = held ?? (entry.kind === 'open' ? entry.item : null)
   if (item === null) {
     return entry.kind === 'open' ? null : <EntryNote entry={entry} offers={offers} />

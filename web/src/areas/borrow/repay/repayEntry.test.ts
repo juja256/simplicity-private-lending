@@ -14,7 +14,7 @@ import {
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-import { repayEntry } from './repayEntry'
+import { panelFigures, repayEntry } from './repayEntry'
 
 // `isOpenedOffer` keeps only the configured pair: the assets `item()` uses.
 vi.mock('@/constants/network-config', () => ({
@@ -106,7 +106,10 @@ const RECORDS_NOTE = 'Checking this browser for a saved payment…'
 describe('repayEntry', () => {
   it('waits for the scan, and says when it failed with nothing loaded', () => {
     expect(entryOf({ offers: { data: undefined, isError: false } })).toEqual({ kind: 'loading' })
-    expect(entryOf({ offers: { data: undefined, isError: true } })).toEqual({ kind: 'failed' })
+    expect(entryOf({ offers: { data: undefined, isError: true } })).toEqual({
+      kind: 'failed',
+      saved: null,
+    })
     // A failed refresh keeps what was loaded.
     expect(entryOf({ offers: { data: [loan], isError: true } }).kind).toBe('open')
   })
@@ -115,10 +118,72 @@ describe('repayEntry', () => {
     expect(entryOf({ txid: 'ee'.repeat(32) })).toEqual({ kind: 'missing' })
     expect(entryOf({}, [{ ...loan, role: 'lender' }])).toEqual({ kind: 'missing' })
     expect(entryOf({}, [{ ...loan, result: 'invalid' }])).toEqual({ kind: 'missing' })
-    expect(entryOf({}, [{ ...loan, terms: null }])).toEqual({ kind: 'missing' })
     expect(entryOf({}, [{ ...loan, candidate: null }])).toEqual({ kind: 'missing' })
     // The same loan, opened: the rule above is not refusing every item.
     expect(entryOf()).toEqual({ kind: 'open', item: loan, pay: { kind: 'ready' } })
+  })
+
+  // F3: a saved, unsent payment is reached while the scan failed, or the loan's terms did not open
+  // this sync: the full repayment to broadcast again as saved or discard, an installment only to
+  // discard (its term check needs the terms). Nothing is ever built there.
+  describe('without the loan', () => {
+    const failed = { offers: { data: undefined, isError: true } }
+    const repayment = payment('private_repay_offer')
+    const installment = payment('private_installment')
+
+    it('reaches a saved full repayment while the scan failed, to broadcast again', () => {
+      expect(entryOf({ ...failed, privateTxs: [repayment] })).toEqual({
+        kind: 'failed',
+        saved: { record: repayment, sendable: true },
+      })
+    })
+
+    it('reaches a saved installment while the scan failed, only to discard', () => {
+      expect(entryOf({ ...failed, privateTxs: [installment] })).toEqual({
+        kind: 'failed',
+        saved: { record: installment, sendable: false },
+      })
+    })
+
+    it('says only that the scan failed with nothing saved, or before the records load', () => {
+      expect(entryOf(failed)).toEqual({ kind: 'failed', saved: null })
+      expect(entryOf({ ...failed, privateTxs: [repayment], txsLoaded: false })).toEqual({
+        kind: 'failed',
+        saved: null,
+      })
+      // Discarded, sent, or another loan's: nothing to reach here.
+      for (const record of [
+        payment('private_repay_offer', { discardedAt: 2 }),
+        payment('private_repay_offer', { broadcastStatus: 'broadcast' }),
+        { ...repayment, offerTxid: 'ee'.repeat(32) },
+      ]) {
+        expect(entryOf({ ...failed, privateTxs: [record] })).toEqual({
+          kind: 'failed',
+          saved: null,
+        })
+      }
+    })
+
+    it("says a loan whose terms did not open is the borrower's, with a saved payment or none", () => {
+      const unopened: PrivateOfferItem = { ...loan, terms: null }
+      const note = 'Its terms could not be opened; retried on the next sync.'
+      expect(entryOf({}, [unopened])).toEqual({ kind: 'unopened', note, saved: null })
+      expect(entryOf({ privateTxs: [repayment] }, [unopened])).toEqual({
+        kind: 'unopened',
+        note,
+        saved: { record: repayment, sendable: true },
+      })
+      expect(entryOf({ privateTxs: [installment] }, [unopened])).toEqual({
+        kind: 'unopened',
+        note,
+        saved: { record: installment, sendable: false },
+      })
+      expect(entryOf({ privateTxs: [repayment], txsLoaded: false }, [unopened])).toEqual({
+        kind: 'unopened',
+        note,
+        saved: null,
+      })
+    })
   })
 
   it('says what became of a loan that is not active', () => {
@@ -298,5 +363,23 @@ describe('repayEntry', () => {
     expect(entryOf()).toEqual({ kind: 'open', item: loan, pay: { kind: 'ready' } })
     // Past the term too: the full repayment takes the collateral back until the lender does.
     expect(entryOf({ tipHeight: EXPIRY + 10 })).toMatchObject({ pay: { kind: 'ready' } })
+  })
+})
+
+// F7: a loan that ended is reached only for a payment this browser saved or sends; its last loan
+// output is no longer its debt or its collateral, so the panel states none of its figures.
+describe('panelFigures', () => {
+  it('gives the panel the figures of a loan that takes payments, and none of one that ended', () => {
+    expect(panelFigures({ kind: 'active', blocksLeft: 10 }, FIGURES)).toBe(FIGURES)
+    expect(panelFigures({ kind: 'accepted' }, FIGURES)).toBe(FIGURES)
+    for (const kind of [
+      'waiting',
+      'notAccepted',
+      'repaid',
+      'cancelled',
+      'collateralTaken',
+    ] as const) {
+      expect(panelFigures({ kind }, FIGURES)).toBeUndefined()
+    }
   })
 })

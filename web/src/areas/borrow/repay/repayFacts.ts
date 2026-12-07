@@ -90,6 +90,42 @@ export function paymentEffect(
 }
 
 /**
+ * A saved payment's summary rows, by its kind (`installment`): a saved installment holds no amount
+ * the form could state; the full repayment repays what the loan `owed` and gives back what it
+ * `held`, each in words while unread.
+ */
+function savedPaymentRows(
+  { installment, owed, held }: { installment: boolean; owed?: bigint; held?: bigint },
+  fmt: AmountFormat,
+): SummaryRow[] {
+  if (installment) return [{ label: 'You pay', value: 'The saved installment' }]
+  return [
+    { label: 'You repay', value: owed === undefined ? 'What the loan owes' : fmt.principal(owed) },
+    {
+      label: 'Collateral back to you',
+      value: held === undefined ? 'What the loan holds' : fmt.collateral(held),
+    },
+  ]
+}
+
+/** A saved installment's name above its stepper, as its summary row says it. */
+const SAVED_INSTALLMENT_EYEBROW = 'Pay the saved installment'
+
+/**
+ * A saved payment reached without the loan (the scan failed, or its terms did not open): its name
+ * above the stepper and its summary rows, by its kind alone, as no figure of the loan is known.
+ */
+export function savedPaymentFacts(
+  installment: boolean,
+  fmt: AmountFormat,
+): { eyebrow: string; rows: SummaryRow[] } {
+  return {
+    eyebrow: installment ? SAVED_INSTALLMENT_EYEBROW : borrowerActions(null).labels.repay,
+    rows: savedPaymentRows({ installment }, fmt),
+  }
+}
+
+/**
  * The transaction's summary rows, as the repay dialog gave them to the stepper. A saved payment
  * (`unsent`) is stated by its kind (`installment`), since it is broadcast as built: a saved
  * installment holds no amount the form could state.
@@ -116,21 +152,7 @@ export function repaySummary(
     held === undefined || owed === undefined || pays === undefined
       ? undefined
       : releaseForPayment({ total, repayment, owed, held }, pays)
-  if (unsent) {
-    // A saved installment holds no amount the form could state.
-    return installment
-      ? [{ label: 'You pay', value: 'The saved installment' }]
-      : [
-          {
-            label: 'You repay',
-            value: owed === undefined ? 'What the loan owes' : fmt.principal(owed),
-          },
-          {
-            label: 'Collateral back to you',
-            value: held === undefined ? 'What the loan holds' : fmt.collateral(held),
-          },
-        ]
-  }
+  if (unsent) return savedPaymentRows({ installment, owed, held }, fmt)
   if (pays === undefined || owed === undefined) return []
   if (plan?.kind === 'full') {
     return [
@@ -189,12 +211,32 @@ export function paymentEyebrow(
   asset: Pick<PairAsset, 'decimals' | 'symbol'>,
 ): string {
   if (saved === undefined) return paymentLabel(plan, principal, asset)
-  if (saved.kind === 'private_installment') return 'Pay the saved installment'
+  if (saved.kind === 'private_installment') return SAVED_INSTALLMENT_EYEBROW
   return paymentLabel(
     owed === undefined ? undefined : { kind: 'full', amount: owed },
     principal,
     asset,
   )
+}
+
+/**
+ * The saved payment the stepper names and states, or undefined while it names the form's plan: the
+ * one this panel offers (`unsent`) when it was saved before the panel's run started (a cold open),
+ * or the one the panel broadcast again (`sent`), kept once it is no longer unsent. A fresh run
+ * (`freshRun`) keeps its own plan's name and rows from start to finish: the record it saves before
+ * its broadcast, and broadcasts again if that failed, is its plan's, as built. Display only: whether
+ * a broadcast is checked as an installment's is the live record's kind (`repayBroadcast`).
+ */
+export function shownSavedPayment<R>({
+  unsent,
+  sent,
+  freshRun,
+}: {
+  unsent: R | undefined
+  sent: R | undefined
+  freshRun: boolean
+}): R | undefined {
+  return freshRun ? undefined : (sent ?? unsent)
 }
 
 /**

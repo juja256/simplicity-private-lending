@@ -43,7 +43,13 @@ import { useWallet } from '@/providers/wallet/useWallet'
 import { ErrorHandler } from '@/utils/errorHandler'
 
 import type { PayState } from './repayEntry'
-import { paymentEffect, paymentEyebrow, paymentLabel, repaySummary } from './repayFacts'
+import {
+  paymentEffect,
+  paymentEyebrow,
+  paymentLabel,
+  repaySummary,
+  shownSavedPayment,
+} from './repayFacts'
 import { PaymentForm, PaymentHeading, PaymentNotes, SavedPaymentFacts } from './RepayView'
 
 /** Why the panel offers no action now, or null when it may offer one. */
@@ -133,12 +139,21 @@ export default function RepayPanel({
   // A saved transaction is broadcast as it was built: its kind, not the form's plan, decides
   // whether it is an installment, also when it was saved in this panel and its broadcast failed.
   const unsentRecord: PrivateTxRecord | undefined = pay.kind === 'unsent' ? pay.record : undefined
-  // The saved payment this panel broadcast again, kept once its record turns `processing`: the
-  // stepper and the notes go on saying what was sent, not what the form would pay. Fresh runs set
-  // none, so they keep their plan's rows.
+  // The saved payment this panel broadcast again, kept once its record turns `processing`.
   const [sentRecord, setSentRecord] = useState<PrivateTxRecord | undefined>(undefined)
-  const savedRecord = unsentRecord ?? sentRecord
-  const { installment: isInstallment } = repayBroadcast(savedRecord, plan, tipHeight, expiry)
+  // A fresh payment ran from this panel: the record it saves mid-run is its own.
+  const [freshRun, setFreshRun] = useState(false)
+  // The checks follow the record being sent, whoever saved it: an installment's is checked against
+  // its term before every broadcast.
+  const { installment: isInstallment } = repayBroadcast(
+    unsentRecord ?? sentRecord,
+    plan,
+    tipHeight,
+    expiry,
+  )
+  // What the stepper names and states: a payment saved before this panel's run, or the one it
+  // broadcast again; a fresh run keeps its plan's name and rows from start to finish.
+  const shownRecord = shownSavedPayment({ unsent: unsentRecord, sent: sentRecord, freshRun })
   // Whether the saved payment may still be sent is the live record's: once sent, nothing is left.
   const { blockedNote: unsentBlockedNote } = repayBroadcast(unsentRecord, plan, tipHeight, expiry)
   const pays = plan?.kind === 'refused' ? undefined : plan?.amount
@@ -322,7 +337,7 @@ export default function RepayPanel({
   const repayment = terms.repaymentAmount
   const summary = repaySummary(
     {
-      unsent: savedRecord !== undefined,
+      unsent: shownRecord !== undefined,
       installment: isInstallment,
       plan,
       owed,
@@ -336,7 +351,7 @@ export default function RepayPanel({
   const shownLabel = paymentLabel(plan, terms.principalAmount, principalAsset)
   // The stepper names a saved payment by its record, the one broadcast again included.
   const eyebrow = paymentEyebrow(
-    { saved: savedRecord, plan, owed },
+    { saved: shownRecord, plan, owed },
     terms.principalAmount,
     principalAsset,
   )
@@ -350,7 +365,9 @@ export default function RepayPanel({
   const form = (
     <div className='flex flex-col gap-4'>
       {loan === undefined ? (
-        loanError !== undefined ? (
+        // A blocked page says why under the form, such as a loan that ended (which has no figures
+        // here): never "Reading the loan…" for it.
+        pay.kind === 'blocked' ? null : loanError !== undefined ? (
           <Notice role='alert'>
             The loan could not be read: {ErrorHandler.describe(asBorrowerError(loanError))}
           </Notice>
@@ -418,6 +435,7 @@ export default function RepayPanel({
             // transactions are loaded (`repayEntry`).
             unsentTx={unsentRecord}
             execute={() => {
+              setFreshRun(true)
               onStart()
               return execute()
             }}
@@ -431,7 +449,11 @@ export default function RepayPanel({
             unsentBlockedNote={unsentBlockedNote}
             notice={form}
           >
-            {savedRecord !== undefined && <SavedPaymentFacts rows={summary} />}
+            {/* What the saved payment pays, while the form gives way to it: a fresh run's own
+                record, if its broadcast failed, is stated by its plan. */}
+            {(shownRecord !== undefined || unsentRecord !== undefined) && (
+              <SavedPaymentFacts rows={summary} />
+            )}
           </PrivateTxPanel>
           <PaymentNotes lenderName={lenderName} installment={isInstallment} />
         </>

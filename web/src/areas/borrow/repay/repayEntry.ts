@@ -2,12 +2,14 @@
 // read. Opened cold (a reload, a shared link, Back after paying), the page must never offer a fresh
 // "Pay" beside a saved payment, and must always reach a saved one to broadcast it again or discard
 // it, even on a loan that closed since: it waits until this browser's records are loaded, then puts
-// the saved payment first, as the row of My loans that links here does (`offerActionState`). Pure,
-// so tests import it.
+// the saved payment first, as the row of My loans that links here does (`offerActionState`). Without
+// the loan (the scan failed, or its terms did not open this sync), a saved payment is still reached,
+// to broadcast again as saved or discard, never to build. Pure, so tests import it.
 import { asBorrowerError } from '@/privateLending/borrowerErrors'
 import type { LoanFigures } from '@/privateLending/hooks/useLoan'
 import type { PrivateOfferItem } from '@/privateLending/hooks/usePrivateOffers'
 import {
+  blockedNote,
   borrowerSendable,
   type BorrowerStatus,
   borrowerStatus,
@@ -43,13 +45,34 @@ export type PayState =
 export type ClosedStatus = Exclude<BorrowerStatus, { kind: 'active' } | { kind: 'accepted' }>
 
 /**
- * The page for a loan: the scan `loading`, or `failed` with nothing loaded; the loan `missing` from
- * the opened offers this wallet borrowed; `closed`, with its status; or `open`, with what the
- * payment panel may do.
+ * A payment this browser saved and did not send, reached without the loan: `sendable` when it may
+ * be broadcast again as saved, the full repayment, whose broadcast checks nothing of the loan;
+ * otherwise only discarded, an installment, whose term is checked before its broadcast.
+ */
+export interface SavedWithoutLoan {
+  record: PrivateTxRecord
+  sendable: boolean
+}
+
+/**
+ * Why a saved installment reached without the loan can only be discarded there: the check before
+ * its broadcast (`checkInstallmentTerm`) needs the loan's term. The notice adds "It can only be
+ * discarded."
+ */
+export const SAVED_INSTALLMENT_WITHOUT_LOAN_NOTE =
+  'Until the loan loads, its term cannot be checked before sending.'
+
+/**
+ * The page for a loan: the scan `loading`, or `failed` with nothing loaded; the loan `unopened`,
+ * this wallet's but its terms not opened this sync, with why (`blockedNote`); the loan `missing`
+ * from the offers this wallet borrowed; `closed`, with its status; or `open`, with what the payment
+ * panel may do. Without the loan (`failed`, `unopened`), `saved` is this browser's saved payment of
+ * it, once its records are loaded.
  */
 export type RepayEntry =
   | { kind: 'loading' }
-  | { kind: 'failed' }
+  | { kind: 'failed'; saved: SavedWithoutLoan | null }
+  | { kind: 'unopened'; note: string; saved: SavedWithoutLoan | null }
   | { kind: 'missing' }
   | { kind: 'closed'; status: ClosedStatus }
   | { kind: 'open'; item: OpenedOfferItem; pay: PayState }
@@ -80,10 +103,26 @@ export interface RepayEntryInput {
 }
 
 /**
- * What Repay shows for the loan `txid`, in this order: the scan; the loan among the opened ones
- * this wallet borrowed; this browser's records loaded; its saved payment, then its payment that
- * confirms, whatever the loan's status; the status, where only an active loan takes a payment; what
- * My loans would offer (`borrowerView`); and the loan's read.
+ * This browser's saved, unsent payment of `txid`, reached without the loan, once its records are
+ * loaded: a full repayment to broadcast again or discard, an installment only to discard.
+ */
+function savedWithoutLoan(
+  privateTxs: PrivateTxRecord[],
+  txid: string,
+  txsLoaded: boolean,
+): SavedWithoutLoan | null {
+  if (!txsLoaded) return null
+  const saved = offerTxState(privateTxs, txid, REPAY_TX_KINDS)
+  if (saved?.state !== 'unsent') return null
+  return { record: saved.record, sendable: saved.record.kind === 'private_repay_offer' }
+}
+
+/**
+ * What Repay shows for the loan `txid`, in this order: the scan, which reaches a saved payment
+ * when it failed; the loan among the offers this wallet borrowed, one whose terms did not open
+ * reaching a saved payment too; this browser's records loaded; its saved payment, then its
+ * payment that confirms, whatever the loan's status; the status, where only an active loan takes a
+ * payment; what My loans would offer (`borrowerView`); and the loan's read.
  */
 export function repayEntry({
   txid,
@@ -93,11 +132,18 @@ export function repayEntry({
   txsLoaded,
   loan,
 }: RepayEntryInput): RepayEntry {
-  if (offers.data === undefined) return { kind: offers.isError ? 'failed' : 'loading' }
-  const item = offers.data.find(listed => listed.txid === txid)
-  if (item === undefined || item.role !== 'borrower' || !isOpenedOffer(item)) {
-    return { kind: 'missing' }
+  if (offers.data === undefined) {
+    return offers.isError
+      ? { kind: 'failed', saved: savedWithoutLoan(privateTxs, txid, txsLoaded) }
+      : { kind: 'loading' }
   }
+  const item = offers.data.find(listed => listed.txid === txid)
+  if (item === undefined || item.role !== 'borrower') return { kind: 'missing' }
+  const note = blockedNote(item)
+  if (item.result === 'verified' && item.terms === null && note !== null) {
+    return { kind: 'unopened', note, saved: savedWithoutLoan(privateTxs, txid, txsLoaded) }
+  }
+  if (!isOpenedOffer(item)) return { kind: 'missing' }
   const open = (pay: PayState): RepayEntry => ({ kind: 'open', item, pay })
 
   if (!txsLoaded) return open({ kind: 'waiting', note: SAVED_PAYMENT_NOTE })
@@ -135,4 +181,18 @@ export function repayEntry({
           note: `The loan could not be read: ${ErrorHandler.describe(asBorrowerError(loan.error))}`,
         },
   )
+}
+
+/**
+ * The loan's figures the payment panel may state: those of a loan that takes payments (active, or
+ * accepted with its principal waiting), and none of one that ended. A loan that ended is reached
+ * only for a payment this browser saved or sends, and its last loan output (`latestLoanUtxo`) is no
+ * longer its debt or its collateral: a saved full repayment on a loan liquidated since must not
+ * read "Collateral back to you" with what the lender took.
+ */
+export function panelFigures(
+  status: BorrowerStatus,
+  figures: LoanFigures | undefined,
+): LoanFigures | undefined {
+  return status.kind === 'active' || status.kind === 'accepted' ? figures : undefined
 }

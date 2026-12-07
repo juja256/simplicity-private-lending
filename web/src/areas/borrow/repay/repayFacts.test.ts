@@ -13,6 +13,8 @@ import {
   paymentEyebrow,
   paymentLabel,
   repaySummary,
+  savedPaymentFacts,
+  shownSavedPayment,
 } from './repayFacts'
 
 const fmt: AmountFormat = {
@@ -168,6 +170,47 @@ describe('paymentEyebrow', () => {
     expect(paymentEyebrow({ saved: undefined, plan: full, owed }, 10_000_000n, asset)).toBe(
       'Repay 12,795.90 TEST',
     )
+  })
+})
+
+// F8: the stepper names a saved payment only when it was saved before this panel's run, or when the
+// panel broadcasts it again; a fresh run keeps its own plan's name and rows from start to finish.
+describe('shownSavedPayment', () => {
+  const cold = { txid: 'saved before the panel ran' }
+  const own = { txid: "this panel's fresh run" }
+
+  it('names a payment saved before the run, opened cold', () => {
+    expect(shownSavedPayment({ unsent: cold, sent: undefined, freshRun: false })).toBe(cold)
+  })
+
+  it('names it on through its broadcast again, once it is no longer unsent', () => {
+    expect(shownSavedPayment({ unsent: cold, sent: cold, freshRun: false })).toBe(cold)
+    expect(shownSavedPayment({ unsent: undefined, sent: cold, freshRun: false })).toBe(cold)
+  })
+
+  it("keeps a fresh run's own plan when its record appears mid-run, and through a retry", () => {
+    // Saved before its broadcast: the page lists it unsent meanwhile.
+    expect(shownSavedPayment({ unsent: own, sent: undefined, freshRun: true })).toBeUndefined()
+    // Its broadcast failed, and it is broadcast again: still the run's own.
+    expect(shownSavedPayment({ unsent: own, sent: own, freshRun: true })).toBeUndefined()
+    expect(shownSavedPayment({ unsent: undefined, sent: own, freshRun: true })).toBeUndefined()
+  })
+})
+
+// F3: a saved payment reached without the loan is stated by its kind alone.
+describe('savedPaymentFacts', () => {
+  it('names and states a saved payment without any figure of the loan', () => {
+    expect(savedPaymentFacts(false, fmt)).toEqual({
+      eyebrow: 'Repay',
+      rows: [
+        { label: 'You repay', value: 'What the loan owes' },
+        { label: 'Collateral back to you', value: 'What the loan holds' },
+      ],
+    })
+    expect(savedPaymentFacts(true, fmt)).toEqual({
+      eyebrow: 'Pay the saved installment',
+      rows: [{ label: 'You pay', value: 'The saved installment' }],
+    })
   })
 })
 

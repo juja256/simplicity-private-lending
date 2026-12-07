@@ -131,6 +131,34 @@ export default function RepayView({
   )
 }
 
+/** What became of a loan, or why its page cannot open, on a panel of its own. */
+export function LoanNote({ children }: { children: ReactNode }) {
+  return (
+    <div className='bg-surface flex flex-col items-start gap-3 rounded-3xl px-6 py-10'>
+      <p className='text-reading'>{children}</p>
+    </div>
+  )
+}
+
+/**
+ * A payment this browser saved, reached without the loan: why the loan's page cannot open
+ * (`alert`, the scan's error or the loan's note) on the left, and the reduced payment panel on the
+ * right. The lender is not known without the loan's terms.
+ */
+export function SavedPaymentView({ alert, panel }: { alert: ReactNode; panel: ReactNode }) {
+  return (
+    <div className='flex flex-col gap-6'>
+      <div className='flex flex-col gap-1'>
+        <BackToLoans />
+        <BorrowerTitle step={2}>
+          Repay <Lender />
+        </BorrowerTitle>
+      </div>
+      <Columns main={alert} aside={panel} />
+    </div>
+  )
+}
+
 /** The page's two columns while the scan loads. */
 export function RepaySkeleton() {
   return (
