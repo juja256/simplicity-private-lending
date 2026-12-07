@@ -6,6 +6,7 @@ import type { PairAsset } from '@/constants/resolve-network-config'
 import { releaseForPayment } from '@/privateLending/collateralFigures'
 import { borrowerActions, dueText } from '@/privateLending/offerView'
 import type { RepayPlan } from '@/privateLending/repayPlan'
+import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 
 import { dateAfterBlocks, formatDay, loanAmounts } from '../proposalForm'
 
@@ -166,6 +167,34 @@ export function paymentLabel(
   const label = borrowerActions(pays === undefined ? null : loanAmounts(principal, pays, asset))
     .labels.repay
   return plan?.kind === 'installment' ? label.replace(/^Repay/, 'Pay') : label
+}
+
+/**
+ * The payment's name above its stepper. A saved payment is named by its record, not by the form's
+ * plan, which on a cold open is the full repayment: "Pay the saved installment", as its summary
+ * row says, or the full repayment of what the loan `owed` ("Repay" while unread). A fresh one is
+ * named as its action (`paymentLabel`).
+ */
+export function paymentEyebrow(
+  {
+    saved,
+    plan,
+    owed,
+  }: {
+    saved: Pick<PrivateTxRecord, 'kind'> | undefined
+    plan: RepayPlan | undefined
+    owed: bigint | undefined
+  },
+  principal: bigint,
+  asset: Pick<PairAsset, 'decimals' | 'symbol'>,
+): string {
+  if (saved === undefined) return paymentLabel(plan, principal, asset)
+  if (saved.kind === 'private_installment') return 'Pay the saved installment'
+  return paymentLabel(
+    owed === undefined ? undefined : { kind: 'full', amount: owed },
+    principal,
+    asset,
+  )
 }
 
 /**

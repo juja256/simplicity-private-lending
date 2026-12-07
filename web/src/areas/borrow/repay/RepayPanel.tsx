@@ -43,7 +43,7 @@ import { useWallet } from '@/providers/wallet/useWallet'
 import { ErrorHandler } from '@/utils/errorHandler'
 
 import type { PayState } from './repayEntry'
-import { paymentEffect, paymentLabel, repaySummary } from './repayFacts'
+import { paymentEffect, paymentEyebrow, paymentLabel, repaySummary } from './repayFacts'
 import { PaymentForm, PaymentHeading, PaymentNotes, SavedPaymentFacts } from './RepayView'
 
 /** Why the panel offers no action now, or null when it may offer one. */
@@ -334,6 +334,12 @@ export default function RepayPanel({
   )
 
   const shownLabel = paymentLabel(plan, terms.principalAmount, principalAsset)
+  // The stepper names a saved payment by its record, the one broadcast again included.
+  const eyebrow = paymentEyebrow(
+    { saved: savedRecord, plan, owed },
+    terms.principalAmount,
+    principalAsset,
+  )
 
   const heading = <PaymentHeading id={headingId} />
   // The form shows for a fresh payment or a saved one, and stays once a run started: its stepper
@@ -402,7 +408,7 @@ export default function RepayPanel({
             heading={heading}
             onDone={onDone}
             label={shownLabel}
-            eyebrow={shownLabel}
+            eyebrow={eyebrow}
             summary={summary}
             // A fresh payment never starts beside a saved one, nor while the page offers none.
             disabled={

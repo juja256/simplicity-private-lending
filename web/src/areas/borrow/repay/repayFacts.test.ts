@@ -6,7 +6,14 @@ import { unitsToDecimal } from '@/privateLending/lenderTerms'
 import { repayPlan } from '@/privateLending/repayPlan'
 import { groupDecimalText } from '@/utils/decimalText'
 
-import { dueLine, loanSoFar, paymentEffect, paymentLabel, repaySummary } from './repayFacts'
+import {
+  dueLine,
+  loanSoFar,
+  paymentEffect,
+  paymentEyebrow,
+  paymentLabel,
+  repaySummary,
+} from './repayFacts'
 
 const fmt: AmountFormat = {
   principal: units => `${groupDecimalText(unitsToDecimal(units, 3))} TEST`,
@@ -117,6 +124,50 @@ describe('paymentLabel', () => {
     expect(paymentLabel(full, 10_000_000n, asset)).toBe('Repay 12,795.90 TEST')
     expect(paymentLabel(plan('0'), 10_000_000n, asset)).toBe('Repay')
     expect(paymentLabel(undefined, 10_000_000n, asset)).toBe('Repay')
+  })
+})
+
+describe('paymentEyebrow', () => {
+  const asset = { decimals: 3, symbol: 'TEST' }
+  const savedInstallment = { kind: 'private_installment' } as const
+  const savedRepayment = { kind: 'private_repay_offer' } as const
+
+  it('names a saved installment as its summary does, whatever the form would pay', () => {
+    const named = 'Pay the saved installment'
+    expect(paymentEyebrow({ saved: savedInstallment, plan: full, owed }, 10_000_000n, asset)).toBe(
+      named,
+    )
+    // The loan unread: no plan, no figure owed.
+    expect(
+      paymentEyebrow(
+        { saved: savedInstallment, plan: undefined, owed: undefined },
+        10_000_000n,
+        asset,
+      ),
+    ).toBe(named)
+  })
+
+  it('names a saved full repayment by what the loan owes, or Repay while it is unread', () => {
+    // An installment typed before does not rename it.
+    expect(
+      paymentEyebrow({ saved: savedRepayment, plan: installment, owed }, 10_000_000n, asset),
+    ).toBe('Repay 12,795.90 TEST')
+    expect(
+      paymentEyebrow(
+        { saved: savedRepayment, plan: undefined, owed: undefined },
+        10_000_000n,
+        asset,
+      ),
+    ).toBe('Repay')
+  })
+
+  it("names a fresh payment as the form's action", () => {
+    expect(paymentEyebrow({ saved: undefined, plan: installment, owed }, 10_000_000n, asset)).toBe(
+      'Pay 3,000.00 TEST',
+    )
+    expect(paymentEyebrow({ saved: undefined, plan: full, owed }, 10_000_000n, asset)).toBe(
+      'Repay 12,795.90 TEST',
+    )
   })
 })
 
