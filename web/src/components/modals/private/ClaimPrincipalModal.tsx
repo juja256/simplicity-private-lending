@@ -55,7 +55,7 @@ export default function ClaimPrincipalModal(props: PrivateOfferActionModalProps)
       {...props}
       kind='private_claim_principal'
       requires='principal'
-      title='Receive your principal'
+      title={label}
       chip={
         <StatusPill tone='good'>
           {item.candidate.status === 'liquidated' ? 'Collateral taken' : 'Accepted'}

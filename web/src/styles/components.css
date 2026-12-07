@@ -74,6 +74,14 @@
     opacity: 1;
   }
 
+  /* A link drawn as a button (`buttonVariants` on an `<a>` or a router `Link`) shows the ring of
+     every focusable element (spec 7, `index.css`). `.button` removes the outline, and HeroUI's own
+     ring follows react-aria's `data-focus-visible`, which a plain link never gets. */
+  a.button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
   /* Dialogs, as modals and as drawers (spec 6.4): the title in the display font, the body in body
      ink at the interface size, and the close button a 44 px circle (spec 7), quiet as HeroUI's.
      Set here, not as classes on the slots: HeroUI merges slot classes with tailwind-merge, which

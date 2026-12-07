@@ -381,7 +381,11 @@ export default function ComponentsPage() {
         <Logo />
       </Section>
       <Section title='Logo lockup'>
-        <LogoLockup />
+        {/* The full-size lockup is wider than a phone: it scrolls inside its box (spec 7), with
+            room on the right for the stamp's shadow, which the box would otherwise clip. */}
+        <div className='max-w-full overflow-x-auto pr-4'>
+          <LogoLockup />
+        </div>
         <LogoLockup size={56} />
       </Section>
 

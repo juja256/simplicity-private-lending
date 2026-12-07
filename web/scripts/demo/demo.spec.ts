@@ -394,7 +394,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(send).toBeEnabled()
 
     await send.click()
-    await expect(borrower.getByRole('dialog')).toContainText('Send your proposal')
+    await expect(borrower.getByRole('dialog', { name: 'Lock collateral and send' })).toBeVisible()
     await confirmTransaction(borrower.getByRole('dialog'), 'Lock collateral and send', {
       confirmed: false,
     })

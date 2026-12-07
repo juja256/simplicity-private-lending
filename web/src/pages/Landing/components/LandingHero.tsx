@@ -9,15 +9,13 @@ import { LoanViews } from './LoanViews'
 /** The surface button: HeroUI's quiet button with the surface as its fill. */
 const SURFACE_BUTTON = `${buttonVariants({ variant: 'tertiary' })} text-foreground [--button-bg:var(--surface)]`
 
-const ENTRANCE =
-  'min-h-13 rounded-full px-7 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid'
+const ENTRANCE = 'min-h-13 rounded-full px-7 font-semibold'
 
 /**
  * An entrance to one of the two areas, as the hero and If you borrow / If you lend draw it: both
  * the same height and padding (6.1, "side by side and equal"), Borrow in the primary colour and
  * the console on the surface. The surface is set through HeroUI's `--button-bg`, so the hover
- * still shows. The ring is drawn here (spec 7): `.button` removes the outline, and HeroUI's own
- * ring follows react-aria's `data-focus-visible`, which a plain link never gets.
+ * still shows. Its focus ring is every link button's, in `components.css` (spec 7).
  */
 export function EntranceLink({
   label,

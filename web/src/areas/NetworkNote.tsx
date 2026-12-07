@@ -12,7 +12,7 @@ export function NetworkNote({ className = '' }: { className?: string }) {
       <p>{testnet ? 'Liquid testnet, test assets only' : NETWORK_LABEL[env.VITE_NETWORK]}</p>
       {testnet && (
         <a
-          className='text-private-ink focus-visible:outline-focus inline-flex items-center gap-1 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2'
+          className='text-private-ink focus-visible:outline-focus inline-flex min-h-11 items-center gap-1 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2'
           href={ExternalLink.Faucet}
           target='_blank'
           rel='noopener noreferrer'

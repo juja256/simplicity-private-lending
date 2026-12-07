@@ -173,7 +173,7 @@ export default function CreatePrivateOfferModal({
   return (
     <PrivateTxShell
       isOpen={isOpen}
-      title='Send your proposal'
+      title='Lock collateral and send'
       chip={<StatusPill tone='warning'>New</StatusPill>}
       label='Lock collateral and send'
       eyebrow='Lock collateral and send'
