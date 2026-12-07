@@ -19,6 +19,7 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 
 import {
   type ClosedStatus,
+  loanReadNote,
   panelFigures,
   type PayState,
   type RepayEntry,
@@ -218,6 +219,7 @@ function RepayLoan({
           // None of a loan that ended, as the left column shows none (`soFarOf`).
           loan={panelFigures(status, figures)}
           loanError={loanError}
+          loanRead={loanReadNote(status, loanError)}
           lenderName={lenderName}
           started={started}
           onStart={onStart}

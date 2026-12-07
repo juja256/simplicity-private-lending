@@ -73,6 +73,8 @@ interface RepayPanelProps {
   loan: LoanFigures | undefined
   /** Why the loan's read failed, kept through its retries (`useReadError`). */
   loanError: Error | undefined
+  /** What the panel says while it has no figures (`loanReadNote`): none for a loan that ended. */
+  loanRead: 'reading' | 'failed' | null
   /** The lender's verified directory name. */
   lenderName?: string
   /**
@@ -102,6 +104,7 @@ export default function RepayPanel({
   pay,
   loan,
   loanError,
+  loanRead,
   lenderName,
   started,
   onStart,
@@ -365,13 +368,13 @@ export default function RepayPanel({
   const form = (
     <div className='flex flex-col gap-4'>
       {loan === undefined ? (
-        // A blocked page says why under the form, such as a loan that ended (which has no figures
-        // here): never "Reading the loan…" for it.
-        pay.kind === 'blocked' ? null : loanError !== undefined ? (
+        // A loan that ended has no figures here: the note under the form says why, never "Reading
+        // the loan…".
+        loanRead === 'failed' && loanError !== undefined ? (
           <Notice role='alert'>
             The loan could not be read: {ErrorHandler.describe(asBorrowerError(loanError))}
           </Notice>
-        ) : (
+        ) : loanRead === null ? null : (
           <p role='status' className='text-muted text-sm'>
             Reading the loan…
           </p>

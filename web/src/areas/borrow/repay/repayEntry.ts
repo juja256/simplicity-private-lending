@@ -194,5 +194,20 @@ export function panelFigures(
   status: BorrowerStatus,
   figures: LoanFigures | undefined,
 ): LoanFigures | undefined {
-  return status.kind === 'active' || status.kind === 'accepted' ? figures : undefined
+  return takesPayments(status) ? figures : undefined
+}
+
+/** The loan takes payments: active, or accepted with its principal waiting. */
+function takesPayments(status: BorrowerStatus): boolean {
+  return status.kind === 'active' || status.kind === 'accepted'
+}
+
+/**
+ * What the payment panel says while it has no figures of the loan: that it is reading them, that
+ * their read failed (`error`), or nothing for a loan that ended, whose figures it never gets
+ * (`panelFigures`): the page's note says why that loan takes no payment.
+ */
+export function loanReadNote(status: BorrowerStatus, error: unknown): 'reading' | 'failed' | null {
+  if (!takesPayments(status)) return null
+  return error === undefined ? 'reading' : 'failed'
 }

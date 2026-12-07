@@ -14,7 +14,7 @@ import {
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-import { panelFigures, repayEntry } from './repayEntry'
+import { loanReadNote, panelFigures, repayEntry } from './repayEntry'
 
 // `isOpenedOffer` keeps only the configured pair: the assets `item()` uses.
 vi.mock('@/constants/network-config', () => ({
@@ -380,6 +380,33 @@ describe('panelFigures', () => {
       'collateralTaken',
     ] as const) {
       expect(panelFigures({ kind }, FIGURES)).toBeUndefined()
+    }
+  })
+})
+
+describe('loanReadNote', () => {
+  const failed = new Error('The esplora did not answer.')
+
+  // Only a loan that ended (`panelFigures` gives none of its figures) has nothing said for them:
+  // a loan that takes payments still says it is reading, or why its read failed, also while the
+  // page offers no payment on it.
+  it('says the loan is read, or why its read failed, while it takes payments', () => {
+    for (const status of [{ kind: 'active', blocksLeft: 10 }, { kind: 'accepted' }] as const) {
+      expect(loanReadNote(status, undefined)).toBe('reading')
+      expect(loanReadNote(status, failed)).toBe('failed')
+    }
+  })
+
+  it('says nothing of the figures of a loan that ended', () => {
+    for (const kind of [
+      'waiting',
+      'notAccepted',
+      'repaid',
+      'cancelled',
+      'collateralTaken',
+    ] as const) {
+      expect(loanReadNote({ kind }, undefined)).toBeNull()
+      expect(loanReadNote({ kind }, failed)).toBeNull()
     }
   })
 })
