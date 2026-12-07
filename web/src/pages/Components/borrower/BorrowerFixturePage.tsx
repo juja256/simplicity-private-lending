@@ -12,6 +12,7 @@ import { UiButton } from '@/components/ui/UiButton'
 
 import { type BorrowerScreen, FIXTURE_PATHS, FIXTURE_WALLET, isBorrowerScreen } from './fixtures'
 import LendersFixture from './LendersFixture'
+import LoansFixture from './LoansFixture'
 import { ProposeFixture, ProposeKeyFixture } from './ProposeFixture'
 import RepayFixture from './RepayFixture'
 
@@ -20,6 +21,7 @@ const SCREEN_VIEWS: Partial<Record<BorrowerScreen, ComponentType>> = {
   lenders: LendersFixture,
   propose: ProposeFixture,
   'propose-key': ProposeKeyFixture,
+  loans: LoansFixture,
   repay: RepayFixture,
 }
 

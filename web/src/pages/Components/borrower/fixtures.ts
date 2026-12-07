@@ -156,3 +156,69 @@ export const FIXTURE_REPAY = {
   blocksLeft: 74 * BLOCKS_PER_DAY,
   now: FIXTURE_NOW,
 }
+
+const TIP = FIXTURE_REVIEW.tipHeight
+
+/**
+ * My loans on the canvas's four cards, as the page sorts them: Northwind Bank's 10,000 USDt to
+ * receive (6 % for 60 days, due 29 January 2027), Repay's loan from Acme Capital, a proposal of
+ * 5,000 USDt to Acme Capital sent 10 minutes ago (Propose's), and Harbor Credit Fund's 2,000 USDt
+ * repaid with 2,013.97 USDt (8.5 % for 30 days). Amounts in base units, heights in blocks.
+ */
+export const FIXTURE_MY_LOANS = {
+  tipHeight: TIP,
+  now: FIXTURE_NOW,
+  syncedHeight: TIP,
+  accepted: {
+    name: 'Northwind Bank',
+    terms: {
+      principal: 1_000_000_000_000n,
+      collateral: 20_000_000n,
+      repayment: 1_009_863_000_000n,
+      expiry: TIP + 58 * BLOCKS_PER_DAY,
+    },
+    createdAt: TIP - 2 * BLOCKS_PER_DAY,
+    aprBps: 600n,
+    termDays: 60,
+  },
+  active: {
+    name: FIXTURE_REPAY.lenderName,
+    terms: {
+      principal: FIXTURE_REPAY.principal,
+      collateral: FIXTURE_REPAY.collateral,
+      repayment: FIXTURE_REPAY.repayment,
+      expiry: TIP + FIXTURE_REPAY.blocksLeft,
+    },
+    createdAt: TIP - 16 * BLOCKS_PER_DAY,
+    aprBps: 800n,
+    termDays: 90,
+    paid: FIXTURE_REPAY.paid,
+    owed: FIXTURE_REPAY.owed,
+    held: FIXTURE_REPAY.held,
+    messages: 2,
+  },
+  waiting: {
+    name: FIXTURE_LENDER.name,
+    terms: {
+      principal: FIXTURE_REVIEW.terms.principalAmount,
+      collateral: FIXTURE_REVIEW.terms.collateralAmount,
+      repayment: FIXTURE_REVIEW.terms.repaymentAmount,
+      expiry: TIP - 10 + 90 * BLOCKS_PER_DAY,
+    },
+    createdAt: TIP - 10,
+    aprBps: 700n,
+    termDays: 90,
+  },
+  repaid: {
+    name: 'Harbor Credit Fund',
+    terms: {
+      principal: 200_000_000_000n,
+      collateral: 3_500_000n,
+      repayment: 201_397_000_000n,
+      expiry: TIP - 5 * BLOCKS_PER_DAY,
+    },
+    createdAt: TIP - 35 * BLOCKS_PER_DAY,
+    aprBps: 850n,
+    termDays: 30,
+  },
+}

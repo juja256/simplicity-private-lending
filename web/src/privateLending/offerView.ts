@@ -473,17 +473,18 @@ type BorrowerTxKind =
   | 'private_repay_offer'
 
 /**
- * The borrower's actions on one loan, each named with what it moves: "Cancel", "Receive 20,000
- * TEST", "Repay 3,021.40 TEST". `amounts` are the loan's principal and what it
- * still owes as the page writes them, or null when its terms are not open (it then gets no action
- * anyway). An installment and the full repayment share the repay form, and so its action.
+ * The borrower's actions on one loan, each named with what it moves (spec 5.6): "Cancel and take
+ * collateral back", "Receive 20,000 TEST", "Repay 3,021.40 TEST". `amounts` are the loan's
+ * principal and what it still owes as the page writes them, or null when its terms are not open (it
+ * then gets no action anyway). An installment and the full repayment share the repay form, and so
+ * its action.
  */
 export function borrowerActions(
   amounts: { receive: string; repay: string } | null,
 ): OfferActions<BorrowerAction, BorrowerTxKind> {
   return {
     labels: {
-      cancel: 'Cancel',
+      cancel: 'Cancel and take collateral back',
       claimPrincipal: amounts ? `Receive ${amounts.receive}` : 'Receive',
       repay: amounts ? `Repay ${amounts.repay}` : 'Repay',
     },

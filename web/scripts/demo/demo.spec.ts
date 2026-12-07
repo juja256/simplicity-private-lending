@@ -300,7 +300,8 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
       hasText: `Waiting for ${LENDER_NAME}`,
     })
   let walletAddress = ''
-  // The borrower's loan, once the lender accepted it: picked by its collateral, set below.
+  // The borrower's loan, once the lender accepted it: picked by the collateral its card's loan
+  // line names, set below.
   let ownLoan: Locator = loanRow
   // That collateral, in base units: the least the lender takes for the principal, set below.
   let collateralUnits = 0n
@@ -332,7 +333,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     ownLoan = borrower
       .getByRole('main')
       .getByRole('listitem')
-      .filter({ hasText: `Collateral${leastText}` })
+      .filter({ hasText: `against ${leastText}` })
 
     // The summary follows the form as the borrower types: its first sentence says what they
     // repay by when, the next what happens to the collateral.
@@ -402,7 +403,9 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
 
     await expect(loanRow).toBeVisible({ timeout: CHAIN_TIMEOUT })
     await expect(ownLoan).toContainText(`Waiting for ${LENDER_NAME}`)
-    await expect(ownLoan.getByRole('button', { name: 'Cancel' })).toBeVisible()
+    await expect(
+      ownLoan.getByRole('button', { name: 'Cancel and take collateral back' }),
+    ).toBeVisible()
     // The proposal received at an address past the shown one, which stays the user's: once the
     // wallet's scan sees the proposal, the button moves on past both.
     await expect(walletButton).not.toHaveText(walletAddress, { timeout: 5 * MINUTE })
@@ -499,7 +502,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
 
     // The borrower receives the principal.
     const receive = ownLoan.getByRole('button', { name: /^Receive / })
-    await expect(ownLoan).toContainText('Accepted', { timeout: CHAIN_TIMEOUT })
+    await expect(ownLoan).toContainText('Ready to receive', { timeout: CHAIN_TIMEOUT })
     await expect(receive).toHaveText(`Receive ${termOf('Smallest principal')} ${PRINCIPAL.symbol}`)
     await shot(borrower, 'borrow-loans-accepted')
 
@@ -529,18 +532,18 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
       `Receive ${termOf('Smallest principal')} ${PRINCIPAL.symbol}`,
     )
 
-    // Once the loan is read on chain, the row counts what is repaid of the repayment, and Repay
-    // names what it still owes: the whole repayment, before any installment. It opens the loan's
-    // Repay page.
+    // Once the loan is read on chain, the card counts what is repaid of the repayment, its pill
+    // says when it is due, and Repay names what it still owes: the whole repayment, before any
+    // installment. It opens the loan's Repay page.
     const repay = ownLoan.getByRole('link', { name: /^Repay / })
     await expect(repay).toBeVisible({ timeout: CHAIN_TIMEOUT })
-    const unread = new RegExp(`Active, 0 of \\S+ ${PRINCIPAL.symbol} repaid, due in `)
+    const unread = new RegExp(`0 of \\S+ ${PRINCIPAL.symbol} repaid`)
     await expect(ownLoan).toContainText(unread, { timeout: 2 * MINUTE })
+    await expect(ownLoan).toContainText(/Due in /)
     const owedText = /^Repay (\S+) /.exec((await repay.textContent()) ?? '')?.[1] ?? ''
     const repayment = principalUnits(owedText)
     const repaidOf = (paid: bigint) =>
-      `Active, ${amountText(paid, PRINCIPAL.decimals)} of ${principalText(repayment)} repaid, ` +
-      'due in '
+      `${amountText(paid, PRINCIPAL.decimals)} of ${principalText(repayment, 2)} repaid`
     await expect(ownLoan).toContainText(repaidOf(0n))
     await shot(borrower, 'borrow-loans-active')
 
@@ -585,14 +588,14 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
         ['Collateral left after it', collateralText(left)],
       ],
     })
-    // The row counts the installment once the indexer lists it, and shows the collateral it
+    // The card counts the installment once the indexer lists it, and shows the collateral it
     // released and what the loan still holds.
     await expect(ownLoan).toContainText(repaidOf(half), { timeout: CHAIN_TIMEOUT })
     await expect(repay).toHaveText(`Repay ${principalText(rest, 2)}`, { timeout: CHAIN_TIMEOUT })
-    await expect(ownLoan).toContainText(detailRow('Released', collateralText(release)), {
+    await expect(ownLoan).toContainText(detailRow('Collateral released', collateralText(release)), {
       timeout: 2 * MINUTE,
     })
-    await expect(ownLoan).toContainText(detailRow('Left', collateralText(left)))
+    await expect(ownLoan).toContainText(detailRow('Still locked', collateralText(left)))
     await shot(borrower, 'borrow-loans-installment')
 
     // The lender claims the installment: the loan book counts it as repaid and claimable.
@@ -652,10 +655,11 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
       ],
     })
     await expect(ownLoan).toContainText('Repaid', { timeout: CHAIN_TIMEOUT })
-    // The row waits for the repayment's second confirmation before it drops its spinner.
-    await expect(ownLoan).toContainText('Your collateral came back to you.', {
-      timeout: CHAIN_TIMEOUT,
-    })
+    // The card closes in one line: the repayment in full, and the collateral the borrower locked.
+    await expect(ownLoan).toContainText(
+      `repaid in full. Your ${collateralText(collateralUnits)} came back to you.`,
+      { timeout: CHAIN_TIMEOUT },
+    )
 
     // The lender's final claim takes the repayment of the rest: no installment is left to sweep.
     const claimRepayment = mainLoan.getByRole('button', { name: 'Claim repayment', exact: true })
@@ -692,7 +696,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     const shortLoan = borrower
       .getByRole('main')
       .getByRole('listitem')
-      .filter({ hasText: `Collateral${SHORT_COLLATERAL}` })
+      .filter({ hasText: `against ${SHORT_COLLATERAL}` })
     await expect(shortLoan).toContainText('Collateral taken', { timeout: CHAIN_TIMEOUT })
   })
 

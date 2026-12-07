@@ -1,0 +1,377 @@
+import { describe, expect, it } from 'vitest'
+
+import type { CollateralLeft } from '@/privateLending/collateralFigures'
+import type { LoanFigures } from '@/privateLending/hooks/useLoan'
+import type { TermsPair } from '@/privateLending/lenderTerms'
+import type {
+  BorrowerAction,
+  BorrowerStatus,
+  OfferActionState,
+  OfferTxState,
+} from '@/privateLending/offerView'
+import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
+
+import { item, TIP } from '../lend/testItems'
+import { cardFooter, cardView, loanCard, loanTotals, newProposalCard } from './loanCard'
+
+const PAIR_INFO: TermsPair = {
+  principal: { id: 'a0'.repeat(32), decimals: 3, symbol: 'TEST' },
+  collateral: { id: 'b0'.repeat(32), decimals: 8, symbol: 'tL-BTC' },
+}
+
+const tip = 100_000
+const now = Date.UTC(2026, 11, 2, 12)
+const terms = {
+  principal: 5_000_000n,
+  collateral: 8_500_000n,
+  repayment: 5_086_300n,
+  expiry: tip + 74 * 1440,
+}
+const unread: CollateralLeft = { kind: 'unread' }
+
+/** The canvas's active loan: 2,500 of 15,295.90 TEST repaid, 12,795.90 TEST still owed. */
+const activeLoan: LoanFigures = {
+  loanOutpoint: `${'cd'.repeat(32)}:0`,
+  installments: [{ outpoint: `${'ef'.repeat(32)}:2`, amount: 2_500_000n }],
+  paid: 2_500_000n,
+  remaining: 12_795_900n,
+  collateral: 22_587_053n,
+}
+
+/** The card of a loan with `status`, on the canvas's figures, Acme Capital's, at `tip`. */
+function card(status: BorrowerStatus | null, tipHeight = tip) {
+  return loanCard(
+    {
+      status,
+      terms,
+      createdAt: tip - 10,
+      aprBps: 700n,
+      termDays: 90,
+      name: 'Acme Capital',
+      tipHeight,
+      nowMs: now,
+      collateral: unread,
+    },
+    PAIR_INFO,
+  )
+}
+
+describe('loanCard', () => {
+  it('writes a waiting proposal', () => {
+    expect(card({ kind: 'waiting' })).toEqual({
+      title: { kind: 'waiting', name: 'Acme Capital' },
+      loanLine: '5,000 TEST against 0.085 tL-BTC, at 7 % for 90 days.',
+      lines: ['Sent 10 min ago'],
+    })
+  })
+
+  it('asks to receive an accepted loan, and dates its repayment from its creation', () => {
+    const accepted = card({ kind: 'accepted' })
+    expect(accepted.title).toEqual({ kind: 'accepted', name: 'Acme Capital' })
+    expect(accepted.pill).toEqual({ tone: 'good', text: 'Ready to receive' })
+    expect(accepted.lines).toEqual([
+      'Your 5,000 TEST is locked for you in the loan. Receive it to move it to your wallet.',
+      'Repay 5,086.30 TEST by 14 February 2027.',
+    ])
+  })
+
+  it('counts what an active loan still owes, and what it repaid of the whole', () => {
+    const active = loanCard(
+      {
+        status: { kind: 'active', blocksLeft: 74 * 1440, paid: 2_500_000n },
+        terms: { ...terms, collateral: 27_000_000n, repayment: 15_295_900n },
+        loan: activeLoan,
+        collateral: { kind: 'known', released: 4_412_947n, left: 22_587_053n },
+        name: 'Acme Capital',
+        tipHeight: tip,
+        nowMs: now,
+      },
+      PAIR_INFO,
+    )
+    expect(active.title).toEqual({ kind: 'named', name: 'Acme Capital' })
+    expect(active.pill).toEqual({ tone: 'neutral', text: 'Due in 74 days' })
+    expect(active.loanLine).toBe('5,000 TEST against 0.27 tL-BTC.')
+    expect(active.lines).toEqual([])
+    expect(active.owed).toEqual({
+      owed: '12,795.90 TEST still owed',
+      repaid: '2,500 of 15,295.90 TEST repaid',
+      ratio: 2_500_000 / 15_295_900,
+    })
+    expect(active.collateral).toEqual([
+      { label: 'Collateral released', value: '0.04412947 tL-BTC' },
+      { label: 'Still locked', value: '0.22587053 tL-BTC' },
+    ])
+  })
+
+  it('says nothing is due without a tip, and warns once a loan is overdue', () => {
+    expect(card({ kind: 'active', blocksLeft: null }).pill).toBeUndefined()
+    expect(card({ kind: 'active', blocksLeft: -2 * 1440 }).pill).toEqual({
+      tone: 'warning',
+      text: 'Overdue by 2 days',
+    })
+    expect(card({ kind: 'active', blocksLeft: 0 }).pill).toEqual({
+      tone: 'warning',
+      text: 'Due now',
+    })
+    // Without the tip, no age and no date: the repayment is due by the expiry block.
+    expect(card({ kind: 'waiting' }, 0).lines).toEqual([])
+    expect(card({ kind: 'accepted' }, 0).lines).toEqual([
+      'Your 5,000 TEST is locked for you in the loan. Receive it to move it to your wallet.',
+      'Repay 5,086.30 TEST by block 206,560.',
+    ])
+  })
+
+  it('waits for an active loan’s read, never showing it as owing nothing', () => {
+    const reading = card({ kind: 'active', blocksLeft: 74 * 1440 })
+    expect(reading.owed).toBeUndefined()
+    expect(reading.collateral).toBeUndefined()
+    expect(reading.lines).toEqual(['Reading what this loan still owes…'])
+    // A read that failed says so, never that it is still reading.
+    const failed = loanCard(
+      {
+        status: { kind: 'active', blocksLeft: 74 * 1440 },
+        terms,
+        collateral: unread,
+        loanError: 'The indexer did not answer.',
+        tipHeight: tip,
+        nowMs: now,
+      },
+      PAIR_INFO,
+    )
+    expect(failed.owed).toBeUndefined()
+    expect(failed.lines).toEqual([
+      'What this loan still owes could not be read: The indexer did not answer.',
+    ])
+    // Read, with a payment that does not open: nothing owed is shown, and the state's note says
+    // why.
+    const unknown = loanCard(
+      {
+        status: { kind: 'active', blocksLeft: 74 * 1440, paid: 0n },
+        terms,
+        loan: { ...activeLoan, paid: 0n, remaining: undefined },
+        collateral: unread,
+        tipHeight: tip,
+        nowMs: now,
+      },
+      PAIR_INFO,
+    )
+    expect(unknown.owed).toBeUndefined()
+    expect(unknown.lines).toEqual([])
+  })
+
+  it('closes a repaid, cancelled or liquidated loan in one line', () => {
+    expect(card({ kind: 'repaid' })).toMatchObject({
+      title: { kind: 'named', name: 'Acme Capital' },
+      pill: { tone: 'neutral', text: 'Repaid' },
+      lines: ['5,086.30 TEST repaid in full. Your 0.085 tL-BTC came back to you.'],
+    })
+    expect(card({ kind: 'cancelled' })).toMatchObject({
+      pill: { tone: 'neutral', text: 'Cancelled' },
+      lines: ['You cancelled it. Your 0.085 tL-BTC came back to you.'],
+    })
+    expect(card({ kind: 'collateralTaken' })).toMatchObject({
+      pill: { tone: 'warning', text: 'Collateral taken' },
+      lines: ['The term ended before the loan was repaid: the lender took the collateral.'],
+    })
+    expect(card({ kind: 'notAccepted' })).toMatchObject({
+      pill: { tone: 'warning', text: 'Not accepted in time' },
+      lines: [],
+    })
+    // Every card names its loan the same way.
+    expect(card({ kind: 'repaid' }).loanLine).toBe(
+      '5,000 TEST against 0.085 tL-BTC, at 7 % for 90 days.',
+    )
+  })
+
+  it('titles a loan without a directory name', () => {
+    const nameless = (status: BorrowerStatus) =>
+      loanCard({ status, terms, tipHeight: tip, nowMs: now, collateral: unread }, PAIR_INFO).title
+    expect(nameless({ kind: 'waiting' })).toEqual({ kind: 'waiting' })
+    expect(nameless({ kind: 'accepted' })).toEqual({ kind: 'accepted' })
+    expect(nameless({ kind: 'repaid' })).toEqual({ kind: 'named' })
+  })
+
+  it('names a loan this wallet could not open, with why', () => {
+    const note = 'Its terms could not be opened; retried on the next sync.'
+    expect(
+      loanCard(
+        { status: null, tipHeight: tip, nowMs: now, collateral: unread, blockedNote: note },
+        PAIR_INFO,
+      ),
+    ).toEqual({ title: { kind: 'unopened' }, lines: [note] })
+  })
+})
+
+describe('loanTotals', () => {
+  const active = (remaining: bigint | undefined) => ({
+    status: { kind: 'active', blocksLeft: 100 } as const,
+    principal: 10_000_000n,
+    remaining,
+  })
+  const accepted = (principal: bigint) => ({ status: { kind: 'accepted' } as const, principal })
+  const waiting = () => ({ status: { kind: 'waiting' } as const, principal: 5_000_000n })
+
+  it('totals what is owed, ready and waiting, and says when a loan is unread', () => {
+    expect(loanTotals([active(12_795_900n), accepted(10_000_000n), waiting()], PAIR_INFO)).toEqual([
+      '12,795.90 TEST still owed',
+      '10,000 TEST ready to receive',
+      '1 proposal waiting for a lender',
+    ])
+    expect(loanTotals([active(12_795_900n), active(undefined)], PAIR_INFO)[0]).toBe(
+      'At least 12,795.90 TEST still owed',
+    )
+    expect(loanTotals([], PAIR_INFO)).toEqual([])
+  })
+
+  it('never drops the debt of a loan that is not read yet', () => {
+    expect(loanTotals([active(undefined)], PAIR_INFO)).toEqual(['At least 0.00 TEST still owed'])
+    expect(
+      loanTotals(
+        [waiting(), waiting(), { status: { kind: 'repaid' } as const, principal: 1n }],
+        PAIR_INFO,
+      ),
+    ).toEqual(['2 proposals waiting for a lender'])
+  })
+})
+
+describe('cardView', () => {
+  const amounts = { principal: 1_000n, collateral: 10n }
+  it('leaves out the note a closed card already says, with its amount', () => {
+    expect(cardView(item('repaid', -10, amounts, false, { role: 'borrower' }), TIP)).toEqual({})
+    expect(cardView(item('cancelled', 10, amounts, false, { role: 'borrower' }), TIP)).toEqual({})
+  })
+})
+
+describe('cardFooter', () => {
+  const opened = item('active', 1_000, { principal: 1_000n, collateral: 10n }, false, {
+    role: 'borrower',
+  })
+  const saved = { txid: 'aa'.repeat(32) } as PrivateTxRecord
+  const state = (
+    button: OfferActionState<BorrowerAction>['button'],
+    note: string | null = null,
+  ): OfferActionState<BorrowerAction> => ({ note, isProcessing: false, button })
+
+  it('links Repay and a saved payment to the Repay page, and opens the others', () => {
+    expect(
+      cardFooter(
+        state({
+          kind: 'open',
+          action: 'repay',
+          item: opened,
+          label: 'Repay 5 TEST',
+          variant: 'primary',
+        }),
+        null,
+      ).action,
+    ).toEqual({ kind: 'repay', label: 'Repay 5 TEST', variant: 'primary' })
+    expect(
+      cardFooter(
+        state({
+          kind: 'open',
+          action: 'repay',
+          item: opened,
+          unsentTx: saved,
+          label: 'Broadcast again',
+          variant: 'secondary',
+        }),
+        null,
+      ).action,
+    ).toEqual({ kind: 'repay', label: 'Broadcast again', variant: 'secondary' })
+    expect(
+      cardFooter(
+        state({
+          kind: 'open',
+          action: 'cancel',
+          item: opened,
+          label: 'Cancel and take collateral back',
+          variant: 'danger-soft',
+        }),
+        null,
+      ).action,
+    ).toEqual({
+      kind: 'open',
+      action: 'cancel',
+      item: opened,
+      label: 'Cancel and take collateral back',
+      variant: 'danger-soft',
+    })
+    // A saved cancellation is broadcast again from its dialog, never rebuilt.
+    expect(
+      cardFooter(
+        state({
+          kind: 'open',
+          action: 'cancel',
+          item: opened,
+          unsentTx: saved,
+          label: 'Broadcast again',
+          variant: 'secondary',
+        }),
+        null,
+      ).action,
+    ).toMatchObject({ kind: 'open', action: 'cancel', unsentTx: saved })
+    expect(
+      cardFooter(
+        state({ kind: 'discard', record: saved, label: 'Discard', variant: 'secondary' }),
+        null,
+      ).action,
+    ).toEqual({ kind: 'discard', txid: saved.txid, label: 'Discard', variant: 'secondary' })
+  })
+
+  it('leaves out a note the card’s lines already say', () => {
+    const blocked = 'The indexer no longer lists this proposal.'
+    expect(cardFooter(state(null, blocked), blocked).note).toBeNull()
+    expect(
+      cardFooter(state(null, 'Your transaction was signed but not broadcast.'), blocked).note,
+    ).toBe('Your transaction was signed but not broadcast.')
+  })
+})
+
+describe('newProposalCard', () => {
+  const record = (fields: Partial<PrivateTxRecord>): OfferTxState<'private_create_offer'> => ({
+    state: fields.broadcastStatus === 'built' ? 'unsent' : 'processing',
+    record: {
+      txid: 'bb'.repeat(32),
+      kind: 'private_create_offer',
+      offerTxid: 'bb'.repeat(32),
+      confirmationStatus: 'processing',
+      creationTerm: { loanExpirationTime: TIP + 30 * 1440 + 5, termDays: 30 },
+      ...fields,
+    } as PrivateTxRecord & { kind: 'private_create_offer' },
+  })
+
+  it('offers to broadcast a proposal not sent, while it can still count its days', () => {
+    expect(newProposalCard(record({ broadcastStatus: 'built' }), TIP)).toEqual({
+      pill: { tone: 'warning', text: 'Not sent' },
+      note: 'It was signed but not sent.',
+      action: 'broadcast',
+      isProcessing: false,
+    })
+    expect(newProposalCard(record({ broadcastStatus: 'built' }), 0)).toMatchObject({
+      note: 'It was signed but not sent. Waiting for the chain tip.',
+      action: null,
+    })
+    expect(newProposalCard(record({ broadcastStatus: 'built' }), TIP + 10)).toMatchObject({
+      action: 'discard',
+    })
+  })
+
+  it('says a sent proposal waits for its confirmation, then for the indexer', () => {
+    expect(newProposalCard(record({ broadcastStatus: 'broadcast' }), TIP)).toEqual({
+      pill: { tone: 'neutral', text: 'Sending' },
+      note: 'It waits for its confirmation.',
+      action: null,
+      isProcessing: true,
+    })
+    expect(
+      newProposalCard(
+        record({ broadcastStatus: 'broadcast', confirmationStatus: 'confirmed' }),
+        TIP,
+      ),
+    ).toMatchObject({
+      pill: { tone: 'neutral', text: 'Sent' },
+      note: 'It is confirmed, and shows here with its lender once the indexer lists it.',
+      isProcessing: false,
+    })
+  })
+})

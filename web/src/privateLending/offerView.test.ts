@@ -249,7 +249,7 @@ describe("the borrower's loans", () => {
     expect(loanState(item, EXPIRY - 1).button).toMatchObject({
       kind: 'open',
       action: 'cancel',
-      label: 'Cancel',
+      label: 'Cancel and take collateral back',
       variant: 'danger-soft',
     })
   })
@@ -258,7 +258,10 @@ describe("the borrower's loans", () => {
     const item = own('pending', OPEN)
     expect(borrowerStatus(item, EXPIRY)).toEqual({ kind: 'notAccepted' })
     const state = loanState(item, EXPIRY + 1)
-    expect(state.button).toMatchObject({ action: 'cancel', label: 'Cancel' })
+    expect(state.button).toMatchObject({
+      action: 'cancel',
+      label: 'Cancel and take collateral back',
+    })
     expect(state.note).toContain('Cancel it to take your collateral back')
   })
 

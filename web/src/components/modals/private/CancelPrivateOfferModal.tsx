@@ -55,15 +55,15 @@ export default function CancelPrivateOfferModal(props: PrivateOfferActionModalPr
       {...props}
       kind='private_cancel_offer'
       requires='pending_offer'
-      title='Cancel your proposal'
+      title='Cancel and take collateral back'
       chip={
         <StatusPill tone={expired ? 'neutral' : 'warning'}>
           {expired ? 'Expired' : 'Not accepted yet'}
         </StatusPill>
       }
-      label='Cancel proposal'
+      label='Cancel and take collateral back'
       variant='danger-soft'
-      eyebrow='Cancel proposal'
+      eyebrow='Cancel and take collateral back'
       summary={summary}
       build={build}
     />
