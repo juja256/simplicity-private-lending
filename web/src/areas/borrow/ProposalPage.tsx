@@ -18,21 +18,19 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 
 import { type ChooseLenderState, LendersPendingView } from './ChooseLenderPage'
 import {
-  amountText,
   dateAfterBlocks,
   editProposalForm,
   formatDay,
   openProposalForm,
+  outsiderFigures,
   proposalHints,
   proposalOfForm,
   summaryFigures,
 } from './proposalForm'
-import { type ProposeEntry, proposeEntry } from './proposeEntry'
-import { proposeSend } from './proposeSend'
+import { type OpenedEntry, type ProposeEntry, proposeEntry } from './proposeEntry'
+import { draftLender, proposeSend } from './proposeSend'
 import ProposeView, { type ProposeLender, ProposePending, ProposeSkeleton } from './ProposeView'
 import { type Lender, PAIR, useLenders } from './useLenders'
-
-const { principal: PRINCIPAL, collateral: COLLATERAL } = PAIR
 
 /** Why the wallet's coins cannot pay `collateral` and the fee, or null when they can. */
 function creationCoinsProblem(
@@ -48,17 +46,24 @@ function creationCoinsProblem(
   }
 }
 
-/** The figures typed, as What everyone else sees blurs them. */
-function typedAmount(text: string, symbol: string): string {
-  return `${text.trim() === '' ? '—' : text.trim()} ${symbol}`
-}
-
 interface ProposalFormPageProps {
   wasm: PrivateLendingWasm
   /** Path 1's lender, with the key check's slot and where it allows a send; or path 2's key. */
   target:
-    | { path: 'directory'; lender: Lender; keySendTo: string | null; keyCheck: ReactNode }
+    | {
+        path: 'directory'
+        lender: Lender
+        keySendTo: string | null
+        /** The key check's field is empty: it offers its tick. */
+        keyTick: boolean
+        keyCheck: ReactNode
+      }
     | { path: 'pasted'; entry: Extract<ProposeEntry, { kind: 'pasted' }> }
+  /**
+   * Called as the creation dialog opens (true) and closes (false): the page keeps the entry the
+   * dialog was opened on meanwhile, so no refetch redirects or unmounts the running creation.
+   */
+  onDialogChange: (open: boolean) => void
 }
 
 /**
@@ -67,7 +72,7 @@ interface ProposalFormPageProps {
  * alone: on path 1 the key the check allowed, on path 2 the route's. The coins are picked again,
  * after a wallet sync, when the proposal is built.
  */
-function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
+function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProps) {
   const navigate = useNavigate()
   const { data: tipHeight, dataUpdatedAt: tipReadAt } = useBlockHeight()
   const { utxos: coins, isLoading: coinsLoading } = usePolicyAssetUtxos(true)
@@ -79,8 +84,6 @@ function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
   const directory = target.path === 'directory'
   const pair: PairTermsInput | null = directory ? target.lender.pair : (target.entry.pair ?? null)
   const entryPubkey = directory ? target.lender.pubkey : target.entry.pubkey
-  // The name the draft carries, from the verified entry: path 1's lender, or path 2's entry.
-  const draftName = directory ? target.lender.name : target.entry.name
 
   const [state, setState] = useState(() => openProposalForm(wasm, pair, PAIR))
   const [message, setMessage] = useState('')
@@ -113,13 +116,11 @@ function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
 
   const send = () => {
     if (blocked !== null || sendTo === null || toSend === null) return
+    onDialogChange(true)
     open({
-      // Only where the gate allows: never a key read from the directory on its own.
-      lender: {
-        pubkey: sendTo,
-        keyText: wasm.encodeLendingKey(sendTo),
-        ...(draftName === undefined ? {} : { name: draftName }),
-      },
+      // Only where the gate allows: never a key read from the directory on its own. The name is
+      // the verified entry's: path 1's lender, or path 2's entry.
+      lender: draftLender(sendTo, directory ? target.lender : target.entry, wasm),
       collateralAmount: toSend.collateral,
       principalAmount: toSend.principal,
       repaymentAmount: toSend.repayment,
@@ -145,6 +146,7 @@ function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
         name: target.lender.name,
         keyText: target.lender.keyText,
         keyCheck: target.keyCheck,
+        keyTick: target.keyTick,
       }
     : {
         path: 'pasted',
@@ -152,6 +154,7 @@ function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
         ...(target.entry.name === undefined
           ? {}
           : { entry: { name: target.entry.name, hasTerms: target.entry.pair !== undefined } }),
+        ...(target.entry.unverified ? { unverified: true } : {}),
       }
 
   return (
@@ -172,17 +175,7 @@ function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
             ? null
             : { ...summaryFigures(proposal, PAIR), repayBy: formatDay(repayBy) }
         }
-        outsider={
-          proposal === null
-            ? {
-                principal: typedAmount(form.principal, PRINCIPAL.symbol),
-                collateral: typedAmount(form.collateral, COLLATERAL.symbol),
-              }
-            : {
-                principal: `${amountText(proposal.principal, PRINCIPAL.decimals)} ${PRINCIPAL.symbol}`,
-                collateral: `${amountText(proposal.collateral, COLLATERAL.decimals)} ${COLLATERAL.symbol}`,
-              }
-        }
+        outsider={outsiderFigures(proposal, form, PAIR)}
         coinProblem={coinProblem}
         hasUnsentCreation={hasUnsentCreation}
         blocked={blocked}
@@ -194,7 +187,10 @@ function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
           key={modal.key}
           isOpen={isOpen}
           draft={modal.request}
-          onClose={close}
+          onClose={() => {
+            close()
+            onDialogChange(false)
+          }}
           onCreated={() => void navigate(RoutePath.BorrowLoans)}
         />
       )}
@@ -211,10 +207,12 @@ function DirectoryProposal({
   wasm,
   lender,
   ownKey,
+  onDialogChange,
 }: {
   wasm: PrivateLendingWasm
   lender: Lender
   ownKey: string | undefined
+  onDialogChange: (open: boolean) => void
 }) {
   const navigate = useNavigate()
   const { input, dispatch, view } = useKeyCheck({
@@ -225,10 +223,12 @@ function DirectoryProposal({
   return (
     <ProposalFormPage
       wasm={wasm}
+      onDialogChange={onDialogChange}
       target={{
         path: 'directory',
         lender,
         keySendTo: view.sendTo,
+        keyTick: view.state === 'empty',
         keyCheck: (
           <KeyCheck
             lenderName={lender.name}
@@ -247,13 +247,17 @@ function DirectoryProposal({
  * The borrower's proposal to the route's key (spec 5.4), its `lk1` text: path 1 when a directory
  * card marked it, with the key check; path 2 otherwise, a pasted key or a lender's link. An old
  * link's 64 hex characters redirect to the `lk1` form; a key that is not valid, the wallet's own,
- * or marked but no longer a listed lender goes back to the lender list with a note. Each lender
- * and path gets a fresh form and key check: nothing typed or ticked carries over.
+ * or marked but no longer a listed lender goes back to the lender list with a note, though never
+ * while the creation dialog is open: the page keeps the entry the dialog was opened on until it
+ * closes. Each lender and path gets a fresh form and key check: nothing typed or ticked carries
+ * over.
  */
 export default function ProposalPage() {
   const { lenderKey = '' } = useParams()
   const [searchParams] = useSearchParams()
-  const { lenders, ownKey, wasm, pending, entryOf } = useLenders()
+  const { lenders, ownKey, wasm, pending, entryOf, isHidden } = useLenders()
+  // The entry the creation dialog was opened on, while it is open.
+  const [opened, setOpened] = useState<OpenedEntry | null>(null)
   const entry = proposeEntry({
     param: lenderKey,
     fromDirectory: isFromDirectory(searchParams),
@@ -262,6 +266,8 @@ export default function ProposalPage() {
     ownKey,
     lenders,
     entryOf,
+    isHidden,
+    opened,
   })
 
   switch (entry.kind) {
@@ -283,6 +289,7 @@ export default function ProposalPage() {
           wasm={wasm}
           lender={entry.lender}
           ownKey={ownKey}
+          onDialogChange={open => setOpened(open ? entry : null)}
         />
       )
     case 'pasted':
@@ -293,6 +300,7 @@ export default function ProposalPage() {
           key={`pasted:${entry.pubkey}`}
           wasm={wasm}
           target={{ path: 'pasted', entry }}
+          onDialogChange={open => setOpened(open ? entry : null)}
         />
       )
   }

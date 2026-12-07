@@ -36,6 +36,7 @@ const base: Omit<ProposeEntryInput, 'param' | 'fromDirectory'> = {
   ownKey: OWN.pubkey,
   lenders: [ACME],
   entryOf: () => undefined,
+  isHidden: () => false,
 }
 
 const BACK = '/borrow'
@@ -115,6 +116,16 @@ describe('proposeEntry', () => {
     expect(
       proposeEntry({ ...base, lenders: [], param: ACME.keyText, fromDirectory: true }),
     ).toEqual({ kind: 'redirect', to: BACK, note: NOT_LISTED })
+    // Nor when its entry no longer verifies.
+    expect(
+      proposeEntry({
+        ...base,
+        lenders: [],
+        isHidden: pubkey => pubkey === ACME.pubkey,
+        param: ACME.keyText,
+        fromDirectory: true,
+      }),
+    ).toEqual({ kind: 'redirect', to: BACK, note: NOT_LISTED })
   })
 
   it('opens path 2 for an unmarked key, with the name and terms of its verified entry', () => {
@@ -138,6 +149,51 @@ describe('proposeEntry', () => {
       ...OTHER,
     })
   })
+
+  // F5: a key whose directory entry does not verify is not "not in the directory": its name and
+  // terms are not used, and the lender's console marks the proposal "Your terms do not verify".
+  it('opens path 2 for a key whose directory entry does not verify, saying so', () => {
+    expect(
+      proposeEntry({
+        ...base,
+        param: OTHER.keyText,
+        fromDirectory: false,
+        isHidden: pubkey => pubkey === OTHER.pubkey,
+      }),
+    ).toEqual({ kind: 'pasted', ...OTHER, unverified: true })
+  })
+
+  // F1: a refetch while the creation dialog is open never redirects or unmounts it: the page keeps
+  // the entry it opened the dialog with until the dialog closes.
+  it('keeps the entry a creation dialog is open on, and redirects once it closes', () => {
+    const opened = { kind: 'directory' as const, lender: ACME }
+    const marked = { ...base, param: ACME.keyText, fromDirectory: true }
+    // The lender left the directory: a successful refetch.
+    expect(proposeEntry({ ...marked, lenders: [], opened })).toBe(opened)
+    expect(proposeEntry({ ...marked, lenders: [], opened: null })).toEqual({
+      kind: 'redirect',
+      to: BACK,
+      note: NOT_LISTED,
+    })
+    // Whatever else the route's entry turns to meanwhile.
+    const failed = {
+      kind: 'directory-error' as const,
+      error: new Error('The indexer did not answer.'),
+      retry: () => undefined,
+    }
+    expect(proposeEntry({ ...marked, pending: failed, opened })).toBe(opened)
+    expect(proposeEntry({ ...marked, pending: { kind: 'loading' }, opened })).toBe(opened)
+    const pasted = { kind: 'pasted' as const, ...OTHER }
+    expect(
+      proposeEntry({
+        ...base,
+        param: OTHER.keyText,
+        fromDirectory: false,
+        ownKey: OTHER.pubkey,
+        opened: pasted,
+      }),
+    ).toBe(pasted)
+  })
 })
 
 describe('consoleBadgeWithoutTerms', () => {
@@ -160,15 +216,22 @@ describe('consoleBadgeWithoutTerms', () => {
   }
 
   it("names the badge the lender's console gives a key with no entry", () => {
-    expect(badge(null)).toEqual([consoleBadgeWithoutTerms(false)])
-    expect(consoleBadgeWithoutTerms(false)).toBe('No terms published')
+    expect(badge(null)).toEqual([consoleBadgeWithoutTerms('unlisted')])
+    expect(consoleBadgeWithoutTerms('unlisted')).toBe('No terms published')
   })
 
   it('names the badge it gives a listed key with no terms for the pair', () => {
     const otherPair = { ...PAIR, principal_asset: 'c0'.repeat(32) }
     expect(badge({ status: 'verified', terms: { pairs: [otherPair] } })).toEqual([
-      consoleBadgeWithoutTerms(true),
+      consoleBadgeWithoutTerms('listed'),
     ])
-    expect(consoleBadgeWithoutTerms(true)).toBe('Pair you do not lend')
+    expect(consoleBadgeWithoutTerms('listed')).toBe('Pair you do not lend')
+  })
+
+  it('names the badge it gives a key whose entry does not verify', () => {
+    for (const status of ['unsigned', 'invalid'] as const) {
+      expect(badge({ status })).toEqual([consoleBadgeWithoutTerms('unverified')])
+    }
+    expect(consoleBadgeWithoutTerms('unverified')).toBe('Your terms do not verify')
   })
 })

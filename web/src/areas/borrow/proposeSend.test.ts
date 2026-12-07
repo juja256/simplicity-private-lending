@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { proposeSend, type ProposeSendInput } from './proposeSend'
+import { wasm } from '@/test/wasm'
+
+import { draftLender, proposeSend, type ProposeSendInput } from './proposeSend'
 
 const A = 'a9ddbd65b7c05e2f4317706cd0edd6a139b8b6ad44c0772d9805e87843ae9762'
 const B = '7c3e0e6b5e8f2d1a4b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a'
@@ -79,5 +81,29 @@ describe('proposeSend', () => {
         blocked: order[index],
       })
     })
+  })
+})
+
+// Review focus 2, its last step: the draft's key is `sendTo`, never a directory entry's.
+describe('draftLender', () => {
+  const keyOf = (seed: string) => {
+    const key = wasm.LendingKey.fromMasterBlindingKey(seed.repeat(32))
+    return { pubkey: key.xOnlyPublicKey().toLowerCase(), keyText: key.keyText() }
+  }
+  const sendTo = keyOf('01')
+  const lookalike = { ...keyOf('02'), name: 'Acme Capital' }
+
+  it('takes the key and its text from sendTo, and only the name from the entry', () => {
+    expect(draftLender(sendTo.pubkey, lookalike, wasm)).toEqual({ ...sendTo, name: 'Acme Capital' })
+  })
+
+  it('carries no name without one', () => {
+    expect(draftLender(sendTo.pubkey, undefined, wasm)).toEqual(sendTo)
+    // Path 2's entry of another key, with no verified directory entry: no name.
+    const unnamed: { kind: 'pasted'; pubkey: string; keyText: string; name?: string } = {
+      kind: 'pasted',
+      ...keyOf('02'),
+    }
+    expect(draftLender(sendTo.pubkey, unnamed, wasm)).toEqual(sendTo)
   })
 })

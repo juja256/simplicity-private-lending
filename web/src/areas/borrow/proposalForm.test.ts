@@ -22,6 +22,7 @@ import {
   loanAmounts,
   offerBoundsErrors,
   openProposalForm,
+  outsiderFigures,
   type ProposalFormState,
   proposalHints,
   proposalOfForm,
@@ -285,17 +286,66 @@ describe('without published terms', () => {
     const errors = (form: ProposalForm) => proposalOfForm(wasm, null, PAIR_INFO, form).errors
     const typed = { principal: '12x', days: '1.5', collateral: '0.123456789', aprPercent: '6.255' }
     expect(errors(typed)).toEqual(proposalFormErrors(wasm, PAIR, PAIR_INFO, typed))
-    expect(errors({ principal: '', days: '', collateral: '', aprPercent: '' })).toEqual({
-      principal: 'Enter a number, such as 12 or 0.5.',
-      days: 'Enter a whole number of days.',
-      collateral: 'Enter a number, such as 12 or 0.5.',
-      aprPercent: 'Enter the APR as a percent, such as 6 or 6.25.',
-    })
     // 2^32 basis points, one above `u32::MAX`: both forms refuse it the same way.
     const tooLarge = { principal: '5000', days: '90', collateral: '0.1', aprPercent: '42949672.96' }
     expect(errors(tooLarge)).toEqual({ aprPercent: 'The APR is too large.' })
     expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, tooLarge)).toEqual({
       aprPercent: 'The APR is too large.',
+    })
+  })
+})
+
+// F2: a lender's link to a key without terms opens on an empty form, with no error until a field is
+// typed into; nothing is sent while a field is empty.
+describe('an empty field without published terms', () => {
+  const BLANK: ProposalForm = { principal: '', days: '', collateral: '', aprPercent: '' }
+  const OK: ProposalForm = { principal: '5000', days: '90', collateral: '0.085', aprPercent: '7' }
+
+  it('opens without an error, and makes no proposal', () => {
+    expect(proposalOfForm(wasm, null, PAIR_INFO, BLANK)).toEqual({ proposal: null, errors: {} })
+    // Blank is empty: spaces alone are not yet a figure.
+    const spaces = { principal: ' ', days: '\t', collateral: '  ', aprPercent: ' ' }
+    expect(proposalOfForm(wasm, null, PAIR_INFO, spaces)).toEqual({ proposal: null, errors: {} })
+  })
+
+  it('makes no proposal while any one field is empty, and says nothing of it', () => {
+    for (const field of ['principal', 'days', 'collateral', 'aprPercent'] as const) {
+      expect(proposalOfForm(wasm, null, PAIR_INFO, { ...OK, [field]: '' })).toEqual({
+        proposal: null,
+        errors: {},
+      })
+    }
+  })
+
+  it('checks the fields typed, and the message', () => {
+    expect(
+      proposalOfForm(wasm, null, PAIR_INFO, { ...BLANK, principal: '12x', days: '0' }),
+    ).toEqual({
+      proposal: null,
+      errors: {
+        principal: 'Enter a number, such as 12 or 0.5.',
+        days: 'Enter a whole number of days, 1 to 3,650.',
+      },
+    })
+    const tooLong = '😀'.repeat(729)
+    expect(proposalOfForm(wasm, null, PAIR_INFO, BLANK, tooLong)).toEqual({
+      proposal: null,
+      errors: { message: 'The message is 2916 bytes; at most 2915 fit.' },
+    })
+  })
+
+  // The lender's terms path is unchanged: it opens on figures, and a field emptied there still
+  // says what to type (`proposalFormErrors`).
+  it("leaves the lender's terms path as it is", () => {
+    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, BLANK)).toEqual({
+      principal: 'Enter a number, such as 12 or 0.5.',
+      days: 'Enter a whole number of days.',
+      collateral: 'Enter a number, such as 12 or 0.5.',
+      aprPercent: 'Enter the APR as a percent, such as 6 or 6.25.',
+    })
+    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, { ...opened().form, principal: '' })).toEqual({
+      proposal: null,
+      errors: { principal: 'Enter a number, such as 12 or 0.5.' },
     })
   })
 })
@@ -332,6 +382,20 @@ it("writes the summary's figures", () => {
       PAIR_INFO,
     ),
   ).toEqual({ repayment: '5,086.30 TEST', interest: '86.30 TEST', collateral: '0.085 tL-BTC' })
+})
+
+it('blurs the figures of the proposal, or as typed while the form makes none', () => {
+  expect(
+    outsiderFigures(
+      { principal: 500_000_000_000n, collateral: 8_500_000n },
+      { principal: '5000.0', collateral: '0.0850' },
+      PAIR_INFO,
+    ),
+  ).toEqual({ principal: '5,000 TEST', collateral: '0.085 tL-BTC' })
+  expect(outsiderFigures(null, { principal: ' 12x ', collateral: '' }, PAIR_INFO)).toEqual({
+    principal: '12x TEST',
+    collateral: '— tL-BTC',
+  })
 })
 
 describe('the words of the summary', () => {

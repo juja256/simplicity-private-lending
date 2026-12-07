@@ -31,13 +31,21 @@ const SECTION_TITLE = 'font-display text-section font-semibold'
 
 /** Who the proposal goes to, as the page shows it. */
 export type ProposeLender =
-  /** Path 1: a listed lender, whose key `keyCheck` (the `KeyCheck` field) compares. */
-  | { path: 'directory'; name: string; keyText: string; keyCheck: ReactNode }
+  /**
+   * Path 1: a listed lender, whose key `keyCheck` (the `KeyCheck` field) compares; `keyTick`: the
+   * field is empty, so the check offers its tick to send to the directory's key anyway.
+   */
+  | { path: 'directory'; name: string; keyText: string; keyCheck: ReactNode; keyTick: boolean }
   /**
    * Path 2: the route's key, with its verified directory entry if it has one, and whether that
-   * entry published terms for the pair.
+   * entry published terms for the pair; or `unverified` when its entry does not verify.
    */
-  | { path: 'pasted'; keyText: string; entry?: { name: string; hasTerms: boolean } }
+  | {
+      path: 'pasted'
+      keyText: string
+      entry?: { name: string; hasTerms: boolean }
+      unverified?: boolean
+    }
 
 /** The summary's figures (`summaryFigures`) and the date to repay by. */
 export interface ProposeSummary {
@@ -103,10 +111,12 @@ function Amount({ children }: { children: ReactNode }) {
 function PastedKeyPanel({
   keyText,
   entry,
+  unverified,
   pair,
 }: {
   keyText: string
   entry?: { name: string; hasTerms: boolean }
+  unverified: boolean
   pair: TermsPair
 }) {
   const headingId = useId()
@@ -125,10 +135,14 @@ function PastedKeyPanel({
       </p>
       <p className='text-muted text-sm wrap-break-word'>
         {entry === undefined ? (
-          <>
-            It isn&apos;t in the directory, so there&apos;s no name and no published terms.
-            That&apos;s fine if your lender gave you the key directly.
-          </>
+          unverified ? (
+            <>Its entry in the directory doesn&apos;t verify, so no name or terms are used.</>
+          ) : (
+            <>
+              It isn&apos;t in the directory, so there&apos;s no name and no published terms.
+              That&apos;s fine if your lender gave you the key directly.
+            </>
+          )
         ) : entry.hasTerms ? (
           <>
             Listed in the directory as {name}, a name its owner chose. Its published terms apply
@@ -152,11 +166,18 @@ function PastedKeyPanel({
   )
 }
 
-/** Why sending waits, when no field or notice on the page already says so. */
-function blockedText(blocked: ProposeBlock | null, name: ReactNode): ReactNode {
+/**
+ * Why sending waits, when no field or notice on the page already says so. The key check's tick is
+ * named only while it is on offer (`keyTick`, path 1's empty field).
+ */
+function blockedText(blocked: ProposeBlock | null, name: ReactNode, keyTick: boolean): ReactNode {
   switch (blocked) {
     case 'key':
-      return <>Paste {name}&apos;s key, or confirm you want to send without it.</>
+      return keyTick ? (
+        <>Paste {name}&apos;s key, or confirm you want to send without it.</>
+      ) : (
+        <>Paste {name}&apos;s key.</>
+      )
     case 'tip':
       return 'Loading the chain tip…'
     case 'coins-loading':
@@ -190,10 +211,14 @@ export default function ProposeView({
   const name =
     lender.path === 'directory' ? <bdi className='wrap-anywhere'>{lender.name}</bdi> : 'the lender'
   const hasTerms = lender.path === 'directory' || lender.entry?.hasTerms === true
-  // Without terms, what the lender's console will mark the proposal: it depends on whether the key
-  // has a verified directory entry.
+  // Without terms, what the lender's console will mark the proposal: it depends on what the
+  // directory holds of the key.
   const badgeWithoutTerms = consoleBadgeWithoutTerms(
-    lender.path === 'pasted' && lender.entry !== undefined,
+    lender.path === 'pasted' && lender.entry === undefined
+      ? lender.unverified
+        ? 'unverified'
+        : 'unlisted'
+      : 'listed',
   )
   const { principal, collateral } = pair
 
@@ -241,7 +266,12 @@ export default function ProposeView({
             {lender.path === 'directory' ? (
               lender.keyCheck
             ) : (
-              <PastedKeyPanel keyText={lender.keyText} entry={lender.entry} pair={pair} />
+              <PastedKeyPanel
+                keyText={lender.keyText}
+                entry={lender.entry}
+                unverified={lender.unverified === true}
+                pair={pair}
+              />
             )}
 
             {/* The key check stays outside the form: Enter in it must not send the proposal. */}
@@ -352,7 +382,7 @@ export default function ProposeView({
                 Lock collateral and send
               </UiButton>
               <p role='status' className='text-muted text-center text-sm empty:hidden'>
-                {blockedText(blocked, name)}
+                {blockedText(blocked, name, lender.path === 'directory' && lender.keyTick)}
               </p>
               <p className='text-muted text-center text-sm wrap-break-word'>
                 Until {name} accepts, you can cancel and take your collateral back.

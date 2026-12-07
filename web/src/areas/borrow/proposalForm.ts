@@ -158,25 +158,34 @@ export interface ProposalAmounts {
 /** The errors of the form's fields, and of its private message. */
 export type ProposalErrors = ProposalFormErrors & { message?: string }
 
+/** A field with nothing typed in it yet: empty, or spaces alone. */
+function isBlank(text: string): boolean {
+  return text.trim() === ''
+}
+
 /**
  * The error of each field of a form with no lender's terms to check against: the app-wide limits
  * alone, each field parsed by `proposalFormErrors`'s own parsers, with their messages. A principal
  * must be above zero and the term a whole number of days from 1 to `MAX_TERM_DAYS`; the collateral
- * and the APR need only parse.
+ * and the APR need only parse. Such a form opens empty, so a field with nothing typed in it yet
+ * has no error: the form makes no proposal until each is filled (`proposalOfForm`).
  */
 function appWideFormErrors(form: ProposalForm, pairInfo: TermsPair): ProposalFormErrors {
   const errors: ProposalFormErrors = {}
-  field(errors, 'principal', () => {
+  const check = (name: keyof ProposalForm, parse: () => unknown) => {
+    if (!isBlank(form[name])) field(errors, name, parse)
+  }
+  check('principal', () => {
     if (unitsFromDecimal(form.principal, pairInfo.principal.decimals) === 0n) {
       throw new RangeError('Enter an amount above zero.')
     }
   })
-  field(errors, 'days', () => {
+  check('days', () => {
     const days = parseWholeDays(form.days)
     if (days < 1 || days > MAX_TERM_DAYS) throw new RangeError(TERM_DAYS_ERROR)
   })
-  field(errors, 'collateral', () => unitsFromDecimal(form.collateral, pairInfo.collateral.decimals))
-  field(errors, 'aprPercent', () => parseAprBps(form.aprPercent))
+  check('collateral', () => unitsFromDecimal(form.collateral, pairInfo.collateral.decimals))
+  check('aprPercent', () => parseAprBps(form.aprPercent))
   return errors
 }
 
@@ -186,7 +195,8 @@ function appWideFormErrors(form: ProposalForm, pairInfo: TermsPair): ProposalFor
  * app-wide limits refuse; or that the creation cannot carry: a repayment above `u64::MAX`, or an
  * interest above 655.35 % of the principal, both on the APR, an amount outside the bounds of
  * proportional release (`offerBoundsErrors`), and a message longer than the terms carry
- * (`messageError`). An empty or blank message is none.
+ * (`messageError`). An empty or blank message is none. Without terms, a field left empty makes no
+ * proposal and no error.
  */
 export function proposalOfForm(
   wasm: FormWasm,
@@ -204,6 +214,8 @@ export function proposalOfForm(
     ...(messageRefused === null ? {} : { message: messageRefused }),
   }
   if (Object.keys(errors).length > 0) return { proposal: null, errors }
+  // Without terms, an empty field has no error: nothing to propose until each is filled.
+  if (pair === null && Object.values(form).some(isBlank)) return { proposal: null, errors }
 
   const principal = unitsFromDecimal(form.principal, pairInfo.principal.decimals)
   const collateral = unitsFromDecimal(form.collateral, pairInfo.collateral.decimals)
@@ -336,6 +348,29 @@ export function summaryFigures(
   return {
     repayment: coins(proposal.repayment),
     interest: coins(proposal.repayment - proposal.principal),
+    collateral: `${amountText(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
+  }
+}
+
+/**
+ * The principal and the collateral as What everyone else sees blurs them, each with its symbol: the
+ * proposal's, or while the form makes none, the figures as typed ("—" for an empty field).
+ */
+export function outsiderFigures(
+  proposal: Pick<ProposalAmounts, 'principal' | 'collateral'> | null,
+  form: Pick<ProposalForm, 'principal' | 'collateral'>,
+  pairInfo: TermsPair,
+): { principal: string; collateral: string } {
+  const { principal, collateral } = pairInfo
+  if (proposal === null) {
+    const typed = (text: string, symbol: string) => `${isBlank(text) ? '—' : text.trim()} ${symbol}`
+    return {
+      principal: typed(form.principal, principal.symbol),
+      collateral: typed(form.collateral, collateral.symbol),
+    }
+  }
+  return {
+    principal: `${amountText(proposal.principal, principal.decimals)} ${principal.symbol}`,
     collateral: `${amountText(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
   }
 }

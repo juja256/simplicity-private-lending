@@ -12,6 +12,8 @@ import { findPairTerms, type PairTermsInput, type TermsPair } from '@/privateLen
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
 import { normalizeHex } from '@/utils/hex'
 
+import { lendersPending } from './chooseLender'
+
 export const PAIR: TermsPair = {
   collateral: NETWORK_CONFIG.collateralAsset,
   principal: NETWORK_CONFIG.principalAsset,
@@ -55,6 +57,8 @@ export function useLenders(): {
    * for a key with no entry, or one that did not verify.
    */
   entryOf: (pubkey: string) => { name: string } | undefined
+  /** Whether the directory lists an entry of an x-only key that did not verify. */
+  isHidden: (pubkey: string) => boolean
 } {
   const { directory, lenders: verified, hiddenKeys, lookup } = useDirectory()
   const identity = useLendingKeyIdentity()
@@ -97,20 +101,19 @@ export function useLenders(): {
     [lookup],
   )
 
-  let pending: LendersPending | null = null
-  if (identity.isError) {
-    pending = { kind: 'identity-error', error: identity.error }
-  } else if (wasm.isError) {
-    pending = { kind: 'wasm-error', error: wasm.error }
-  } else if (directory.isError) {
-    pending = {
-      kind: 'directory-error',
-      error: directory.error,
-      retry: () => void directory.refetch(),
-    }
-  } else if (directory.isPending || ownKey === undefined || wasm.data === undefined) {
-    pending = { kind: 'loading' }
-  }
+  const isHidden = useCallback(
+    (pubkey: string) => hiddenKeys.includes(normalizeHex(pubkey)),
+    [hiddenKeys],
+  )
 
-  return { lenders, hiddenCount, ownKey, wasm: wasm.data, pending, entryOf }
+  const pending = lendersPending({
+    identityError: identity.error,
+    wasmError: wasm.error,
+    wasmLoaded: wasm.data !== undefined,
+    directory: { loaded: directory.data !== undefined, error: directory.error },
+    retryDirectory: () => void directory.refetch(),
+    ownKey,
+  })
+
+  return { lenders, hiddenCount, ownKey, wasm: wasm.data, pending, entryOf, isHidden }
 }

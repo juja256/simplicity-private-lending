@@ -1,6 +1,7 @@
 // Where a proposal may go, and what blocks sending it now (spec 5.4). The draft's key is always the
 // `sendTo` this gives: on path 1 the key check's, and only when it is the directory's key; on path
 // 2 the route's. This module is pure, so tests import it.
+import type { KeyCodec } from '@/privateLending/keyText'
 
 /** The first thing that keeps "Lock collateral and send" disabled. */
 export type ProposeBlock = 'key' | 'form' | 'tip' | 'coins-loading' | 'coins' | 'unsent'
@@ -46,4 +47,22 @@ export function proposeSend(input: ProposeSendInput): {
   const checked = input.keySendTo?.toLowerCase() ?? null
   const sendTo = input.path === 'pasted' ? entry : checked === entry ? entry : null
   return { sendTo, blocked: sendTo === null ? 'key' : blockAfterKey(input) }
+}
+
+/**
+ * The draft's lender: `sendTo`, the only key a proposal may go to, with its `lk1` text, and the
+ * name of the verified entry the page shows, if it has one. Only the name is read from `entry`:
+ * never its key, so the draft's key cannot come from a directory entry on its own.
+ */
+export function draftLender(
+  sendTo: string,
+  entry: { name?: string } | undefined,
+  codec: Pick<KeyCodec, 'encodeLendingKey'>,
+): { pubkey: string; keyText: string; name?: string } {
+  const name = entry?.name
+  return {
+    pubkey: sendTo,
+    keyText: codec.encodeLendingKey(sendTo),
+    ...(name === undefined ? {} : { name }),
+  }
 }

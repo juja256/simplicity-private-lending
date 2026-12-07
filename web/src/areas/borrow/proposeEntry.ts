@@ -22,6 +22,13 @@ export interface ProposeEntryInput {
   lenders: Lender[]
   /** The name of any verified directory entry of an x-only key, terms for the pair or not. */
   entryOf: (pubkey: string) => { name: string } | undefined
+  /** Whether the directory lists an entry of an x-only key that does not verify. */
+  isHidden: (pubkey: string) => boolean
+  /**
+   * The entry the creation dialog was opened on, while it is open; null or absent otherwise. It
+   * wins over everything else, so that no refetch redirects or unmounts a running creation.
+   */
+  opened?: OpenedEntry | null
 }
 
 export type ProposeEntry =
@@ -34,28 +41,53 @@ export type ProposeEntry =
   | { kind: 'directory'; lender: Lender }
   /**
    * Path 2: the route's key, with the name of its verified entry if it has one, and its terms for
-   * the pair if it published them.
+   * the pair if it published them; or `unverified` when its directory entry does not verify, so
+   * neither is used.
    */
-  | { kind: 'pasted'; pubkey: string; keyText: string; name?: string; pair?: PairTermsInput }
+  | {
+      kind: 'pasted'
+      pubkey: string
+      keyText: string
+      name?: string
+      pair?: PairTermsInput
+      unverified?: true
+    }
+
+/** An entry that opens the form: path 1 or path 2. */
+export type OpenedEntry = Extract<ProposeEntry, { kind: 'directory' | 'pasted' }>
 
 const back = (note: string): ProposeEntry => ({ kind: 'redirect', to: RoutePath.Borrow, note })
 
 /**
- * The badge the lender's console gives a proposal sent on path 2 without terms
- * (`checkAgainstTerms`, then `termsBadges`): "No terms published" for a key with no verified
- * directory entry, and "Pair you do not lend" for one whose verified entry has no terms for the
- * pair.
+ * What the directory holds of a key proposed to without terms: no entry (`unlisted`), a verified
+ * entry with no terms for the pair (`listed`), or an entry that does not verify (`unverified`).
  */
-export function consoleBadgeWithoutTerms(listed: boolean): string {
-  return listed ? 'Pair you do not lend' : 'No terms published'
+export type KeyListing = 'unlisted' | 'listed' | 'unverified'
+
+/**
+ * The badge the lender's console gives a proposal sent on path 2 without terms
+ * (`checkAgainstTerms`, then `termsBadges`): "No terms published" for a key with no directory
+ * entry, "Pair you do not lend" for one whose verified entry has no terms for the pair, and "Your
+ * terms do not verify" for one whose entry does not verify.
+ */
+export function consoleBadgeWithoutTerms(listing: KeyListing): string {
+  switch (listing) {
+    case 'unlisted':
+      return 'No terms published'
+    case 'listed':
+      return 'Pair you do not lend'
+    case 'unverified':
+      return 'Your terms do not verify'
+  }
 }
 
 /**
- * Where the route leads, in this order: the wasm and the route's key (an old link's 64 hex
- * characters redirect to the `lk1` form, keeping the marker); what is still loading or failed (a
- * directory that failed blocks both paths, as path 2 could not say which terms apply); the wallet's
- * own key; the marker, which opens path 1 for a listed lender and otherwise goes back to the list,
- * never to path 2; then path 2.
+ * Where the route leads, in this order: the entry an open creation dialog was opened on, kept
+ * until it closes; the wasm and the route's key (an old link's 64 hex characters redirect to the
+ * `lk1` form, keeping the marker); what is still loading or failed (a directory that failed blocks
+ * both paths, as path 2 could not say which terms apply); the wallet's own key; the marker, which
+ * opens path 1 for a listed lender and otherwise goes back to the list, never to path 2; then path
+ * 2. Once the dialog closes, a lender that left the directory meanwhile redirects.
  */
 export function proposeEntry({
   param,
@@ -65,7 +97,10 @@ export function proposeEntry({
   ownKey,
   lenders,
   entryOf,
+  isHidden,
+  opened,
 }: ProposeEntryInput): ProposeEntry {
+  if (opened) return opened
   if (codec === undefined) {
     // A wasm that failed to load is the codec missing too: say so rather than wait forever.
     return pending !== null && pending.kind !== 'loading'
@@ -106,5 +141,6 @@ export function proposeEntry({
     keyText,
     ...(name === undefined ? {} : { name }),
     ...(listed === undefined ? {} : { pair: listed.pair }),
+    ...(name === undefined && isHidden(pubkey) ? { unverified: true } : {}),
   }
 }

@@ -3,6 +3,8 @@
 import { borrowLenderPath } from '@/constants/routes'
 import { checkPastedKey, type KeyCodec } from '@/privateLending/keyText'
 
+import type { LendersPending } from './useLenders'
+
 /** Where Continue goes with a pasted key, or what to say under the field instead. */
 export type PastedKeyTarget = { kind: 'go'; to: string } | { kind: 'error'; message: string }
 
@@ -47,4 +49,38 @@ export function directoryCount(shown: number, hidden: number): string {
   const why = `hidden because ${hidden === 1 ? 'its' : 'their'} terms don't verify`
   if (shown === 0) return `${lenderCount(hidden)} ${why}`
   return `${lenderCount(shown)}, ${hidden === 1 ? 'one' : hidden} more ${why}`
+}
+
+/** What `useLenders` knows of the directory, the wallet's key and the loan rules. */
+export interface LendersPendingInput {
+  identityError: Error | null
+  wasmError: Error | null
+  wasmLoaded: boolean
+  /** The directory's query: whether it holds data, and its last error. */
+  directory: { loaded: boolean; error: Error | null }
+  retryDirectory: () => void
+  /** The wallet's own x-only key, lowercase; undefined until derived. */
+  ownKey: string | undefined
+}
+
+/**
+ * Why the lenders are not known yet, or null once they are. The directory failed only while it
+ * holds nothing: a refetch that failed (on window focus, or once the list is stale) keeps what was
+ * loaded, and the pages keep serving it, so a form, its key check and an open creation dialog stay.
+ */
+export function lendersPending({
+  identityError,
+  wasmError,
+  wasmLoaded,
+  directory,
+  retryDirectory,
+  ownKey,
+}: LendersPendingInput): LendersPending | null {
+  if (identityError !== null) return { kind: 'identity-error', error: identityError }
+  if (wasmError !== null) return { kind: 'wasm-error', error: wasmError }
+  if (!directory.loaded && directory.error !== null) {
+    return { kind: 'directory-error', error: directory.error, retry: retryDirectory }
+  }
+  if (!directory.loaded || ownKey === undefined || !wasmLoaded) return { kind: 'loading' }
+  return null
 }

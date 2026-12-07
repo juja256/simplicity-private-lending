@@ -1,19 +1,34 @@
 // Propose on the canvas's figures, with a static send panel. `/dev/borrow/propose` is path 1 with
 // the pasted key matching; `?empty`, `?different` and `?invalid` show the key check's other states.
 // `/dev/borrow/propose-key` is path 2 with a key that is not in the directory; `?entry` gives the
-// key a listed name with terms, and `?entry-without-terms` one without. `?blank` opens either form
-// empty, with no proposal to sum up.
-import { useState } from 'react'
+// key a listed name with terms, `?entry-without-terms` one without, and `?unverified` an entry that
+// does not verify. `?blank` opens either form empty, with no proposal to sum up. The hints, the
+// errors, the summary and what everyone else sees come from the page's rules (`proposalHints`,
+// `proposalOfForm`, `summaryFigures`, `outsiderFigures`) on the real wasm, as the page makes them.
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import {
+  dateAfterBlocks,
+  editProposalForm,
+  formatDay,
+  outsiderFigures,
+  type ProposalFormState,
+  proposalHints,
+  proposalOfForm,
+  summaryFigures,
+} from '@/areas/borrow/proposalForm'
+import { proposeSend } from '@/areas/borrow/proposeSend'
 import type { ProposeLender } from '@/areas/borrow/ProposeView'
-import ProposeView from '@/areas/borrow/ProposeView'
+import ProposeView, { ProposeSkeleton } from '@/areas/borrow/ProposeView'
 import KeyCheck from '@/components/KeyCheck'
 import type { KeyCheckEvent, KeyCheckInput, KeyCheckView } from '@/privateLending/keyCheck'
+import { type PairTermsInput, proposalExpiry } from '@/privateLending/lenderTerms'
 import type { ProposalForm } from '@/privateLending/proposalCheck'
+import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
 
-import { FIXTURE_PAIR } from '../lender/fixtures'
-import { FIXTURE_PROPOSE } from './fixtures'
+import { FIXTURE_PAIR as PAIR, FIXTURE_REVIEW } from '../lender/fixtures'
+import { FIXTURE_DIRECTORY, FIXTURE_PROPOSE } from './fixtures'
 
 const { directory, pasted } = FIXTURE_PROPOSE
 const EMPTY_FORM: ProposalForm = { principal: '', days: '', collateral: '', aprPercent: '' }
@@ -21,6 +36,11 @@ const EMPTY_FORM: ProposalForm = { principal: '', days: '', collateral: '', aprP
 const MISTYPED_KEY = `${directory.keyText.slice(0, -1)}q`
 /** The fixture's stand-in for the directory's key, where the check lets a proposal go. */
 const DIRECTORY_SEND_TO = 'directory'
+/** The tip and the time the fixture's proposal is seen at, as the page reads them. */
+const TIP = FIXTURE_REVIEW.tipHeight
+const NOW = FIXTURE_DIRECTORY.now
+/** Acme Capital's terms (path 1), and Northwind Bank's, the key's with `?entry` (path 2). */
+const [ACME_TERMS, NORTHWIND_TERMS] = FIXTURE_DIRECTORY.lenders.map(lender => lender.terms)
 
 /** What the key check shows for `input`, as `useKeyCheck` would, without the wasm. */
 function fixtureKeyView(input: KeyCheckInput): KeyCheckView {
@@ -33,25 +53,89 @@ function fixtureKeyView(input: KeyCheckInput): KeyCheckView {
   return { state: 'invalid', sendTo: null }
 }
 
-/** The fixture's form and message: the canvas's figures, or empty with `?blank`. */
-function useFixtureForm(figures: ProposalForm) {
+/** The loan rules, loaded once, as the page has them before it opens the form. */
+function useFixtureWasm(): PrivateLendingWasm | null {
+  const [wasm, setWasm] = useState<PrivateLendingWasm | null>(null)
+  useEffect(() => {
+    let live = true
+    void getPrivateLendingWasm().then(loaded => {
+      if (live) setWasm(loaded)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  return wasm
+}
+
+/**
+ * The form and message, and what the page shows of them under `pair` (null: no terms): the canvas's
+ * figures, or empty with `?blank`. Edits follow the page's rules (`editProposalForm`).
+ */
+function useFixtureForm(
+  wasm: PrivateLendingWasm,
+  pair: PairTermsInput | null,
+  figures: ProposalForm,
+) {
   const blank = useSearchParams()[0].has('blank')
-  const [form, setForm] = useState(blank ? EMPTY_FORM : figures)
+  const [state, setState] = useState<ProposalFormState>(() =>
+    blank
+      ? { form: EMPTY_FORM, typedCollateral: null }
+      : { form: figures, typedCollateral: figures.collateral },
+  )
   const [message, setMessage] = useState('')
+  const { form } = state
+  const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, form)
+  const toSend = proposalOfForm(wasm, pair, PAIR, form, message).proposal
   return {
-    blank,
-    form,
-    onFieldChange: (field: keyof ProposalForm, value: string) =>
-      setForm(current => ({ ...current, [field]: value })),
-    message,
-    onMessageChange: setMessage,
+    hasProposal: toSend !== null,
+    view: {
+      form,
+      onFieldChange: (field: keyof ProposalForm, value: string) =>
+        setState(current => editProposalForm(wasm, pair, PAIR, current, field, value)),
+      message,
+      onMessageChange: setMessage,
+      hints: proposalHints(wasm, pair, PAIR, form.principal),
+      errors,
+      summary:
+        proposal === null
+          ? null
+          : {
+              ...summaryFigures(proposal, PAIR),
+              repayBy: formatDay(
+                dateAfterBlocks(new Date(NOW), proposalExpiry(TIP, proposal.days) - TIP),
+              ),
+            },
+      outsider: outsiderFigures(proposal, form, PAIR),
+      coinProblem: null,
+      hasUnsentCreation: false,
+      onSend: () => undefined,
+    },
   }
 }
 
+/** What blocks sending, by the page's rule, with the fixture's coins and tip all ready. */
+function fixtureBlock(
+  path: 'directory' | 'pasted',
+  keySendTo: string | null,
+  hasProposal: boolean,
+) {
+  return proposeSend({
+    path,
+    keySendTo,
+    entryPubkey: DIRECTORY_SEND_TO,
+    hasProposal,
+    tipHeight: TIP,
+    coinsLoading: false,
+    coinProblem: null,
+    hasUnsentCreation: false,
+  }).blocked
+}
+
 /** Path 1: a proposal to Acme Capital, from its directory card. */
-export function ProposeFixture() {
+function DirectoryProposal({ wasm }: { wasm: PrivateLendingWasm }) {
   const [params] = useSearchParams()
-  const { blank, ...form } = useFixtureForm(directory.form)
+  const { hasProposal, view: form } = useFixtureForm(wasm, ACME_TERMS, directory.form)
   const [input, setInput] = useState<KeyCheckInput>(() => ({
     value: params.has('empty')
       ? ''
@@ -79,6 +163,7 @@ export function ProposeFixture() {
         path: 'directory',
         name: directory.name,
         keyText: directory.keyText,
+        keyTick: view.state === 'empty',
         keyCheck: (
           <KeyCheck
             lenderName={directory.name}
@@ -89,24 +174,16 @@ export function ProposeFixture() {
           />
         ),
       }}
-      pair={FIXTURE_PAIR}
+      pair={PAIR}
       {...form}
-      hints={directory.hints}
-      errors={null}
-      summary={blank ? null : directory.summary}
-      outsider={directory.outsider}
-      coinProblem={null}
-      hasUnsentCreation={false}
-      blocked={view.sendTo === null ? 'key' : blank ? 'form' : null}
-      onSend={() => undefined}
+      blocked={fixtureBlock('directory', view.sendTo, hasProposal)}
     />
   )
 }
 
 /** Path 2: a proposal to the key the borrower pasted, or a lender's link. */
-export function ProposeKeyFixture() {
+function PastedProposal({ wasm }: { wasm: PrivateLendingWasm }) {
   const [params] = useSearchParams()
-  const { blank, ...form } = useFixtureForm(pasted.form)
   const entry = params.has('entry')
     ? { name: 'Northwind Bank', hasTerms: true }
     : params.has('entry-without-terms')
@@ -116,21 +193,30 @@ export function ProposeKeyFixture() {
     path: 'pasted',
     keyText: pasted.keyText,
     ...(entry === undefined ? {} : { entry }),
+    ...(entry === undefined && params.has('unverified') ? { unverified: true } : {}),
   }
+  const { hasProposal, view: form } = useFixtureForm(
+    wasm,
+    entry?.hasTerms ? NORTHWIND_TERMS : null,
+    pasted.form,
+  )
 
   return (
     <ProposeView
       lender={lender}
-      pair={FIXTURE_PAIR}
+      pair={PAIR}
       {...form}
-      hints={entry?.hasTerms ? pasted.entryHints : pasted.hints}
-      errors={null}
-      summary={blank ? null : pasted.summary}
-      outsider={pasted.outsider}
-      coinProblem={null}
-      hasUnsentCreation={false}
-      blocked={blank ? 'form' : null}
-      onSend={() => undefined}
+      blocked={fixtureBlock('pasted', null, hasProposal)}
     />
   )
+}
+
+export function ProposeFixture() {
+  const wasm = useFixtureWasm()
+  return wasm === null ? <ProposeSkeleton /> : <DirectoryProposal wasm={wasm} />
+}
+
+export function ProposeKeyFixture() {
+  const wasm = useFixtureWasm()
+  return wasm === null ? <ProposeSkeleton /> : <PastedProposal wasm={wasm} />
 }
