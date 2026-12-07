@@ -12,10 +12,13 @@ import { UiButton } from '@/components/ui/UiButton'
 
 import { type BorrowerScreen, FIXTURE_PATHS, FIXTURE_WALLET, isBorrowerScreen } from './fixtures'
 import LendersFixture from './LendersFixture'
+import { ProposeFixture, ProposeKeyFixture } from './ProposeFixture'
 
 /** Each screen's view on the fixtures; a screen not listed shows a placeholder. */
 const SCREEN_VIEWS: Partial<Record<BorrowerScreen, ComponentType>> = {
   lenders: LendersFixture,
+  propose: ProposeFixture,
+  'propose-key': ProposeKeyFixture,
 }
 
 /** The step of each screen, as `borrowerStep` puts its route: Repay is a page of My loans. */

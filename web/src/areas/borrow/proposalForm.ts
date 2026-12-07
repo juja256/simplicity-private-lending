@@ -1,12 +1,16 @@
 // The borrower's proposal form as state: where it opens, how its collateral follows the principal,
-// and the proposal it makes once every field is within the lender's terms; with the words the
-// borrower app writes amounts, dates and ages in. This module is pure (no React, no
+// and the proposal it makes once every field is within the lender's terms, or within the app-wide
+// limits for a key with no published terms (`pair` null); with what each field hints and the
+// words the borrower app writes amounts, dates and ages in. This module is pure (no React, no
 // `import.meta.env`), so tests import it.
 import type { PairAsset } from '@/constants/resolve-network-config'
 import {
+  formatAprBps,
+  MAX_TERM_DAYS,
   type PairTermsInput,
   PERCENT_DECIMALS,
   type TermsPair,
+  U32_MAX,
   unitsFromDecimal,
   unitsToDecimal,
 } from '@/privateLending/lenderTerms'
@@ -60,13 +64,19 @@ function parsedUnits(text: string, decimals: number): bigint | undefined {
 
 /**
  * The form at the lender's minimums: the least principal, the shortest term, the least collateral
- * for that principal and the least APR.
+ * for that principal and the least APR. Without terms (`pair` null), every field opens empty.
  */
 export function openProposalForm(
   wasm: Pick<PrivateLendingWasm, 'minCollateral'>,
-  pair: PairTermsInput,
+  pair: PairTermsInput | null,
   pairInfo: TermsPair,
 ): ProposalFormState {
+  if (pair === null) {
+    return {
+      form: { principal: '', days: '', collateral: '', aprPercent: '' },
+      typedCollateral: null,
+    }
+  }
   const principal = BigInt(pair.min_principal)
   const collateral = leastCollateral(wasm, pair, principal)
   return {
@@ -108,11 +118,11 @@ function followingCollateral(
 /**
  * The form after the borrower typed `value` into `field`. When the principal or the term
  * changes, the collateral rises to the least for the principal, but never drops below what the
- * borrower typed into it.
+ * borrower typed into it. Without terms (`pair` null) there is no least: only the field changes.
  */
 export function editProposalForm(
   wasm: Pick<PrivateLendingWasm, 'minCollateral'>,
-  pair: PairTermsInput,
+  pair: PairTermsInput | null,
   pairInfo: TermsPair,
   state: ProposalFormState,
   field: keyof ProposalForm,
@@ -122,7 +132,7 @@ export function editProposalForm(
     return { form: { ...state.form, collateral: value }, typedCollateral: value }
   }
   const form = { ...state.form, [field]: value }
-  if (field === 'aprPercent') return { ...state, form }
+  if (field === 'aprPercent' || pair === null) return { ...state, form }
   return {
     ...state,
     form: { ...form, collateral: followingCollateral(wasm, pair, pairInfo, state, form.principal) },
@@ -144,15 +154,66 @@ export interface ProposalAmounts {
 /** The errors of the form's fields, and of its private message. */
 export type ProposalErrors = ProposalFormErrors & { message?: string }
 
+/** Runs `parse`, putting its `RangeError` message in `errors[name]`. */
+function checkField(errors: ProposalFormErrors, name: keyof ProposalForm, parse: () => void): void {
+  try {
+    parse()
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    errors[name] = error.message
+  }
+}
+
+/**
+ * The error of each field of a form with no lender's terms to check against: the app-wide limits
+ * alone, each field parsed as `proposalFormErrors` parses it, with its messages for a malformed
+ * number. A principal must be above zero and the term a whole number of days from 1 to
+ * `MAX_TERM_DAYS`; the collateral and the APR need only parse.
+ */
+function appWideFormErrors(form: ProposalForm, pairInfo: TermsPair): ProposalFormErrors {
+  const errors: ProposalFormErrors = {}
+  checkField(errors, 'principal', () => {
+    if (unitsFromDecimal(form.principal, pairInfo.principal.decimals) === 0n) {
+      throw new RangeError('Enter an amount above zero.')
+    }
+  })
+  checkField(errors, 'days', () => {
+    const text = form.days.trim()
+    if (!/^\d+$/.test(text)) throw new RangeError('Enter a whole number of days.')
+    const days = Number(text)
+    if (days < 1 || days > MAX_TERM_DAYS) {
+      throw new RangeError(
+        `Enter a whole number of days, 1 to ${MAX_TERM_DAYS.toLocaleString('en-US')}.`,
+      )
+    }
+  })
+  checkField(errors, 'collateral', () => {
+    unitsFromDecimal(form.collateral, pairInfo.collateral.decimals)
+  })
+  checkField(errors, 'aprPercent', () => {
+    let bps: bigint
+    try {
+      bps = unitsFromDecimal(form.aprPercent, PERCENT_DECIMALS)
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      throw new RangeError('Enter the APR as a percent, such as 6 or 6.25.')
+    }
+    if (bps > BigInt(U32_MAX)) throw new RangeError('The APR is too large.')
+  })
+  return errors
+}
+
 /**
  * The proposal of the form with the private message `messageText`, or the error of each field that
- * the lender's `pair` refuses (`proposalFormErrors`), or that the creation cannot carry: a
- * repayment above `u64::MAX`, or an interest above 655.35 % of the principal, both on the APR, and
- * a message longer than the terms carry (`messageError`). An empty or blank message is none.
+ * the lender's `pair` refuses (`proposalFormErrors`), or, without terms (`pair` null), that the
+ * app-wide limits refuse; or that the creation cannot carry: a repayment above `u64::MAX`, or an
+ * interest above 655.35 % of the principal, both on the APR, an amount outside the bounds of
+ * proportional release (`offerBoundsErrors`), and a message longer than the terms carry
+ * (`messageError`). An empty or blank message is none.
  */
 export function proposalOfForm(
   wasm: FormWasm,
-  pair: PairTermsInput,
+  pair: PairTermsInput | null,
   pairInfo: TermsPair,
   form: ProposalForm,
   messageText?: string,
@@ -160,7 +221,9 @@ export function proposalOfForm(
   const message = messageToSend(messageText)
   const messageRefused = message === undefined ? null : messageError(message, 'creation')
   const errors: ProposalErrors = {
-    ...proposalFormErrors(wasm, pair, pairInfo, form),
+    ...(pair === null
+      ? appWideFormErrors(form, pairInfo)
+      : proposalFormErrors(wasm, pair, pairInfo, form)),
     ...(messageRefused === null ? {} : { message: messageRefused }),
   }
   if (Object.keys(errors).length > 0) return { proposal: null, errors }
@@ -239,6 +302,70 @@ export function offerBoundsErrors(
     }
   }
   return { principal: 'A lender cannot accept these amounts.' }
+}
+
+/** `low to high`, or one figure when they are equal. */
+function range(low: string, high: string): string {
+  return low === high ? low : `${low} to ${high}`
+}
+
+/** `low to high days`, grouped, such as `"1 to 3,650 days"`. */
+function dayRange(low: number, high: number): string {
+  const unit = high === 1 ? 'day' : 'days'
+  return `${range(low.toLocaleString('en-US'), high.toLocaleString('en-US'))} ${unit}`
+}
+
+/**
+ * What each field says under it while it has no error: the lender's limits from `pair`, the
+ * collateral's least for the principal typed (`principalText`), or none while there is no
+ * principal or no least that can exist. Without terms (`pair` null), only the term's app-wide
+ * limit.
+ */
+export function proposalHints(
+  wasm: Pick<PrivateLendingWasm, 'minCollateral'>,
+  pair: PairTermsInput | null,
+  pairInfo: TermsPair,
+  principalText: string,
+): Record<keyof ProposalForm, string | null> {
+  if (pair === null) {
+    return {
+      principal: null,
+      days: dayRange(1, MAX_TERM_DAYS),
+      collateral: null,
+      aprPercent: null,
+    }
+  }
+  const { principal: principalAsset, collateral: collateralAsset } = pairInfo
+  const principal = parsedUnits(principalText, principalAsset.decimals)
+  const least = principal === undefined ? undefined : leastCollateral(wasm, pair, principal)
+  const low = amountText(BigInt(pair.min_principal), principalAsset.decimals)
+  const high = amountText(BigInt(pair.max_principal), principalAsset.decimals)
+  return {
+    principal: `${range(low, high)} ${principalAsset.symbol}`,
+    days: dayRange(pair.min_term_days, pair.max_term_days),
+    collateral:
+      least === undefined
+        ? null
+        : `At least ${amountText(least, collateralAsset.decimals)} ${collateralAsset.symbol} for this amount`,
+    aprPercent: `At least ${formatAprBps(pair.min_apr_bps)}`,
+  }
+}
+
+/**
+ * The figures of the summary's sentences: the full repayment and the interest with cents, and the
+ * collateral, each with its symbol.
+ */
+export function summaryFigures(
+  proposal: ProposalAmounts,
+  pairInfo: TermsPair,
+): { repayment: string; interest: string; collateral: string } {
+  const { principal, collateral } = pairInfo
+  const coins = (units: bigint) => `${amountText(units, principal.decimals, 2)} ${principal.symbol}`
+  return {
+    repayment: coins(proposal.repayment),
+    interest: coins(proposal.repayment - proposal.principal),
+    collateral: `${amountText(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
+  }
 }
 
 /**

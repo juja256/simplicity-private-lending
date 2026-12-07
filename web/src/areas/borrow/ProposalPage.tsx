@@ -1,22 +1,17 @@
-import { type FormEvent, type ReactNode, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { type ReactNode, useState } from 'react'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
-import LendingKey from '@/components/LendingKey'
-import MessageField from '@/components/MessageField'
+import KeyCheck from '@/components/KeyCheck'
 import CreatePrivateOfferModal, {
   type PrivateOfferDraft,
 } from '@/components/modals/private/CreatePrivateOfferModal'
-import Notice from '@/components/Notice'
-import { UiButton } from '@/components/ui/UiButton'
-import { UiTextField } from '@/components/ui/UiTextField'
-import { borrowLenderPath, RoutePath } from '@/constants/routes'
+import { borrowLenderPath, isFromDirectory, RoutePath } from '@/constants/routes'
 import { useFeeRateSatPerKvb } from '@/hooks/useFeeRate'
+import { useKeyCheck } from '@/hooks/useKeyCheck'
 import { useKeyedModal } from '@/hooks/useKeyedModal'
 import { type PolicyAssetUtxo, usePolicyAssetUtxos } from '@/hooks/usePolicyAssetUtxos'
-import { parseRouteKey } from '@/privateLending/keyText'
-import { formatAprBps, proposalExpiry, unitsFromDecimal } from '@/privateLending/lenderTerms'
-import type { ProposalForm } from '@/privateLending/proposalCheck'
+import { type PairTermsInput, proposalExpiry } from '@/privateLending/lenderTerms'
 import { pickCreationCoins } from '@/privateLending/wallet'
 import type { PrivateLendingWasm } from '@/privateLending/wasm'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
@@ -26,65 +21,18 @@ import {
   amountText,
   dateAfterBlocks,
   editProposalForm,
+  formatDay,
   openProposalForm,
+  proposalHints,
   proposalOfForm,
+  summaryFigures,
 } from './proposalForm'
-import ProposalSummary from './ProposalSummary'
+import { type ProposeEntry, proposeEntry } from './proposeEntry'
+import { proposeSend } from './proposeSend'
+import ProposeView, { type ProposeLender, ProposePending, ProposeSkeleton } from './ProposeView'
 import { type Lender, PAIR, useLenders } from './useLenders'
 
 const { principal: PRINCIPAL, collateral: COLLATERAL } = PAIR
-
-/** Principal base units as grouped coins with at least 2 decimals and the symbol. */
-function principalText(units: bigint): string {
-  return `${amountText(units, PRINCIPAL.decimals, 2)} ${PRINCIPAL.symbol}`
-}
-
-/** `low to high`, or one figure when they are equal. */
-function range(low: string, high: string): string {
-  return low === high ? low : `${low} to ${high}`
-}
-
-/** An amount and its unit, kept on one line. */
-function Amount({ children }: { children: ReactNode }) {
-  return <span className='whitespace-nowrap'>{children}</span>
-}
-
-/** What each field says of the lender's terms while it has no error. */
-function fieldHints(
-  lender: Lender,
-  wasm: PrivateLendingWasm,
-  principalText: string,
-): Record<keyof ProposalForm, ReactNode> {
-  const { pair } = lender
-  let leastCollateral: ReactNode
-  try {
-    const principal = unitsFromDecimal(principalText, PRINCIPAL.decimals)
-    const least = wasm.minCollateral(principal, BigInt(pair.max_principal_per_collateral))
-    const coins = `${amountText(least, COLLATERAL.decimals)} ${COLLATERAL.symbol}`
-    leastCollateral = (
-      <>
-        At least <Amount>{coins}</Amount> for this principal.
-      </>
-    )
-  } catch {
-    // No principal yet, or no least collateral that can exist: the field's error says which.
-  }
-  const low = amountText(BigInt(pair.min_principal), PRINCIPAL.decimals)
-  const high = amountText(BigInt(pair.max_principal), PRINCIPAL.decimals)
-  return {
-    principal: (
-      <>
-        {low === high ? null : `${low} to `}
-        <Amount>{`${high} ${PRINCIPAL.symbol}`}</Amount>.
-      </>
-    ),
-    days: `${range(String(pair.min_term_days), String(pair.max_term_days))} ${
-      pair.max_term_days === 1 ? 'day' : 'days'
-    }.`,
-    collateral: leastCollateral,
-    aprPercent: `At least ${formatAprBps(pair.min_apr_bps)}.`,
-  }
-}
 
 /** Why the wallet's coins cannot pay `collateral` and the fee, or null when they can. */
 function creationCoinsProblem(
@@ -100,28 +48,26 @@ function creationCoinsProblem(
   }
 }
 
-const FIELDS: {
-  field: keyof ProposalForm
-  label: string
-  unit: string
-  inputMode: 'decimal' | 'numeric'
-}[] = [
-  { field: 'principal', label: 'Principal', unit: PRINCIPAL.symbol, inputMode: 'decimal' },
-  { field: 'days', label: 'Term', unit: 'days', inputMode: 'numeric' },
-  { field: 'collateral', label: 'Collateral', unit: COLLATERAL.symbol, inputMode: 'decimal' },
-  { field: 'aprPercent', label: 'APR', unit: '%', inputMode: 'decimal' },
-]
+/** The figures typed, as What everyone else sees blurs them. */
+function typedAmount(text: string, symbol: string): string {
+  return `${text.trim() === '' ? '—' : text.trim()} ${symbol}`
+}
 
-interface ProposalFormViewProps {
-  lender: Lender
+interface ProposalFormPageProps {
   wasm: PrivateLendingWasm
+  /** Path 1's lender, with the key check's slot and where it allows a send; or path 2's key. */
+  target:
+    | { path: 'directory'; lender: Lender; keySendTo: string | null; keyCheck: ReactNode }
+    | { path: 'pasted'; entry: Extract<ProposeEntry, { kind: 'pasted' }> }
 }
 
 /**
- * The proposal to one lender: it opens at the lender's minimums and is sent only within its
- * terms. The coins are picked again, after a wallet sync, when the proposal is built.
+ * The proposal to one key: the form within the lender's terms, or within the app-wide limits for
+ * a key without terms, and the send panel. Where the proposal goes is `proposeSend`'s `sendTo`
+ * alone: on path 1 the key the check allowed, on path 2 the route's. The coins are picked again,
+ * after a wallet sync, when the proposal is built.
  */
-function ProposalFormView({ lender, wasm }: ProposalFormViewProps) {
+function ProposalFormPage({ wasm, target }: ProposalFormPageProps) {
   const navigate = useNavigate()
   const { data: tipHeight, dataUpdatedAt: tipReadAt } = useBlockHeight()
   const { utxos: coins, isLoading: coinsLoading } = usePolicyAssetUtxos(true)
@@ -130,37 +76,50 @@ function ProposalFormView({ lender, wasm }: ProposalFormViewProps) {
   const { modal, isOpen, open, close } = useKeyedModal<PrivateOfferDraft>()
   const [openedAt] = useState(() => Date.now())
 
-  const [state, setState] = useState(() => openProposalForm(wasm, lender.pair, PAIR))
+  const directory = target.path === 'directory'
+  const pair: PairTermsInput | null = directory ? target.lender.pair : (target.entry.pair ?? null)
+  const entryPubkey = directory ? target.lender.pubkey : target.entry.pubkey
+  // The name the draft carries, from the verified entry: path 1's lender, or path 2's entry.
+  const draftName = directory ? target.lender.name : target.entry.name
+
+  const [state, setState] = useState(() => openProposalForm(wasm, pair, PAIR))
   const [message, setMessage] = useState('')
   const { form } = state
   // The page shows what the fields make; the message field shows its own error, and a message
   // that does not fit leaves nothing to send.
-  const { proposal, errors } = proposalOfForm(wasm, lender.pair, PAIR, form)
-  const toSend = proposalOfForm(wasm, lender.pair, PAIR, form, message).proposal
-  const hints = fieldHints(lender, wasm, form.principal)
+  const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, form)
+  const toSend = proposalOfForm(wasm, pair, PAIR, form, message).proposal
 
   // Advisory only: the build syncs the wallet and picks the coins again.
   const coinProblem = coinsLoading
     ? null
     : creationCoinsProblem(coins, proposal?.collateral ?? 1n, feeRate)
-
   // A signed creation that was not broadcast must be sent or discarded first: a new build could
   // spend the same coins.
   const hasUnsentCreation = privateTxs.some(
     record => record.kind === 'private_create_offer' && record.broadcastStatus === 'built',
   )
 
-  const canSend =
-    toSend !== null && tipHeight > 0 && !hasUnsentCreation && !coinsLoading && coinProblem === null
-  // Why sending waits, when no other notice on the page says why.
-  const loadingNote =
-    tipHeight === 0 ? 'Loading the chain tip…' : coinsLoading ? 'Loading your coins…' : null
+  const { sendTo, blocked } = proposeSend({
+    path: target.path,
+    keySendTo: directory ? target.keySendTo : null,
+    entryPubkey,
+    hasProposal: toSend !== null,
+    tipHeight,
+    coinsLoading,
+    coinProblem,
+    hasUnsentCreation,
+  })
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    if (!canSend || toSend === null) return
+  const send = () => {
+    if (blocked !== null || sendTo === null || toSend === null) return
     open({
-      lender: { pubkey: lender.pubkey, keyText: lender.keyText, name: lender.name },
+      // Only where the gate allows: never a key read from the directory on its own.
+      lender: {
+        pubkey: sendTo,
+        keyText: wasm.encodeLendingKey(sendTo),
+        ...(draftName === undefined ? {} : { name: draftName }),
+      },
       collateralAmount: toSend.collateral,
       principalAmount: toSend.principal,
       repaymentAmount: toSend.repayment,
@@ -172,97 +131,63 @@ function ProposalFormView({ lender, wasm }: ProposalFormViewProps) {
 
   // The term ends at the expiry the proposal would get now: the days and the margin after the tip,
   // counted from when the tip was read (every 30 s), or from when the page opened until then.
-  const days = proposal?.days ?? lender.pair.min_term_days
-  const repayBy = dateAfterBlocks(
-    new Date(tipReadAt > 0 ? tipReadAt : openedAt),
-    proposalExpiry(tipHeight, days) - tipHeight,
-  )
+  const repayBy =
+    proposal === null
+      ? null
+      : dateAfterBlocks(
+          new Date(tipReadAt > 0 ? tipReadAt : openedAt),
+          proposalExpiry(tipHeight, proposal.days) - tipHeight,
+        )
+
+  const lender: ProposeLender = directory
+    ? {
+        path: 'directory',
+        name: target.lender.name,
+        keyText: target.lender.keyText,
+        keyCheck: target.keyCheck,
+      }
+    : {
+        path: 'pasted',
+        keyText: target.entry.keyText,
+        ...(target.entry.name === undefined
+          ? {}
+          : { entry: { name: target.entry.name, hasTerms: target.entry.pair !== undefined } }),
+      }
 
   return (
     <>
-      <form className='flex flex-col gap-8' onSubmit={submit}>
-        <section aria-labelledby='proposal-loan' className='flex flex-col gap-4'>
-          <h2 id='proposal-loan' className='text-foreground text-sm font-semibold'>
-            Your loan
-          </h2>
-          <div className='grid gap-4 sm:grid-cols-2'>
-            {FIELDS.map(({ field, label, unit, inputMode }) => (
-              <UiTextField
-                key={field}
-                label={label}
-                inputMode={inputMode}
-                autoComplete='off'
-                value={form[field]}
-                onChange={value =>
-                  setState(state => editProposalForm(wasm, lender.pair, PAIR, state, field, value))
-                }
-                endContent={unit}
-                description={hints[field]}
-                errorMessage={errors?.[field]}
-              />
-            ))}
-          </div>
-        </section>
-
-        <section aria-labelledby='proposal-repayment' className='flex flex-col gap-2'>
-          <h2 id='proposal-repayment' className='text-foreground text-sm font-semibold'>
-            Repayment
-          </h2>
-          <dl className='grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm'>
-            <dt className='text-muted'>You repay</dt>
-            <dd className='text-foreground text-right whitespace-nowrap tabular-nums'>
-              {proposal === null ? '—' : principalText(proposal.repayment)}
-            </dd>
-            <dt className='text-muted'>Interest</dt>
-            <dd className='text-foreground text-right whitespace-nowrap tabular-nums'>
-              {proposal === null ? '—' : principalText(proposal.repayment - proposal.principal)}
-            </dd>
-          </dl>
-          <p className='text-muted text-xs'>
-            The principal with the interest at your APR over the term.
-          </p>
-        </section>
-
-        <section aria-labelledby='proposal-message' className='flex flex-col gap-2'>
-          <h2 id='proposal-message' className='text-foreground text-sm font-semibold'>
-            Message
-          </h2>
-          <MessageField channel='creation' value={message} onChange={setMessage} />
-          <p className='text-muted text-xs'>
-            Only you and <bdi>{lender.name}</bdi> can read it. It is not part of the loan&apos;s
-            terms, and nothing enforces it.
-          </p>
-        </section>
-
-        <ProposalSummary lenderName={lender.name} proposal={proposal} repayBy={repayBy} />
-
-        {coinProblem && <Notice>{coinProblem}</Notice>}
-        {hasUnsentCreation && (
-          <Notice>
-            A proposal you signed was not sent. Send it again or discard it in{' '}
-            <Link to={RoutePath.BorrowLoans} className='underline'>
-              My loans
-            </Link>{' '}
-            before you make another: a new proposal could spend the same coins.
-          </Notice>
-        )}
-
-        <div className='flex flex-col gap-2'>
-          <UiButton
-            type='submit'
-            variant='primary'
-            className='self-stretch sm:self-start'
-            isDisabled={!canSend}
-          >
-            Lock collateral and send
-          </UiButton>
-          {loadingNote && (
-            <p role='status' className='text-muted text-sm'>
-              {loadingNote}
-            </p>
-          )}
-        </div>
-      </form>
+      <ProposeView
+        lender={lender}
+        pair={PAIR}
+        form={form}
+        hints={proposalHints(wasm, pair, PAIR, form.principal)}
+        errors={errors}
+        onFieldChange={(field, value) =>
+          setState(state => editProposalForm(wasm, pair, PAIR, state, field, value))
+        }
+        message={message}
+        onMessageChange={setMessage}
+        summary={
+          proposal === null || repayBy === null
+            ? null
+            : { ...summaryFigures(proposal, PAIR), repayBy: formatDay(repayBy) }
+        }
+        outsider={
+          proposal === null
+            ? {
+                principal: typedAmount(form.principal, PRINCIPAL.symbol),
+                collateral: typedAmount(form.collateral, COLLATERAL.symbol),
+              }
+            : {
+                principal: `${amountText(proposal.principal, PRINCIPAL.decimals)} ${PRINCIPAL.symbol}`,
+                collateral: `${amountText(proposal.collateral, COLLATERAL.decimals)} ${COLLATERAL.symbol}`,
+              }
+        }
+        coinProblem={coinProblem}
+        hasUnsentCreation={hasUnsentCreation}
+        blocked={blocked}
+        onSend={send}
+      />
 
       {modal !== null && (
         <CreatePrivateOfferModal
@@ -270,7 +195,7 @@ function ProposalFormView({ lender, wasm }: ProposalFormViewProps) {
           isOpen={isOpen}
           draft={modal.request}
           onClose={close}
-          onCreated={() => navigate(RoutePath.BorrowLoans)}
+          onCreated={() => void navigate(RoutePath.BorrowLoans)}
         />
       )}
     </>
@@ -278,64 +203,97 @@ function ProposalFormView({ lender, wasm }: ProposalFormViewProps) {
 }
 
 /**
- * The borrower's proposal to the lender of the route's key, its `lk1` text. An old link's 64 hex
- * characters redirect to the `lk1` form. A key that is not valid, that is not a listed lender with
- * verified terms for the pair, or that is the session's own key goes back to the lender list with
- * a note.
+ * Path 1: the key check against the listed lender's key, whose `sendTo` is the only key a
+ * proposal may go to. The hook lives here, so it runs only on path 1. "Propose to the key you
+ * pasted instead" opens path 2 with that key, unmarked.
+ */
+function DirectoryProposal({
+  wasm,
+  lender,
+  ownKey,
+}: {
+  wasm: PrivateLendingWasm
+  lender: Lender
+  ownKey: string | undefined
+}) {
+  const navigate = useNavigate()
+  const { input, dispatch, view } = useKeyCheck({
+    expectedPubkey: lender.pubkey,
+    ownPubkey: ownKey,
+    codec: wasm,
+  })
+  return (
+    <ProposalFormPage
+      wasm={wasm}
+      target={{
+        path: 'directory',
+        lender,
+        keySendTo: view.sendTo,
+        keyCheck: (
+          <KeyCheck
+            lenderName={lender.name}
+            input={input}
+            view={view}
+            onInput={dispatch}
+            onProposeToPasted={keyText => void navigate(borrowLenderPath(keyText))}
+          />
+        ),
+      }}
+    />
+  )
+}
+
+/**
+ * The borrower's proposal to the route's key (spec 5.4), its `lk1` text: path 1 when a directory
+ * card marked it, with the key check; path 2 otherwise, a pasted key or a lender's link. An old
+ * link's 64 hex characters redirect to the `lk1` form; a key that is not valid, the wallet's own,
+ * or marked but no longer a listed lender goes back to the lender list with a note. Each lender
+ * and path gets a fresh form and key check: nothing typed or ticked carries over.
  */
 export default function ProposalPage() {
   const { lenderKey = '' } = useParams()
-  const { lenders, ownKey, wasm, pending } = useLenders()
-  // Read once the wasm has loaded: it decides what is a key.
-  const route = wasm === undefined ? undefined : parseRouteKey(lenderKey, wasm)
-  const key = route?.kind === 'key' ? route.pubkey : undefined
-  const lender = key === undefined ? undefined : lenders.find(listed => listed.pubkey === key)
+  const [searchParams] = useSearchParams()
+  const { lenders, ownKey, wasm, pending, entryOf } = useLenders()
+  const entry = proposeEntry({
+    param: lenderKey,
+    fromDirectory: isFromDirectory(searchParams),
+    codec: wasm,
+    pending,
+    ownKey,
+    lenders,
+    entryOf,
+  })
 
-  if (route?.kind === 'legacy-hex') {
-    return <Navigate replace to={borrowLenderPath(route.keyText)} />
-  }
-  if (route?.kind === 'invalid') {
-    const state: ChooseLenderState = {
-      note: "That isn't a valid lending key. Choose a lender below.",
+  switch (entry.kind) {
+    case 'loading':
+      return <ProposeSkeleton />
+    case 'pending':
+      return <ProposePending alert={<LendersPendingView pending={entry.pending} />} />
+    case 'redirect': {
+      const state: ChooseLenderState | undefined =
+        entry.note === undefined ? undefined : { note: entry.note }
+      return <Navigate replace to={entry.to} state={state} />
     }
-    return <Navigate to={RoutePath.Borrow} replace state={state} />
-  }
-  if (pending === null && lender === undefined) {
-    const state: ChooseLenderState = {
-      note:
-        key === ownKey
-          ? 'That key is your own: you cannot borrow from yourself. Choose a lender below.'
-          : `That lender is not listed with verified terms for ${PRINCIPAL.symbol} against ` +
-            `${COLLATERAL.symbol}. Choose a lender below.`,
-    }
-    return <Navigate to={RoutePath.Borrow} replace state={state} />
-  }
-
-  return (
-    <div className='flex flex-col gap-6'>
-      <header className='flex min-w-0 flex-col gap-1'>
-        <h1 className='text-foreground text-2xl font-semibold wrap-break-word'>
-          {lender ? (
-            <>
-              Your proposal to <bdi>{lender.name}</bdi>
-            </>
-          ) : (
-            'Your proposal'
-          )}
-        </h1>
-        {lender && (
-          <p className='text-muted flex flex-wrap items-baseline gap-x-2 text-xs'>
-            Lender key
-            <LendingKey keyText={lender.keyText} />
-          </p>
-        )}
-      </header>
-
-      {pending !== null ? (
-        <LendersPendingView pending={pending} />
+    case 'directory':
+      return wasm === undefined ? (
+        <ProposeSkeleton />
       ) : (
-        lender && wasm && <ProposalFormView key={lender.pubkey} lender={lender} wasm={wasm} />
-      )}
-    </div>
-  )
+        <DirectoryProposal
+          key={`directory:${entry.lender.pubkey}`}
+          wasm={wasm}
+          lender={entry.lender}
+          ownKey={ownKey}
+        />
+      )
+    case 'pasted':
+      return wasm === undefined ? (
+        <ProposeSkeleton />
+      ) : (
+        <ProposalFormPage
+          key={`pasted:${entry.pubkey}`}
+          wasm={wasm}
+          target={{ path: 'pasted', entry }}
+        />
+      )
+  }
 }

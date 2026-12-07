@@ -1,4 +1,5 @@
 import { Description, FieldError, Label, TextArea, TextField } from '@heroui/react'
+import type { ReactNode } from 'react'
 
 import {
   MESSAGE_LIMITS,
@@ -12,8 +13,11 @@ interface MessageFieldProps {
   channel: MessageChannel
   value: string
   onChange: (value: string) => void
-  /** The field's label: `'Private message (optional)'` unless the page names it otherwise. */
-  label?: string
+  /**
+   * The field's label: `'Private message (optional)'` unless the page names it otherwise, such as
+   * with the lender's name in `<bdi>`.
+   */
+  label?: ReactNode
 }
 
 /**

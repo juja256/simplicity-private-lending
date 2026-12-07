@@ -29,7 +29,8 @@ export default function KeyCheck({
   const id = useId()
   const inputId = `${id}-input`
   const messageId = `${id}-message`
-  const name = <bdi>{lenderName}</bdi>
+  // A long name with no spaces wraps rather than widening the page.
+  const name = <bdi className='wrap-anywhere'>{lenderName}</bdi>
 
   return (
     <section className='surface-night flex flex-col gap-2.5 rounded-3xl p-[22px]'>
@@ -55,17 +56,19 @@ export default function KeyCheck({
           </p>
         ) : view.state === 'empty' ? (
           <p className='warning-box rounded-xl p-3'>
-            Anyone can publish the name {name}. If this isn&apos;t {name}&apos;s key, someone else
-            will read your proposal and could accept it.
+            <strong>You haven&apos;t checked this key.</strong> Anyone can publish the name {name}.
+            If this isn&apos;t {name}&apos;s key, someone else will read your proposal and could
+            accept it.
           </p>
         ) : view.state === 'different' ? (
           <p className='warning-box rounded-xl p-3'>
-            <strong>This is a different key.</strong> Don&apos;t propose here.
+            <strong>This is a different key.</strong> The directory&apos;s {name} uses another key.
+            Don&apos;t send this proposal to it.
           </p>
         ) : view.state === 'invalid' ? (
           <p className='warning-box rounded-xl p-3'>
-            <strong>Not a valid lending key.</strong> A character is probably wrong: check it
-            against the key {name} gave you.
+            <strong>This isn&apos;t a valid lending key:</strong> a character is probably wrong.
+            Copy it again from {name}&apos;s message.
           </p>
         ) : (
           <p className='warning-box rounded-xl p-3'>

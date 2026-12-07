@@ -6,7 +6,12 @@ import {
   proposalExpiry,
   type TermsPair,
 } from '@/privateLending/lenderTerms'
-import { proposalFormErrors, proposalLimits } from '@/privateLending/proposalCheck'
+import {
+  type ProposalForm,
+  proposalFormErrors,
+  proposalLimits,
+  repaymentAt,
+} from '@/privateLending/proposalCheck'
 import { wasm } from '@/test/wasm'
 
 import {
@@ -18,7 +23,9 @@ import {
   offerBoundsErrors,
   openProposalForm,
   type ProposalFormState,
+  proposalHints,
   proposalOfForm,
+  summaryFigures,
   timeAgo,
 } from './proposalForm'
 
@@ -218,6 +225,107 @@ describe('proposalOfForm', () => {
       },
     })
   })
+})
+
+// Review focus 3: a key with no published terms takes any figures within the app-wide limits, and
+// each field refuses what no lender could accept.
+describe('without published terms', () => {
+  it('opens empty', () => {
+    expect(openProposalForm(wasm, null, PAIR_INFO).form).toEqual({
+      principal: '',
+      days: '',
+      collateral: '',
+      aprPercent: '',
+    })
+  })
+
+  it('leaves the collateral as typed when the principal changes', () => {
+    const editNoTerms = (
+      state: ProposalFormState,
+      field: keyof ProposalFormState['form'],
+      value: string,
+    ) => editProposalForm(wasm, null, PAIR_INFO, state, field, value)
+    let state = openProposalForm(wasm, null, PAIR_INFO)
+    state = editNoTerms(state, 'principal', '5000')
+    expect(state.form).toMatchObject({ principal: '5000', collateral: '' })
+    state = editNoTerms(state, 'collateral', '0.085')
+    state = editNoTerms(state, 'principal', '20000')
+    state = editNoTerms(state, 'days', '90')
+    expect(state.form).toEqual({
+      principal: '20000',
+      days: '90',
+      collateral: '0.085',
+      aprPercent: '',
+    })
+  })
+
+  it('keeps the app-wide limits, and only those', () => {
+    const errors = (form: ProposalForm) => proposalOfForm(wasm, null, PAIR_INFO, form).errors
+    const ok = { principal: '5000', days: '90', collateral: '0.085', aprPercent: '7' }
+    expect(proposalOfForm(wasm, null, PAIR_INFO, ok).proposal).toMatchObject({
+      principal: 500_000_000_000n,
+      collateral: 8_500_000n,
+      days: 90,
+      aprBps: 700,
+      repayment: repaymentAt(wasm, 500_000_000_000n, 700, 90),
+    })
+    expect(errors({ ...ok, principal: '0' })?.principal).toBe('Enter an amount above zero.')
+    expect(errors({ ...ok, days: '3651' })?.days).toBe('Enter a whole number of days, 1 to 3,650.')
+    expect(errors({ ...ok, days: '0' })?.days).toBe('Enter a whole number of days, 1 to 3,650.')
+    expect(errors({ ...ok, collateral: '175921.86044417' })?.collateral) // 2^44 + 1 base units
+      .toBe('The collateral is more than a lender can accept: ask for less.')
+    expect(errors({ ...ok, aprPercent: '3000', days: '90' })?.aprPercent).toBe(
+      'The interest over this term cannot be above 655.35 % of the principal.',
+    )
+    // a principal below any lender's minimum is fine here: no terms apply
+    expect(errors({ ...ok, principal: '0.001' })).toBeNull()
+  })
+
+  it('parses each field as the terms do, with the same messages', () => {
+    const errors = (form: ProposalForm) => proposalOfForm(wasm, null, PAIR_INFO, form).errors
+    const typed = { principal: '12x', days: '1.5', collateral: '0.123456789', aprPercent: '6.255' }
+    expect(errors(typed)).toEqual(proposalFormErrors(wasm, PAIR, PAIR_INFO, typed))
+    expect(errors({ principal: '', days: '', collateral: '', aprPercent: '' })).toEqual({
+      principal: 'Enter a number, such as 12 or 0.5.',
+      days: 'Enter a whole number of days.',
+      collateral: 'Enter a number, such as 12 or 0.5.',
+      aprPercent: 'Enter the APR as a percent, such as 6 or 6.25.',
+    })
+  })
+})
+
+it("hints the lender's limits, or the app's without terms", () => {
+  const least = wasm.minCollateral(5000n * 10n ** 8n, BigInt(PAIR.max_principal_per_collateral))
+  const leastText = `${amountText(least, PAIR_INFO.collateral.decimals)} ${PAIR_INFO.collateral.symbol}`
+  expect(proposalHints(wasm, PAIR, PAIR_INFO, '5000')).toEqual({
+    principal: '1,000 to 50,000 TEST',
+    days: '30 to 180 days',
+    collateral: `At least ${leastText} for this amount`,
+    aprPercent: 'At least 6 %',
+  })
+  // No principal yet: no least collateral to name.
+  expect(proposalHints(wasm, PAIR, PAIR_INFO, '').collateral).toBeNull()
+  expect(proposalHints(wasm, null, PAIR_INFO, '5000')).toEqual({
+    principal: null,
+    days: '1 to 3,650 days',
+    collateral: null,
+    aprPercent: null,
+  })
+})
+
+it("writes the summary's figures", () => {
+  expect(
+    summaryFigures(
+      {
+        principal: 500_000_000_000n,
+        collateral: 8_500_000n,
+        repayment: 508_630_000_000n,
+        days: 90,
+        aprBps: 700,
+      },
+      PAIR_INFO,
+    ),
+  ).toEqual({ repayment: '5,086.30 TEST', interest: '86.30 TEST', collateral: '0.085 tL-BTC' })
 })
 
 describe('the words of the summary', () => {

@@ -86,3 +86,52 @@ export const FIXTURE_DIRECTORY = {
   ],
   hiddenCount: 1,
 }
+
+/**
+ * Propose on the canvas's figures, as the page writes them. Path 1 is the canvas's loan to Acme
+ * Capital, 5,000 USDt for 90 days against 0.085 L-BTC at 7 %, within its terms (Review's
+ * `ownPair`). Path 2 is the canvas's 20,000 USDt for 90 days against 0.36 L-BTC at 6.5 %, to a key
+ * that is not in the directory. The canvas's keys are valid keys.
+ */
+export const FIXTURE_PROPOSE = {
+  directory: {
+    name: FIXTURE_LENDER.name,
+    keyText: FIXTURE_LENDER.keyText,
+    /** Another valid key, pasted by mistake. */
+    otherKeyText: 'lk1n3yqzxzunk04v3sv5j298w9e2tvh48r6n0gx4cczsvhfcy7k4ucqrz883f',
+    form: { principal: '5000', days: '90', collateral: '0.085', aprPercent: '7' },
+    hints: {
+      principal: '1,000 to 50,000 USDt',
+      days: '30 to 180 days',
+      collateral: 'At least 0.08064517 L-BTC for this amount',
+      aprPercent: 'At least 6 %',
+    },
+    summary: {
+      repayment: '5,086.30 USDt',
+      interest: '86.30 USDt',
+      collateral: '0.085 L-BTC',
+      repayBy: '2 March 2027',
+    },
+    outsider: { principal: '5,000 USDt', collateral: '0.085 L-BTC' },
+  },
+  pasted: {
+    keyText: 'lk1uqrzl4yc4qqrky55vdptj6s72cejacg5vvhkf9mmrthltqgmew2qke7pa3',
+    form: { principal: '20000', days: '90', collateral: '0.36', aprPercent: '6.5' },
+    /** Without terms, only the term has a limit to show. */
+    hints: { principal: null, days: '1 to 3,650 days', collateral: null, aprPercent: null },
+    /** The same key's hints with Northwind Bank's terms, for `?entry`. */
+    entryHints: {
+      principal: '10,000 to 250,000 USDt',
+      days: '30 to 365 days',
+      collateral: 'At least 0.34482759 L-BTC for this amount',
+      aprPercent: 'At least 5.5 %',
+    },
+    summary: {
+      repayment: '20,320.55 USDt',
+      interest: '320.55 USDt',
+      collateral: '0.36 L-BTC',
+      repayBy: '2 March 2027',
+    },
+    outsider: { principal: '20,000 USDt', collateral: '0.36 L-BTC' },
+  },
+}

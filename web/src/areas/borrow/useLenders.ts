@@ -1,7 +1,7 @@
 // The lenders a borrower can propose to: the directory's verified entries with terms for the
 // configured pair, never the session's own key.
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { privateLendingWasmQueryKey } from '@/privateLending/hooks/queryKeys'
@@ -50,8 +50,13 @@ export function useLenders(): {
   /** Loaded once `pending` is null. */
   wasm: PrivateLendingWasm | undefined
   pending: LendersPending | null
+  /**
+   * The name of an x-only key's verified directory entry, with terms for the pair or not; undefined
+   * for a key with no entry, or one that did not verify.
+   */
+  entryOf: (pubkey: string) => { name: string } | undefined
 } {
-  const { directory, lenders: verified, hiddenKeys } = useDirectory()
+  const { directory, lenders: verified, hiddenKeys, lookup } = useDirectory()
   const identity = useLendingKeyIdentity()
   const keyTextOf = useKeyTextOf()
   const wasm = useQuery({
@@ -84,6 +89,14 @@ export function useLenders(): {
 
   const hiddenCount = hiddenKeys.filter(pubkey => pubkey !== ownKey).length
 
+  const entryOf = useCallback(
+    (pubkey: string) => {
+      const entry = lookup(pubkey)
+      return entry === undefined ? undefined : { name: entry.display_name }
+    },
+    [lookup],
+  )
+
   let pending: LendersPending | null = null
   if (identity.isError) {
     pending = { kind: 'identity-error', error: identity.error }
@@ -99,5 +112,5 @@ export function useLenders(): {
     pending = { kind: 'loading' }
   }
 
-  return { lenders, hiddenCount, ownKey, wasm: wasm.data, pending }
+  return { lenders, hiddenCount, ownKey, wasm: wasm.data, pending, entryOf }
 }

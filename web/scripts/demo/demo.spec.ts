@@ -320,12 +320,12 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
 
     // The form opens at the lender's minimums.
     const field = (name: string) => borrower.getByRole('textbox', { name, exact: true })
-    await expect(field('Principal')).toHaveValue(termOf('Smallest principal'))
-    await expect(field('Term')).toHaveValue(termOf('Shortest term'))
-    await expect(field('APR')).toHaveValue(termOf('Lowest APR'))
-    const hint = borrower.getByText(/^At least \S+ \S+ for this principal\.$/)
+    await expect(field('You borrow')).toHaveValue(termOf('Smallest principal'))
+    await expect(field('For')).toHaveValue(termOf('Shortest term'))
+    await expect(field('At APR')).toHaveValue(termOf('Lowest APR'))
+    const hint = borrower.getByText(/^At least \S+ \S+ for this amount$/)
     const least = /^At least (\S+) /.exec((await hint.textContent()) ?? '')?.[1] ?? ''
-    await expect(field('Collateral')).toHaveValue(least)
+    await expect(field('You lock')).toHaveValue(least)
     const leastText = `${least} ${COLLATERAL.symbol}`
     collateralUnits = unitsFromDecimal(least, COLLATERAL.decimals)
     ownLoan = borrower
@@ -333,25 +333,30 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
       .getByRole('listitem')
       .filter({ hasText: `Collateral${leastText}` })
 
-    // The summary sentence follows the form as the borrower types.
-    const sentence = borrower.getByRole('region', { name: 'Summary' }).locator('p').first()
-    await expect(sentence).toContainText(`If you don't, ${LENDER_NAME} keeps your ${leastText}.`)
+    // The summary follows the form as the borrower types: its first sentence says what they
+    // repay by when, the next what happens to the collateral.
+    const summary = borrower.getByRole('region', { name: 'Summary' })
+    const sentence = summary.locator('p').first()
+    await expect(summary).toContainText(`its share of your ${leastText}.`)
+    await expect(summary).toContainText(
+      `If you haven't repaid by then, ${LENDER_NAME} keeps what's left of it.`,
+    )
     const atMinimums = (await sentence.textContent()) ?? ''
     expect(atMinimums).toMatch(new RegExp(`^You repay \\S+ ${PRINCIPAL.symbol} by `))
-    await field('Principal').fill('0.2')
+    await field('You borrow').fill('0.2')
     const doubled = unitsToDecimal(
       2n * unitsFromDecimal(least, COLLATERAL.decimals),
       COLLATERAL.decimals,
     )
-    await expect(field('Collateral')).toHaveValue(doubled)
-    await expect(sentence).toContainText(`keeps your ${doubled} ${COLLATERAL.symbol}.`)
+    await expect(field('You lock')).toHaveValue(doubled)
+    await expect(summary).toContainText(`its share of your ${doubled} ${COLLATERAL.symbol}.`)
     await expect(sentence).not.toHaveText(atMinimums)
-    await field('Principal').fill(termOf('Smallest principal'))
+    await field('You borrow').fill(termOf('Smallest principal'))
     await expect(sentence).toHaveText(atMinimums)
 
     // One basis point and one base unit below the minimums: each field says why.
-    await field('APR').fill(oneUnitBelow(termOf('Lowest APR'), PERCENT_DECIMALS))
-    await field('Collateral').fill(oneUnitBelow(least, COLLATERAL.decimals))
+    await field('At APR').fill(oneUnitBelow(termOf('Lowest APR'), PERCENT_DECIMALS))
+    await field('You lock').fill(oneUnitBelow(least, COLLATERAL.decimals))
     await expect(borrower.getByText(/^The lender's least APR is /)).toBeVisible()
     await expect(
       borrower.getByText(`The lender needs at least ${leastText} for this principal.`),
@@ -360,9 +365,16 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(send).toBeDisabled()
     await shot(borrower, 'borrow-proposal-below')
 
-    await field('APR').fill(termOf('Lowest APR'))
-    await field('Collateral').fill(least)
+    await field('At APR').fill(termOf('Lowest APR'))
+    await field('You lock').fill(least)
     await expect(sentence).toHaveText(atMinimums)
+    // Within the terms, sending still waits for the key the lender gave: pasted, it matches the
+    // directory's.
+    await expect(send).toBeDisabled()
+    await borrower
+      .getByRole('textbox', { name: `Paste the key ${LENDER_NAME} gave you` })
+      .fill(lendingKeys.lender)
+    await expect(borrower.getByText(`Matches ${LENDER_NAME}'s key in the directory.`)).toBeVisible()
     await expect(send).toBeEnabled({ timeout: 2 * MINUTE })
     await expectNoHorizontalScroll(borrower, 'the proposal page')
     await expectWithinWidth(borrower, sentence, 'the summary')
@@ -370,7 +382,9 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await shot(borrower, 'borrow-proposal-minimums')
 
     // A private message to the lender, in the proposal's terms: the field counts its bytes.
-    const messageField = borrower.getByRole('textbox', { name: 'Private message (optional)' })
+    const messageField = borrower.getByRole('textbox', {
+      name: `Private message to ${LENDER_NAME} (optional)`,
+    })
     await messageField.fill(PROPOSAL_MESSAGE)
     await expect(
       borrower.getByText(`${messageBytes(PROPOSAL_MESSAGE)} / ${MESSAGE_LIMITS.creation} bytes`),
