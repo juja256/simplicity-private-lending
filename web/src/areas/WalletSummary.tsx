@@ -6,9 +6,9 @@ import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { useWallet } from '@/providers/wallet/useWallet'
 
 /**
- * The top bar's wallet block, left-ruled from 640 px: the principal balance over the collateral
- * balance, then `children`, the wallet's button. The fixtures (`/dev/lend/…`) fill it with fixed
- * text.
+ * A top bar's wallet block, left-ruled from 640 px: the principal balance over the collateral
+ * balance, then `children`, the wallet's button. The fixtures (`/dev/lend/…`, `/dev/borrow/…`)
+ * fill it with fixed text.
  */
 export function WalletFigures({
   principal,
@@ -31,11 +31,12 @@ export function WalletFigures({
 }
 
 /**
- * The connected wallet in the lender console's top bar: its confirmed balance of the pair's two
- * assets, which the flows spend, and the wallet button, which names the signer. Nothing before the
- * wallet is ready: the page below asks to connect.
+ * The connected wallet in a top bar: its confirmed balance of the pair's two assets, which the
+ * flows spend, and the wallet button, which names the signer, or with `showSigner` false shows the
+ * receive address (the borrower's phone bar). Nothing before the wallet is ready: the page below
+ * asks to connect.
  */
-export default function WalletSummary() {
+export default function WalletSummary({ showSigner = true }: { showSigner?: boolean }) {
   const { isReady, confirmedBalances } = useWallet()
   const { formatCollateralDisplay, formatPrincipalAmount } = useFormatAmount()
   const { collateralAsset, principalAsset } = NETWORK_CONFIG
@@ -48,7 +49,7 @@ export default function WalletSummary() {
       principal={formatPrincipalAmount(BigInt(confirmedBalances[principalAsset.id] ?? 0))}
       collateral={formatCollateralDisplay(BigInt(confirmedBalances[collateralAsset.id] ?? 0))}
     >
-      <WalletButton showSigner />
+      <WalletButton showSigner={showSigner} />
     </WalletFigures>
   )
 }

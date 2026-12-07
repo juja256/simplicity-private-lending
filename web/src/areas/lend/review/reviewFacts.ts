@@ -1,15 +1,15 @@
 // The words and figures of Review: its title, the line that says when the proposal arrived, the
 // six figures of the loan, and how the lender signs. Pure, so tests import it.
+import type { AmountFormat } from '@/areas/amountFormat'
+import type { FigureView } from '@/areas/viewTypes'
 import type { PrivateOfferTerms } from '@/privateLending/hooks/usePrivateOffers'
 import { BLOCKS_PER_DAY, formatAprBps } from '@/privateLending/lenderTerms'
 import type { WalletSignerType } from '@/providers/wallet/types'
 import { GROUP_LOCALE } from '@/utils/decimalText'
 import { formatBlockSpan, formatDays, MISSING_FIGURE } from '@/utils/format'
 
-import type { AmountFormat } from '../amountFormat'
 import type { ProposalFigures } from '../proposalFigures'
 import type { CreationHeight } from '../useCreationHeights'
-import type { FigureView } from '../viewTypes'
 
 /** A figure of the loan with its note, such as how much of the repayment is interest. */
 export interface ReviewFact extends FigureView {

@@ -28,7 +28,7 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 import { ErrorHandler } from '@/utils/errorHandler'
 import { formatAmount } from '@/utils/format'
 
-import { useAmountFormat } from './amountFormat'
+import { useAmountFormat } from '../amountFormat'
 import { bookFigures } from './bookFigures'
 import { bookSummary, loanBookFigures } from './bookSummary'
 import {

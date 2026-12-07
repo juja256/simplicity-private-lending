@@ -1,4 +1,4 @@
-// What the console's pure rules hand its views: a pill, a figure and a row's action, as text.
+// What the areas' pure rules hand their views: a pill, a figure and a row's action, as text.
 import type { OfferActionButton } from '@/privateLending/offerView'
 
 /** A `StatusPill`: its tone and its text. */

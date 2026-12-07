@@ -16,10 +16,10 @@ import { RoutePath } from '@/constants/routes'
 import type { TermsPair } from '@/privateLending/lenderTerms'
 import { ErrorHandler } from '@/utils/errorHandler'
 
+import type { ActionView, FigureView, PillView } from '../viewTypes'
 import BookFigures, { BookFiguresSkeleton } from './BookFigures'
 import LedgerTable, { ActionCell, Cell, type LedgerColumn, type LedgerScan } from './LedgerTable'
 import type { OwnTermsView, ProposalAction, ProposalRowView } from './proposalRows'
-import type { ActionView, FigureView, PillView } from './viewTypes'
 
 const PROFILE_LINK = 'font-semibold underline underline-offset-4'
 

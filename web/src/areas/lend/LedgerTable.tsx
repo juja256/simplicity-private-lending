@@ -7,7 +7,7 @@ import { OffersLoadError } from '@/components/OffersLoadError'
 import { UiButton } from '@/components/ui/UiButton'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-import type { ActionView } from './viewTypes'
+import type { ActionView } from '../viewTypes'
 
 /**
  * What the ledger reads of the offers' scan (`usePrivateOffers`): whether it answered, whether it

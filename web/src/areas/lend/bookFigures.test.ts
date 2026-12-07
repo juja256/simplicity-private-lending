@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { unitsToDecimal } from '@/privateLending/lenderTerms'
 import { groupDecimalText } from '@/utils/decimalText'
 
-import type { AmountFormat } from './amountFormat'
+import type { AmountFormat } from '../amountFormat'
 import { bookFigures } from './bookFigures'
 import type { BookSummary } from './bookSummary'
 import { TIP } from './testItems'

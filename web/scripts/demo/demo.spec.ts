@@ -228,8 +228,8 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   const lenderNavigation = lender.getByRole('navigation', { name: 'Lender console' })
   const topBar = lender.getByRole('banner').filter({ has: lenderNavigation })
   const lenderNav = (name: string) => lenderNavigation.getByRole('link', { name })
-  const borrowerSteps = (name: string) =>
-    borrower.getByRole('navigation', { name: 'Borrowing steps' }).getByRole('link', { name })
+  // At 375 px the borrower sees the phone bar: its one link is My loans, or New loan on My loans.
+  const borrowerLink = (name: string) => borrower.getByRole('banner').getByRole('link', { name })
   let lenderKey = ''
 
   await test.step('1. the lender publishes its name and terms on /lend/profile', async () => {
@@ -693,7 +693,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
   })
 
   await test.step('6. every page at 375 px, and a screenshot of each', async () => {
-    await borrowerSteps('Choose a lender').click()
+    await borrowerLink('New loan').click()
     await expect(borrower.getByRole('link', { name: `Borrow from ${LENDER_NAME}` })).toBeVisible()
     await expectNoHorizontalScroll(borrower, 'Choose a lender')
     await shot(borrower, 'borrow-choose')
@@ -701,7 +701,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(send).toBeVisible()
     await expectNoHorizontalScroll(borrower, 'the proposal page')
     await shot(borrower, 'borrow-proposal')
-    await borrowerSteps('My loans').click()
+    await borrowerLink('My loans').click()
     await expect(ownLoan).toBeVisible({ timeout: 2 * MINUTE })
     await expectNoHorizontalScroll(borrower, 'My loans')
     await shot(borrower, 'borrow-loans')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import type { AmountFormat } from '@/areas/amountFormat'
 import {
   BLOCKS_PER_DAY,
   type PairTermsInput,
@@ -9,7 +10,6 @@ import {
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
 import { groupDecimalText } from '@/utils/decimalText'
 
-import type { AmountFormat } from '../amountFormat'
 import { termRows, uncheckedPill } from './termRows'
 
 const fmt: AmountFormat = {

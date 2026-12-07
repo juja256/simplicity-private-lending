@@ -20,9 +20,9 @@ import {
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { formatBlockSpan, MISSING_FIGURE } from '@/utils/format'
 
-import type { AmountFormat } from './amountFormat'
+import type { AmountFormat } from '../amountFormat'
+import type { ActionVariant, PillView } from '../viewTypes'
 import { DUE_SOON_BLOCKS, type LoanBookFigures } from './bookSummary'
-import type { ActionVariant, PillView } from './viewTypes'
 
 /** The loan book's filters, in the order the page shows them. */
 export const LOAN_FILTERS = ['attention', 'active', 'closed', 'all'] as const

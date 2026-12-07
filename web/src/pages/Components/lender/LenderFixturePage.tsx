@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom'
 
 import { consoleTabs } from '@/areas/lend/consoleTabs'
 import LenderTopBar from '@/areas/lend/LenderTopBar'
-import { WalletFigures } from '@/areas/lend/WalletSummary'
+import { WalletFigures } from '@/areas/WalletSummary'
 import { UiButton } from '@/components/ui/UiButton'
 import { RoutePath } from '@/constants/routes'
 

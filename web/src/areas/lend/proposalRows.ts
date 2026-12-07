@@ -18,11 +18,11 @@ import { GROUP_LOCALE, groupDecimalText } from '@/utils/decimalText'
 import { formatBlockSpan, formatDays, MISSING_FIGURE } from '@/utils/format'
 import { formatTimeAgo } from '@/utils/timeAgo'
 
-import type { AmountFormat } from './amountFormat'
+import type { AmountFormat } from '../amountFormat'
+import type { ActionVariant, ActionView, PillView } from '../viewTypes'
 import type { ProposalFigures } from './proposalFigures'
 import { termsBadges } from './termsBadges'
 import type { CreationHeight } from './useCreationHeights'
-import type { ActionVariant, ActionView, PillView } from './viewTypes'
 
 /** "3 proposals wait for you", counted as the Proposals tab counts them (`bookSummary`). */
 export function proposalsHeading(waiting: number): string {

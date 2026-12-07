@@ -1,6 +1,6 @@
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 
-/** How the console writes amounts, so its pure rules can take it as an argument. */
+/** How the two areas write amounts, so their pure rules can take it as an argument. */
 export interface AmountFormat {
   /** Principal base units with the principal's symbol, such as `"5,000 USDt"`. */
   principal(units: bigint): string

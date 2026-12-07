@@ -13,7 +13,7 @@ import type { LenderAction, OfferActionState, OpenedOfferItem } from '@/privateL
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { groupDecimalText } from '@/utils/decimalText'
 
-import type { AmountFormat } from './amountFormat'
+import type { AmountFormat } from '../amountFormat'
 import type { ProposalFigures } from './proposalFigures'
 import { ownTermsView, proposalRows, proposalsHeading, type ProposalSource } from './proposalRows'
 import { item, TIP } from './testItems'

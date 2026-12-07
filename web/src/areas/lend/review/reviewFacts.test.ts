@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import type { AmountFormat } from '@/areas/amountFormat'
 import { BLOCKS_PER_DAY, unitsToDecimal } from '@/privateLending/lenderTerms'
 import { groupDecimalText } from '@/utils/decimalText'
 
-import type { AmountFormat } from '../amountFormat'
 import { aboutDate, receivedLine, reviewFacts, reviewTitle, signerNote } from './reviewFacts'
 
 const fmt: AmountFormat = {

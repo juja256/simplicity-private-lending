@@ -11,10 +11,10 @@ import { UiButton } from '@/components/ui/UiButton'
 import { GROUP_LOCALE } from '@/utils/decimalText'
 import { MISSING_FIGURE } from '@/utils/format'
 
+import type { ActionView, FigureView } from '../viewTypes'
 import BookFigures, { BookFiguresSkeleton } from './BookFigures'
 import LedgerTable, { ActionCell, Cell, type LedgerColumn, type LedgerScan } from './LedgerTable'
 import type { LoanAction, LoanFilter, LoanRowView, StackedFigure } from './loanBook'
-import type { ActionView, FigureView } from './viewTypes'
 
 const FOCUS_RING =
   'focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2'

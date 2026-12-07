@@ -22,7 +22,7 @@ import {
 import { getPrivateLendingWasm } from '@/privateLending/wasm'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 
-import { useAmountFormat } from './amountFormat'
+import { useAmountFormat } from '../amountFormat'
 import { bookFigures } from './bookFigures'
 import { bookSummary } from './bookSummary'
 import { proposalFigures } from './proposalFigures'

@@ -1,4 +1,4 @@
-import { useAmountFormat } from '@/areas/lend/amountFormat'
+import { useAmountFormat } from '@/areas/amountFormat'
 import { claimLabel } from '@/areas/lend/loanBook'
 import StatusPill from '@/components/StatusPill'
 import { installmentClaimWeightUnits } from '@/privateLending/actionWeights'

@@ -13,6 +13,8 @@ export const RoutePath = {
   Borrow: '/borrow',
   BorrowLender: '/borrow/:lenderKey',
   BorrowLoans: '/borrow/loans',
+  /** One of the borrower's loans, to repay on its own page: `borrowRepayPath`. */
+  BorrowRepay: '/borrow/loans/:offerTxid/repay',
 } as const
 
 export type RoutePath = (typeof RoutePath)[keyof typeof RoutePath]
@@ -20,6 +22,11 @@ export type RoutePath = (typeof RoutePath)[keyof typeof RoutePath]
 /** The proposal page for the lender with this lending key, given as its `lk1` text. */
 export function borrowLenderPath(keyText: string): string {
   return `${RoutePath.Borrow}/${encodeURIComponent(keyText)}`
+}
+
+/** The Repay page of the borrower's loan whose creation is `offerTxid`. */
+export function borrowRepayPath(offerTxid: string): string {
+  return `${RoutePath.BorrowLoans}/${encodeURIComponent(offerTxid)}/repay`
 }
 
 /** The Review page of the proposal whose creation is `offerTxid`. */

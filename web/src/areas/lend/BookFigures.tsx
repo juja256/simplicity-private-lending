@@ -3,7 +3,7 @@ import { Skeleton } from '@heroui/react'
 import Figure from '@/components/Figure'
 import PrivacyTag from '@/components/PrivacyTag'
 
-import type { FigureView } from './viewTypes'
+import type { FigureView } from '../viewTypes'
 
 // Columns of at least 210 px, so that a figure such as "24,320.55 USDt" keeps its unit on its line;
 // two across on a phone.

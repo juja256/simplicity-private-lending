@@ -2,8 +2,8 @@
 // `checkAgainstTerms`'s; this only words it. Pure, so tests import it.
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
 
+import type { PillView } from '../viewTypes'
 import { uncheckedPill } from './review/termRows'
-import type { PillView } from './viewTypes'
 
 /** A `breachLabel` as a badge starts it: `"term shorter than 30 days"` → `"Term shorter…"`. */
 function sentence(label: string): string {

@@ -1,9 +1,9 @@
 // The canvas's values for the lender console's fixtures (`/dev/lend/:screen`). Display strings
 // only: they need not match the configured assets.
-import type { AmountFormat } from '@/areas/lend/amountFormat'
+import type { AmountFormat } from '@/areas/amountFormat'
 import type { BookSummary } from '@/areas/lend/bookSummary'
 import type { LoanFilter, LoanRowView } from '@/areas/lend/loanBook'
-import type { PillView } from '@/areas/lend/viewTypes'
+import type { PillView } from '@/areas/viewTypes'
 import { BLOCKS_PER_DAY, type TermsPair, unitsToDecimal } from '@/privateLending/lenderTerms'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
 import { groupDecimalText } from '@/utils/decimalText'

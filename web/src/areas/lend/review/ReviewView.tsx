@@ -6,6 +6,7 @@ import { Checkbox, Skeleton } from '@heroui/react'
 import { type ReactNode, useId } from 'react'
 import { Link } from 'react-router-dom'
 
+import type { PillView } from '@/areas/viewTypes'
 import Figure from '@/components/Figure'
 import CheckIcon from '@/components/icons/CheckIcon'
 import ChevronLeftIcon from '@/components/icons/ChevronLeftIcon'
@@ -20,7 +21,6 @@ import { RoutePath } from '@/constants/routes'
 import { MESSAGE_NOTE } from '@/privateLending/messages'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
 
-import type { PillView } from '../viewTypes'
 import type { ReviewFact } from './reviewFacts'
 import type { TermRow } from './termRows'
 

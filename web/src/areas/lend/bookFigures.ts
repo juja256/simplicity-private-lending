@@ -3,9 +3,9 @@
 import { GROUP_LOCALE } from '@/utils/decimalText'
 import { MISSING_FIGURE } from '@/utils/format'
 
-import type { AmountFormat } from './amountFormat'
+import type { AmountFormat } from '../amountFormat'
+import type { FigureView } from '../viewTypes'
 import type { BookSummary } from './bookSummary'
-import type { FigureView } from './viewTypes'
 
 /**
  * The figures of `summary`: the active loans, what they lent out, the collateral they hold ("at

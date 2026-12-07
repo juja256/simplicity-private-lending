@@ -1,6 +1,8 @@
 // Review's "Against your terms": each of the lender's four terms beside the proposal's figure,
 // marked where the proposal breaks it, under a pill that sums them up. The verdict is
 // `checkAgainstTerms`'s; this only lays it out. Pure, so tests import it.
+import type { AmountFormat } from '@/areas/amountFormat'
+import type { PillView } from '@/areas/viewTypes'
 import {
   BLOCKS_PER_DAY,
   formatAprBps,
@@ -12,9 +14,6 @@ import {
 } from '@/privateLending/lenderTerms'
 import { GROUP_LOCALE, groupDecimalText } from '@/utils/decimalText'
 import { formatDays, MISSING_FIGURE } from '@/utils/format'
-
-import type { AmountFormat } from '../amountFormat'
-import type { PillView } from '../viewTypes'
 
 /** The proposal's side of each row. */
 export interface ProposalTermFigures {

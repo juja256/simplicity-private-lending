@@ -11,10 +11,10 @@ import { isOpenedOffer } from '@/privateLending/offerView'
 import { useWallet } from '@/providers/wallet/useWallet'
 
 import { NetworkNote } from '../NetworkNote'
+import WalletSummary from '../WalletSummary'
 import { bookSummary } from './bookSummary'
 import { consoleTabs } from './consoleTabs'
 import LenderTopBar from './LenderTopBar'
-import WalletSummary from './WalletSummary'
 
 const FOCUS_RING =
   'focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2'
