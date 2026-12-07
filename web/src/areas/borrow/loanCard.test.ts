@@ -209,6 +209,36 @@ describe('loanCard', () => {
     expect(nameless({ kind: 'repaid' })).toEqual({ kind: 'named' })
   })
 
+  // F4: a name is never an identity: every card shows the lender's key under its title, also a
+  // card without a name, so two loans to unlisted keys, or a lookalike's, read apart.
+  it("shows the lender's key on every card of an opened loan, named or not", () => {
+    const key = 'lk1z62a34rmhv6twfwgp6d2cuzxq8crh0s9qphdteadp3357f22mznqxdwenk'
+    const statuses: BorrowerStatus[] = [
+      { kind: 'waiting' },
+      { kind: 'accepted' },
+      { kind: 'active', blocksLeft: 74 * 1440 },
+      { kind: 'repaid' },
+      { kind: 'collateralTaken' },
+    ]
+    for (const status of statuses) {
+      for (const name of ['Acme Capital', undefined]) {
+        const keyed = loanCard(
+          {
+            status,
+            terms,
+            lenderKey: key,
+            ...(name === undefined ? {} : { name }),
+            tipHeight: tip,
+            nowMs: now,
+            collateral: unread,
+          },
+          PAIR_INFO,
+        )
+        expect(keyed.lenderKey).toBe(key)
+      }
+    }
+  })
+
   it('names a loan this wallet could not open, with why', () => {
     const note = 'Its terms could not be opened; retried on the next sync.'
     expect(
@@ -224,14 +254,29 @@ describe('loanTotals', () => {
   const active = (remaining: bigint | undefined) => ({
     status: { kind: 'active', blocksLeft: 100 } as const,
     principal: 10_000_000n,
+    repayment: 15_295_900n,
     remaining,
+    receive: false,
   })
-  const accepted = (principal: bigint) => ({ status: { kind: 'accepted' } as const, principal })
-  const waiting = () => ({ status: { kind: 'waiting' } as const, principal: 5_000_000n })
+  const accepted = (principal: bigint, repayment?: bigint) => ({
+    status: { kind: 'accepted' } as const,
+    principal,
+    ...(repayment === undefined ? {} : { repayment }),
+    receive: true,
+  })
+  const waiting = () => ({
+    status: { kind: 'waiting' } as const,
+    principal: 5_000_000n,
+    repayment: 5_086_300n,
+    receive: false,
+  })
 
+  // F6: an accepted loan's term runs from its creation, so its full repayment is owed already.
   it('totals what is owed, ready and waiting, and says when a loan is unread', () => {
-    expect(loanTotals([active(12_795_900n), accepted(10_000_000n), waiting()], PAIR_INFO)).toEqual([
-      '12,795.90 TEST still owed',
+    expect(
+      loanTotals([active(12_795_900n), accepted(10_000_000n, 10_098_630n), waiting()], PAIR_INFO),
+    ).toEqual([
+      '22,894.53 TEST still owed',
       '10,000 TEST ready to receive',
       '1 proposal waiting for a lender',
     ])
@@ -241,11 +286,39 @@ describe('loanTotals', () => {
     expect(loanTotals([], PAIR_INFO)).toEqual([])
   })
 
+  it('counts an accepted loan by its full repayment, and says "At least" without one', () => {
+    expect(loanTotals([accepted(10_000_000n, 10_098_630n)], PAIR_INFO)).toEqual([
+      '10,098.63 TEST still owed',
+      '10,000 TEST ready to receive',
+    ])
+    expect(loanTotals([active(12_795_900n), accepted(10_000_000n)], PAIR_INFO)[0]).toBe(
+      'At least 12,795.90 TEST still owed',
+    )
+  })
+
+  it('counts the principal of every loan whose card offers Receive, a liquidated one too', () => {
+    const liquidated = {
+      status: { kind: 'collateralTaken' } as const,
+      principal: 7_000_000n,
+      repayment: 7_100_000n,
+      receive: true,
+    }
+    expect(loanTotals([liquidated], PAIR_INFO)).toEqual(['7,000 TEST ready to receive'])
+    expect(loanTotals([accepted(10_000_000n, 10_098_630n), liquidated], PAIR_INFO)).toEqual([
+      '10,098.63 TEST still owed',
+      '17,000 TEST ready to receive',
+    ])
+  })
+
   it('never drops the debt of a loan that is not read yet', () => {
     expect(loanTotals([active(undefined)], PAIR_INFO)).toEqual(['At least 0.00 TEST still owed'])
     expect(
       loanTotals(
-        [waiting(), waiting(), { status: { kind: 'repaid' } as const, principal: 1n }],
+        [
+          waiting(),
+          waiting(),
+          { status: { kind: 'repaid' } as const, principal: 1n, repayment: 2n, receive: false },
+        ],
         PAIR_INFO,
       ),
     ).toEqual(['2 proposals waiting for a lender'])
@@ -290,12 +363,26 @@ describe('totalsLoanOf', () => {
     expect(totals([unopened(own('active'))])).toEqual(['At least 0.00 TEST still owed'])
   })
 
-  it('counts an accepted loan whose terms did not open as a principal of unknown size', () => {
+  it('counts an accepted loan whose terms did not open as amounts of unknown size', () => {
     const accepted = toReceive(own('active'))
-    expect(totals([accepted])).toEqual(['10,000 TEST ready to receive'])
+    // `item`'s repayment is its principal and 1 base unit.
+    expect(totals([accepted])).toEqual([
+      '10,000.001 TEST still owed',
+      '10,000 TEST ready to receive',
+    ])
     expect(totals([accepted, unopened(toReceive(own('active')))])).toEqual([
+      'At least 10,000.001 TEST still owed',
       'At least 10,000 TEST ready to receive',
     ])
+  })
+
+  it('counts the principal a liquidated loan still offers to receive', () => {
+    const liquidated = toReceive(item('liquidated', -10, amounts, false, { role: 'borrower' }))
+    expect(totalsLoanOf(liquidated, TIP, undefined)).toMatchObject({ receive: true })
+    expect(totals([liquidated])).toEqual(['10,000 TEST ready to receive'])
+    // Its principal received: nothing.
+    const received = item('liquidated', -10, amounts, false, { role: 'borrower' })
+    expect(totals([received])).toEqual([])
   })
 
   it('counts a proposal whose terms did not open as waiting', () => {

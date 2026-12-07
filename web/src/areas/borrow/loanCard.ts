@@ -43,6 +43,11 @@ export type CardTitle =
 /** A loan's card, as text. */
 export interface LoanCardView {
   title: CardTitle
+  /**
+   * The lender's `lk1` key, shown short under the title: a name is never an identity, and two
+   * loans to keys without one must read apart. Absent for a loan this wallet could not open.
+   */
+  lenderKey?: string
   pill?: PillView
   /** "5,000 TEST against 0.085 tL-BTC, at 7 % for 90 days.": the loan, named so in every state. */
   loanLine?: string
@@ -78,6 +83,8 @@ export interface LoanCardSource {
   collateral: CollateralLeft
   /** The lender's verified directory name. */
   name?: string
+  /** The lender's `lk1` key, from the loan's terms. */
+  lenderKey?: string
   /** The chain tip, or 0 while unknown. */
   tipHeight: number
   nowMs: number
@@ -215,7 +222,7 @@ function stateOf(
  * open says why.
  */
 export function loanCard(source: LoanCardSource, pair: TermsPair): LoanCardView {
-  const { status, terms, loan, collateral, name, aprBps, termDays } = source
+  const { status, terms, loan, collateral, name, lenderKey, aprBps, termDays } = source
   if (status === null) {
     return {
       title: { kind: 'unopened' },
@@ -226,6 +233,7 @@ export function loanCard(source: LoanCardSource, pair: TermsPair): LoanCardView 
   const owed = active && terms ? owedOf(loan, terms.repayment, pair.principal) : undefined
   return {
     title: titleOf(status, name),
+    ...(lenderKey === undefined ? {} : { lenderKey }),
     ...stateOf(status, source, terms, pair),
     ...(terms === undefined ? {} : { loanLine: loanLine(terms, aprBps, termDays, pair) }),
     ...(owed === undefined ? {} : { owed }),
@@ -241,22 +249,28 @@ export function loanCard(source: LoanCardSource, pair: TermsPair): LoanCardView 
 }
 
 /**
- * A loan as the totals count it: its status, its principal when its terms opened, and what it
- * still owes once read.
+ * A loan as the totals count it: its status, its principal and its full repayment when its terms
+ * opened, what it still owes once read, and whether its card offers Receive.
  */
 export interface TotalsLoan {
   status: BorrowerStatus
   principal?: bigint
+  /** The full repayment: what an accepted loan owes, its term running from its creation. */
+  repayment?: bigint
+  /** What an active loan still owes, once read. */
   remaining?: bigint
+  /** Its card offers Receive (`borrowerView`): its principal is ready to receive. */
+  receive: boolean
 }
 
 /**
  * An item of the borrower's as the totals count it, with `loan` its figures once read. An opened
- * item counts by `borrowerStatus`. A verified item whose terms did not open this sync, and that the
- * indexer still lists, may still be this pair's loan: it counts by the status the indexer lists,
- * with no amount, so that the totals say "At least" rather than a smaller debt as the whole. An
- * invalid item, one the indexer no longer lists and one of other assets are no loan of the pair:
- * null.
+ * item counts by `borrowerStatus`, and offers Receive as its card does (`borrowerView`): an
+ * accepted loan, or a liquidated one whose principal was never received. A verified item whose
+ * terms did not open this sync, and that the indexer still lists, may still be this pair's loan: it
+ * counts by the status the indexer lists, with no amount, so that the totals say "At least" rather
+ * than a smaller debt as the whole. An invalid item, one the indexer no longer lists and one of
+ * other assets are no loan of the pair: null.
  */
 export function totalsLoanOf(
   item: PrivateOfferItem,
@@ -267,38 +281,51 @@ export function totalsLoanOf(
     return {
       status: borrowerStatus(item, tipHeight, loan),
       principal: item.terms.principalAmount,
+      repayment: item.terms.repaymentAmount,
       remaining: loan?.remaining,
+      receive: borrowerView(item, tipHeight, loan).action === 'claimPrincipal',
     }
   }
   const { result, terms, candidate } = item
   if (result !== 'verified' || terms !== null || candidate === null) return null
   switch (candidate.status) {
     case 'pending':
-      return { status: { kind: 'waiting' } }
+      return { status: { kind: 'waiting' }, receive: false }
     case 'active':
       return unspentUtxo(candidate, 'principal') === undefined
-        ? { status: { kind: 'active', blocksLeft: null } }
-        : { status: { kind: 'accepted' } }
+        ? { status: { kind: 'active', blocksLeft: null }, receive: false }
+        : { status: { kind: 'accepted' }, receive: true }
     default:
       return null
   }
 }
 
 /**
- * The totals over the loans: what the active loans still owe, "At least" while one of them is not
- * read (never a smaller debt as the whole); the principal ready to receive, "At least" while one
- * of them has no amount; the proposals waiting for a lender. Each only when a loan counts in it. No
- * due date: the cards say when each is due.
+ * What a loan whose term is running still owes: an active loan what it owes once read, an
+ * accepted one its full repayment (its term runs from its creation); undefined while unknown.
+ */
+function owedOfTotals(loan: TotalsLoan): bigint | undefined {
+  return loan.status.kind === 'accepted' ? loan.repayment : loan.remaining
+}
+
+/**
+ * The totals over the loans: what every loan whose term is running still owes (active loans what
+ * they owe, accepted ones their full repayment), "At least" while one of them is not read or has
+ * no amount (never a smaller debt as the whole); the principal of every loan whose card offers
+ * Receive, "At least" while one of them has no amount; the proposals waiting for a lender. Each
+ * only when a loan counts in it. No due date: the cards say when each is due.
  */
 export function loanTotals(loans: readonly TotalsLoan[], pair: TermsPair): string[] {
-  const active = loans.filter(loan => loan.status.kind === 'active')
-  const ready = loans.filter(loan => loan.status.kind === 'accepted')
+  const running = loans.filter(
+    loan => loan.status.kind === 'active' || loan.status.kind === 'accepted',
+  )
+  const ready = loans.filter(loan => loan.receive)
   const waiting = loans.filter(loan => loan.status.kind === 'waiting').length
   const totals: string[] = []
-  if (active.length > 0) {
-    const owed = active.reduce((sum, loan) => sum + (loan.remaining ?? 0n), 0n)
-    const unread = active.some(loan => loan.remaining === undefined)
-    totals.push(`${unread ? 'At least ' : ''}${repayCoins(owed, pair.principal)} still owed`)
+  if (running.length > 0) {
+    const owed = running.reduce((sum, loan) => sum + (owedOfTotals(loan) ?? 0n), 0n)
+    const unknown = running.some(loan => owedOfTotals(loan) === undefined)
+    totals.push(`${unknown ? 'At least ' : ''}${repayCoins(owed, pair.principal)} still owed`)
   }
   if (ready.length > 0) {
     const principal = ready.reduce((sum, loan) => sum + (loan.principal ?? 0n), 0n)

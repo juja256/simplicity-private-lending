@@ -99,6 +99,7 @@ export default function LoansFixture() {
         aprBps: loan.aprBps,
         termDays: loan.termDays,
         name: loan.name,
+        lenderKey: loan.keyText,
         tipHeight,
         nowMs: now,
         collateral: extra.collateral ?? NOT_READ,
@@ -110,12 +111,18 @@ export default function LoansFixture() {
   const repayLabel = borrowerActions(loanAmounts(active.terms.principal, owed, PAIR.principal))
     .labels.repay
 
+  const totalsLoan = (status: BorrowerStatus, loan: (typeof LOANS)['accepted']) => ({
+    status,
+    principal: loan.terms.principal,
+    repayment: loan.terms.repayment,
+    receive: status.kind === 'accepted',
+  })
   const totals = loanTotals(
     [
-      { status: { kind: 'accepted' }, principal: accepted.terms.principal },
-      { status: activeStatus, principal: active.terms.principal, remaining: activeLoan?.remaining },
-      { status: { kind: 'waiting' }, principal: waiting.terms.principal },
-      { status: { kind: 'repaid' }, principal: repaid.terms.principal },
+      totalsLoan({ kind: 'accepted' }, accepted),
+      { ...totalsLoan(activeStatus, active), remaining: activeLoan?.remaining },
+      totalsLoan({ kind: 'waiting' }, waiting),
+      totalsLoan({ kind: 'repaid' }, repaid),
     ],
     PAIR,
   )

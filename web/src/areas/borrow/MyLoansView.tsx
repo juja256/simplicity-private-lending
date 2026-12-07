@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 
 import Figure from '@/components/Figure'
 import ArrowSquareOutIcon from '@/components/icons/ArrowSquareOutIcon'
+import LendingKey from '@/components/LendingKey'
 import Notice from '@/components/Notice'
 import { OffersLoadError } from '@/components/OffersLoadError'
 import PrivacyTag from '@/components/PrivacyTag'
@@ -128,14 +129,22 @@ export interface LoanCardProps {
 }
 
 /**
- * One loan: its title and pill, its loan line, what its status says, for an active loan what it
- * still owes, what it repaid and its collateral, then its action, its messages and the note.
+ * One loan: its title and pill, the lender's short key under them, its loan line, what its status
+ * says, for an active loan what it still owes, what it repaid and its collateral, then its action,
+ * its messages and the note. The key has no copy button, as on the directory's cards.
  */
 export function LoanCard({ card, action, note, isProcessing, messages }: LoanCardProps) {
-  const { title, pill, loanLine, lines, owed, collateral } = card
+  const { title, lenderKey, pill, loanLine, lines, owed, collateral } = card
   return (
     <li className={CARD}>
-      <CardHead title={<TitleText title={title} />} pill={pill} />
+      <div className='flex flex-col gap-1'>
+        <CardHead title={<TitleText title={title} />} pill={pill} />
+        {lenderKey && (
+          <p className='text-muted text-xs'>
+            <LendingKey keyText={lenderKey} copy='none' />
+          </p>
+        )}
+      </div>
       {loanLine && <p className='text-muted tabular-nums'>{loanLine}</p>}
       {lines.map(line => (
         <p key={line} className='text-ink-body'>

@@ -143,6 +143,7 @@ export const FIXTURE_MY_LOANS = {
   syncedHeight: TIP,
   accepted: {
     name: 'Northwind Bank',
+    keyText: FIXTURE_DIRECTORY.lenders[1].keyText,
     terms: {
       principal: 1_000_000_000_000n,
       collateral: 20_000_000n,
@@ -155,6 +156,7 @@ export const FIXTURE_MY_LOANS = {
   },
   active: {
     name: FIXTURE_REPAY.lenderName,
+    keyText: FIXTURE_LENDER.keyText,
     terms: {
       principal: FIXTURE_REPAY.principal,
       collateral: FIXTURE_REPAY.collateral,
@@ -171,6 +173,7 @@ export const FIXTURE_MY_LOANS = {
   },
   waiting: {
     name: FIXTURE_LENDER.name,
+    keyText: FIXTURE_LENDER.keyText,
     terms: {
       principal: FIXTURE_REVIEW.terms.principalAmount,
       collateral: FIXTURE_REVIEW.terms.collateralAmount,
@@ -183,6 +186,7 @@ export const FIXTURE_MY_LOANS = {
   },
   repaid: {
     name: 'Harbor Credit Fund',
+    keyText: FIXTURE_DIRECTORY.lenders[2].keyText,
     terms: {
       principal: 200_000_000_000n,
       collateral: 3_500_000n,

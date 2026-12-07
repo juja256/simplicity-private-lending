@@ -156,6 +156,7 @@ function MyLoanCard({
       loanError: read?.error && ErrorHandler.describe(read.error),
       collateral,
       name: lenderName,
+      lenderKey: terms?.lenderKeyText,
       tipHeight,
       nowMs,
       blockedNote: blockedNote(item),
