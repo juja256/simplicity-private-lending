@@ -316,7 +316,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(lenderRow).toContainText(shortKeyText(lendingKeys.lender), { timeout: 2 * MINUTE })
     await shot(borrower, 'borrow-choose-lender')
     await lenderRow.getByRole('link', { name: `Borrow from ${LENDER_NAME}` }).click()
-    await expect(borrower).toHaveURL(new RegExp(`/borrow/${lenderKey}$`))
+    await expect(borrower).toHaveURL(new RegExp(`/borrow/${lenderKey}\\?from=directory$`))
 
     // The form opens at the lender's minimums.
     const field = (name: string) => borrower.getByRole('textbox', { name, exact: true })
