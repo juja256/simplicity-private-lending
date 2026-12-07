@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { PairTermsInput } from '@/privateLending/lenderTerms'
+import { termsBadges } from '@/areas/lend/termsBadges'
+import type { PairTermsInput, ProposalInput, TermsPair } from '@/privateLending/lenderTerms'
+import { checkAgainstTerms } from '@/privateLending/proposalCheck'
 import { wasm } from '@/test/wasm'
 
-import { proposeEntry, type ProposeEntryInput } from './proposeEntry'
+import { consoleBadgeWithoutTerms, proposeEntry, type ProposeEntryInput } from './proposeEntry'
 import type { Lender } from './useLenders'
 
 /** A valid key of the master blinding key `seed`: its x-only hex and its `lk1` text. */
@@ -135,5 +137,38 @@ describe('proposeEntry', () => {
       kind: 'pasted',
       ...OTHER,
     })
+  })
+})
+
+describe('consoleBadgeWithoutTerms', () => {
+  // What the lender's console really marks such a proposal: its verdict, then its badge.
+  const PAIR_INFO: TermsPair = {
+    principal: { id: PAIR.principal_asset, decimals: 8, symbol: 'TEST' },
+    collateral: { id: PAIR.collateral_asset, decimals: 8, symbol: 'tL-BTC' },
+  }
+  const proposal: ProposalInput = {
+    principal_asset: PAIR.principal_asset,
+    collateral_asset: PAIR.collateral_asset,
+    principal_amount: '500000000000',
+    collateral_amount: '8500000',
+    repayment_amount: '508630136987',
+    term_blocks: 90 * 1440,
+  }
+  const badge = (own: Parameters<typeof checkAgainstTerms>[1]) => {
+    const badges = termsBadges(checkAgainstTerms(wasm, own, proposal, PAIR_INFO), false, undefined)
+    return badges === 'loading' ? badges : badges.map(({ text }) => text)
+  }
+
+  it("names the badge the lender's console gives a key with no entry", () => {
+    expect(badge(null)).toEqual([consoleBadgeWithoutTerms(false)])
+    expect(consoleBadgeWithoutTerms(false)).toBe('No terms published')
+  })
+
+  it('names the badge it gives a listed key with no terms for the pair', () => {
+    const otherPair = { ...PAIR, principal_asset: 'c0'.repeat(32) }
+    expect(badge({ status: 'verified', terms: { pairs: [otherPair] } })).toEqual([
+      consoleBadgeWithoutTerms(true),
+    ])
+    expect(consoleBadgeWithoutTerms(true)).toBe('Pair you do not lend')
   })
 })

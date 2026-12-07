@@ -41,6 +41,16 @@ export type ProposeEntry =
 const back = (note: string): ProposeEntry => ({ kind: 'redirect', to: RoutePath.Borrow, note })
 
 /**
+ * The badge the lender's console gives a proposal sent on path 2 without terms
+ * (`checkAgainstTerms`, then `termsBadges`): "No terms published" for a key with no verified
+ * directory entry, and "Pair you do not lend" for one whose verified entry has no terms for the
+ * pair.
+ */
+export function consoleBadgeWithoutTerms(listed: boolean): string {
+  return listed ? 'Pair you do not lend' : 'No terms published'
+}
+
+/**
  * Where the route leads, in this order: the wasm and the route's key (an old link's 64 hex
  * characters redirect to the `lk1` form, keeping the marker); what is still loading or failed (a
  * directory that failed blocks both paths, as path 2 could not say which terms apply); the wallet's

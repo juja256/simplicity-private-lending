@@ -114,7 +114,7 @@ function dayCount(days: number): string {
 }
 
 /** `low to high`, or one figure when they are equal. */
-function range(low: string, high: string): string {
+export function range(low: string, high: string): string {
   return low === high ? low : `${low} to ${high}`
 }
 
@@ -229,9 +229,7 @@ export function proposalFormErrors(
   })
 
   field(errors, 'days', () => {
-    const text = form.days.trim()
-    if (!/^\d+$/.test(text)) throw new RangeError('Enter a whole number of days.')
-    const days = Number(text)
+    const days = parseWholeDays(form.days)
     if (days < pair.min_term_days || days > pair.max_term_days) {
       const low = pair.min_term_days.toLocaleString('en-US')
       const high = pair.max_term_days.toLocaleString('en-US')
@@ -258,14 +256,7 @@ export function proposalFormErrors(
   })
 
   field(errors, 'aprPercent', () => {
-    let bps: bigint
-    try {
-      bps = unitsFromDecimal(form.aprPercent, PERCENT_DECIMALS)
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error
-      throw new RangeError('Enter the APR as a percent, such as 6 or 6.25.')
-    }
-    if (bps > BigInt(U32_MAX)) throw new RangeError('The APR is too large.')
+    const bps = parseAprBps(form.aprPercent)
     if (bps < BigInt(pair.min_apr_bps)) {
       throw new RangeError(`The lender's least APR is ${formatAprBps(pair.min_apr_bps)}.`)
     }
@@ -274,8 +265,34 @@ export function proposalFormErrors(
   return errors
 }
 
+/**
+ * The days typed, as a number, after trimming; throws a `RangeError` with the form's message for
+ * anything but digits. The range is the caller's: the lender's, or the app's.
+ */
+export function parseWholeDays(text: string): number {
+  const trimmed = text.trim()
+  if (!/^\d+$/.test(trimmed)) throw new RangeError('Enter a whole number of days.')
+  return Number(trimmed)
+}
+
+/**
+ * The APR typed in percent, as basis points; throws a `RangeError` with the form's message for a
+ * percent that is malformed or has more than 2 decimals, and for one above `u32::MAX` basis points.
+ */
+export function parseAprBps(text: string): bigint {
+  let bps: bigint
+  try {
+    bps = unitsFromDecimal(text, PERCENT_DECIMALS)
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    throw new RangeError('Enter the APR as a percent, such as 6 or 6.25.')
+  }
+  if (bps > BigInt(U32_MAX)) throw new RangeError('The APR is too large.')
+  return bps
+}
+
 /** Runs `parse`, putting its `RangeError` message in `errors[name]`; undefined on an error. */
-function field<T>(
+export function field<T>(
   errors: ProposalFormErrors,
   name: keyof ProposalForm,
   parse: () => T,

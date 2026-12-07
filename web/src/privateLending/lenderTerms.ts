@@ -61,6 +61,8 @@ export const U64_MAX = 2n ** 64n - 1n
 export const U32_MAX = 2 ** 32 - 1
 /** The core's `MAX_TERM_DAYS`: the longest term a lender can accept. */
 export const MAX_TERM_DAYS = 3650
+/** The error for a term that is not a whole number of days from 1 to `MAX_TERM_DAYS`. */
+export const TERM_DAYS_ERROR = `Enter a whole number of days, 1 to ${MAX_TERM_DAYS.toLocaleString('en-US')}.`
 /** The core's `BLOCKS_PER_DAY`. */
 export const BLOCKS_PER_DAY = 1440
 /**
@@ -332,9 +334,7 @@ export const EMPTY_PAIR_TERMS_FORM: PairTermsForm = {
 function days(text: string): number {
   const value = /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN
   if (!Number.isSafeInteger(value) || value < 1 || value > MAX_TERM_DAYS) {
-    throw new RangeError(
-      `Enter a whole number of days, 1 to ${MAX_TERM_DAYS.toLocaleString('en-US')}.`,
-    )
+    throw new RangeError(TERM_DAYS_ERROR)
   }
   return value
 }

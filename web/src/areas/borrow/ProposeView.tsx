@@ -23,6 +23,7 @@ import type { TermsPair } from '@/privateLending/lenderTerms'
 import type { ProposalForm, ProposalFormErrors } from '@/privateLending/proposalCheck'
 
 import BorrowerTitle from './BorrowerTitle'
+import { consoleBadgeWithoutTerms } from './proposeEntry'
 import type { ProposeBlock } from './proposeSend'
 
 const PANEL = 'bg-surface flex min-w-0 flex-col rounded-3xl p-5 sm:p-6'
@@ -189,6 +190,11 @@ export default function ProposeView({
   const name =
     lender.path === 'directory' ? <bdi className='wrap-anywhere'>{lender.name}</bdi> : 'the lender'
   const hasTerms = lender.path === 'directory' || lender.entry?.hasTerms === true
+  // Without terms, what the lender's console will mark the proposal: it depends on whether the key
+  // has a verified directory entry.
+  const badgeWithoutTerms = consoleBadgeWithoutTerms(
+    lender.path === 'pasted' && lender.entry !== undefined,
+  )
   const { principal, collateral } = pair
 
   const fields: {
@@ -272,7 +278,7 @@ export default function ProposeView({
               {!hasTerms && (
                 <Notice>
                   <strong>No terms to check against.</strong> Use the figures you agreed with your
-                  lender. Their console will mark this proposal &quot;No terms published&quot;, and
+                  lender. Their console will mark this proposal &quot;{badgeWithoutTerms}&quot;, and
                   they decide on it by hand.
                 </Notice>
               )}

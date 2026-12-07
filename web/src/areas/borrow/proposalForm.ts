@@ -9,16 +9,20 @@ import {
   MAX_TERM_DAYS,
   type PairTermsInput,
   PERCENT_DECIMALS,
+  TERM_DAYS_ERROR,
   type TermsPair,
-  U32_MAX,
   unitsFromDecimal,
   unitsToDecimal,
 } from '@/privateLending/lenderTerms'
 import { messageError, messageToSend } from '@/privateLending/messages'
 import {
+  field,
+  parseAprBps,
+  parseWholeDays,
   type ProposalForm,
   type ProposalFormErrors,
   proposalFormErrors,
+  range,
   repaymentAt,
 } from '@/privateLending/proposalCheck'
 import type { PrivateLendingWasm } from '@/privateLending/wasm'
@@ -154,52 +158,25 @@ export interface ProposalAmounts {
 /** The errors of the form's fields, and of its private message. */
 export type ProposalErrors = ProposalFormErrors & { message?: string }
 
-/** Runs `parse`, putting its `RangeError` message in `errors[name]`. */
-function checkField(errors: ProposalFormErrors, name: keyof ProposalForm, parse: () => void): void {
-  try {
-    parse()
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error
-    errors[name] = error.message
-  }
-}
-
 /**
  * The error of each field of a form with no lender's terms to check against: the app-wide limits
- * alone, each field parsed as `proposalFormErrors` parses it, with its messages for a malformed
- * number. A principal must be above zero and the term a whole number of days from 1 to
- * `MAX_TERM_DAYS`; the collateral and the APR need only parse.
+ * alone, each field parsed by `proposalFormErrors`'s own parsers, with their messages. A principal
+ * must be above zero and the term a whole number of days from 1 to `MAX_TERM_DAYS`; the collateral
+ * and the APR need only parse.
  */
 function appWideFormErrors(form: ProposalForm, pairInfo: TermsPair): ProposalFormErrors {
   const errors: ProposalFormErrors = {}
-  checkField(errors, 'principal', () => {
+  field(errors, 'principal', () => {
     if (unitsFromDecimal(form.principal, pairInfo.principal.decimals) === 0n) {
       throw new RangeError('Enter an amount above zero.')
     }
   })
-  checkField(errors, 'days', () => {
-    const text = form.days.trim()
-    if (!/^\d+$/.test(text)) throw new RangeError('Enter a whole number of days.')
-    const days = Number(text)
-    if (days < 1 || days > MAX_TERM_DAYS) {
-      throw new RangeError(
-        `Enter a whole number of days, 1 to ${MAX_TERM_DAYS.toLocaleString('en-US')}.`,
-      )
-    }
+  field(errors, 'days', () => {
+    const days = parseWholeDays(form.days)
+    if (days < 1 || days > MAX_TERM_DAYS) throw new RangeError(TERM_DAYS_ERROR)
   })
-  checkField(errors, 'collateral', () => {
-    unitsFromDecimal(form.collateral, pairInfo.collateral.decimals)
-  })
-  checkField(errors, 'aprPercent', () => {
-    let bps: bigint
-    try {
-      bps = unitsFromDecimal(form.aprPercent, PERCENT_DECIMALS)
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error
-      throw new RangeError('Enter the APR as a percent, such as 6 or 6.25.')
-    }
-    if (bps > BigInt(U32_MAX)) throw new RangeError('The APR is too large.')
-  })
+  field(errors, 'collateral', () => unitsFromDecimal(form.collateral, pairInfo.collateral.decimals))
+  field(errors, 'aprPercent', () => parseAprBps(form.aprPercent))
   return errors
 }
 
@@ -302,11 +279,6 @@ export function offerBoundsErrors(
     }
   }
   return { principal: 'A lender cannot accept these amounts.' }
-}
-
-/** `low to high`, or one figure when they are equal. */
-function range(low: string, high: string): string {
-  return low === high ? low : `${low} to ${high}`
 }
 
 /** `low to high days`, grouped, such as `"1 to 3,650 days"`. */

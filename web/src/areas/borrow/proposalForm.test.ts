@@ -291,6 +291,12 @@ describe('without published terms', () => {
       collateral: 'Enter a number, such as 12 or 0.5.',
       aprPercent: 'Enter the APR as a percent, such as 6 or 6.25.',
     })
+    // 2^32 basis points, one above `u32::MAX`: both forms refuse it the same way.
+    const tooLarge = { principal: '5000', days: '90', collateral: '0.1', aprPercent: '42949672.96' }
+    expect(errors(tooLarge)).toEqual({ aprPercent: 'The APR is too large.' })
+    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, tooLarge)).toEqual({
+      aprPercent: 'The APR is too large.',
+    })
   })
 })
 
