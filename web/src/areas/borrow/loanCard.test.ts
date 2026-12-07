@@ -1,18 +1,36 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { CollateralLeft } from '@/privateLending/collateralFigures'
 import type { LoanFigures } from '@/privateLending/hooks/useLoan'
+import type { PrivateOfferItem } from '@/privateLending/hooks/usePrivateOffers'
 import type { TermsPair } from '@/privateLending/lenderTerms'
 import type {
   BorrowerAction,
   BorrowerStatus,
   OfferActionState,
   OfferTxState,
+  OpenedOfferItem,
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 
 import { item, TIP } from '../lend/testItems'
-import { cardFooter, cardView, loanCard, loanTotals, newProposalCard } from './loanCard'
+import {
+  cardFooter,
+  cardView,
+  loanCard,
+  loanTotals,
+  newProposalCard,
+  totalsLoanOf,
+} from './loanCard'
+
+// The app's pair is `testItems`' assets: its items open, and one of another asset does not.
+vi.mock('@/constants/network-config', () => ({
+  NETWORK_CONFIG: {
+    collateralAsset: { id: 'c'.repeat(64), decimals: 8, symbol: 'tL-BTC' },
+    principalAsset: { id: 'd'.repeat(64), decimals: 3, symbol: 'TEST' },
+    policyAssetSatsUnit: 'sats',
+  },
+}))
 
 const PAIR_INFO: TermsPair = {
   principal: { id: 'a0'.repeat(32), decimals: 3, symbol: 'TEST' },
@@ -231,6 +249,73 @@ describe('loanTotals', () => {
         PAIR_INFO,
       ),
     ).toEqual(['2 proposals waiting for a lender'])
+  })
+})
+
+describe('totalsLoanOf', () => {
+  const amounts = { principal: 10_000_000n, collateral: 8_500_000n }
+  const own = (status: 'pending' | 'active') =>
+    item(status, 1_000, amounts, false, { role: 'borrower' })
+  /** `base`, accepted: its principal listed unspent, to receive. */
+  const toReceive = (base: OpenedOfferItem): OpenedOfferItem => ({
+    ...base,
+    candidate: {
+      ...base.candidate,
+      utxos: [
+        {
+          utxo_type: 'principal',
+          txid: base.txid,
+          vout: 1,
+          created_at_height: TIP - 10,
+          spent_txid: null,
+          spent_at_height: null,
+        },
+      ],
+    },
+  })
+  /** `base` as a sync finds it when its terms do not open: verified, and still listed. */
+  const unopened = (base: OpenedOfferItem): PrivateOfferItem => ({ ...base, terms: null })
+  const read = own('active')
+  const loans = new Map([[read.txid, activeLoan]])
+  /** The totals over `items`, as the page counts them. */
+  const totals = (items: PrivateOfferItem[]) =>
+    loanTotals(
+      items.flatMap(entry => totalsLoanOf(entry, TIP, loans.get(entry.txid)) ?? []),
+      PAIR_INFO,
+    )
+
+  it('counts an active loan whose terms did not open as a debt of unknown size', () => {
+    expect(totals([read])).toEqual(['12,795.90 TEST still owed'])
+    expect(totals([read, unopened(own('active'))])).toEqual(['At least 12,795.90 TEST still owed'])
+    expect(totals([unopened(own('active'))])).toEqual(['At least 0.00 TEST still owed'])
+  })
+
+  it('counts an accepted loan whose terms did not open as a principal of unknown size', () => {
+    const accepted = toReceive(own('active'))
+    expect(totals([accepted])).toEqual(['10,000 TEST ready to receive'])
+    expect(totals([accepted, unopened(toReceive(own('active')))])).toEqual([
+      'At least 10,000 TEST ready to receive',
+    ])
+  })
+
+  it('counts a proposal whose terms did not open as waiting', () => {
+    expect(totals([own('pending'), unopened(own('pending'))])).toEqual([
+      '2 proposals waiting for a lender',
+    ])
+  })
+
+  it('leaves out an invalid item, one the indexer no longer lists, and one of another asset', () => {
+    const base = own('active')
+    const invalid: PrivateOfferItem = { ...base, result: 'invalid', code: 'bad', terms: null }
+    const unlisted: PrivateOfferItem = { ...base, terms: null, candidate: null }
+    const otherAsset: PrivateOfferItem = {
+      ...base,
+      terms: { ...base.terms, principalAsset: 'e'.repeat(64) },
+    }
+    for (const entry of [invalid, unlisted, otherAsset]) {
+      expect(totalsLoanOf(entry, TIP, undefined)).toBeNull()
+      expect(totals([read, entry])).toEqual(totals([read]))
+    }
   })
 })
 

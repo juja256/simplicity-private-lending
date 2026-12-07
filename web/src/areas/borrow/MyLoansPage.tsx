@@ -40,6 +40,7 @@ import {
   loanCard,
   loanTotals,
   newProposalCard,
+  totalsLoanOf,
 } from './loanCard'
 import MyLoansView, { LoanCard, NewProposalCard } from './MyLoansView'
 import { loanAmounts } from './proposalForm'
@@ -258,14 +259,7 @@ export default function MyLoansPage() {
     offers.data === undefined
       ? undefined
       : loanTotals(
-          opened.map(item => {
-            const loan = loans.get(item.txid)?.figures
-            return {
-              status: borrowerStatus(item, tipHeight, loan),
-              principal: item.terms.principalAmount,
-              remaining: loan?.remaining,
-            }
-          }),
+          items.flatMap(item => totalsLoanOf(item, tipHeight, loans.get(item.txid)?.figures) ?? []),
           PAIR,
         )
 

@@ -4,15 +4,19 @@
 import type { ReactNode } from 'react'
 
 import type { PairAsset } from '@/constants/resolve-network-config'
+import { unspentUtxo } from '@/privateLending/candidate'
 import type { CollateralLeft } from '@/privateLending/collateralFigures'
 import type { LoanFigures } from '@/privateLending/hooks/useLoan'
+import type { PrivateOfferItem } from '@/privateLending/hooks/usePrivateOffers'
 import { formatAprBps, type TermsPair } from '@/privateLending/lenderTerms'
 import {
   type BorrowerAction,
   type BorrowerStatus,
+  borrowerStatus,
   borrowerView,
   creationExpiredNote,
   creationSendable,
+  isOpenedOffer,
   type OfferActionState,
   type OfferTxState,
   type OfferView,
@@ -236,17 +240,55 @@ export function loanCard(source: LoanCardSource, pair: TermsPair): LoanCardView 
   }
 }
 
-/** A loan as the totals count it: its status, its principal and, once read, what it still owes. */
+/**
+ * A loan as the totals count it: its status, its principal when its terms opened, and what it
+ * still owes once read.
+ */
 export interface TotalsLoan {
   status: BorrowerStatus
-  principal: bigint
+  principal?: bigint
   remaining?: bigint
 }
 
 /**
+ * An item of the borrower's as the totals count it, with `loan` its figures once read. An opened
+ * item counts by `borrowerStatus`. A verified item whose terms did not open this sync, and that the
+ * indexer still lists, may still be this pair's loan: it counts by the status the indexer lists,
+ * with no amount, so that the totals say "At least" rather than a smaller debt as the whole. An
+ * invalid item, one the indexer no longer lists and one of other assets are no loan of the pair:
+ * null.
+ */
+export function totalsLoanOf(
+  item: PrivateOfferItem,
+  tipHeight: number,
+  loan: LoanFigures | undefined,
+): TotalsLoan | null {
+  if (isOpenedOffer(item)) {
+    return {
+      status: borrowerStatus(item, tipHeight, loan),
+      principal: item.terms.principalAmount,
+      remaining: loan?.remaining,
+    }
+  }
+  const { result, terms, candidate } = item
+  if (result !== 'verified' || terms !== null || candidate === null) return null
+  switch (candidate.status) {
+    case 'pending':
+      return { status: { kind: 'waiting' } }
+    case 'active':
+      return unspentUtxo(candidate, 'principal') === undefined
+        ? { status: { kind: 'active', blocksLeft: null } }
+        : { status: { kind: 'accepted' } }
+    default:
+      return null
+  }
+}
+
+/**
  * The totals over the loans: what the active loans still owe, "At least" while one of them is not
- * read (never a smaller debt as the whole); the principal ready to receive; the proposals waiting
- * for a lender. Each only when a loan counts in it. No due date: the cards say when each is due.
+ * read (never a smaller debt as the whole); the principal ready to receive, "At least" while one
+ * of them has no amount; the proposals waiting for a lender. Each only when a loan counts in it. No
+ * due date: the cards say when each is due.
  */
 export function loanTotals(loans: readonly TotalsLoan[], pair: TermsPair): string[] {
   const active = loans.filter(loan => loan.status.kind === 'active')
@@ -259,8 +301,9 @@ export function loanTotals(loans: readonly TotalsLoan[], pair: TermsPair): strin
     totals.push(`${unread ? 'At least ' : ''}${repayCoins(owed, pair.principal)} still owed`)
   }
   if (ready.length > 0) {
-    const principal = ready.reduce((sum, loan) => sum + loan.principal, 0n)
-    totals.push(`${coins(principal, pair.principal)} ready to receive`)
+    const principal = ready.reduce((sum, loan) => sum + (loan.principal ?? 0n), 0n)
+    const unknown = ready.some(loan => loan.principal === undefined)
+    totals.push(`${unknown ? 'At least ' : ''}${coins(principal, pair.principal)} ready to receive`)
   }
   if (waiting > 0) {
     totals.push(`${waiting} ${waiting === 1 ? 'proposal' : 'proposals'} waiting for a lender`)
