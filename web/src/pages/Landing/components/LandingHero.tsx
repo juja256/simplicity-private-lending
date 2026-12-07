@@ -60,7 +60,7 @@ export function LandingHero() {
         <div className='relative w-full'>
           <div
             aria-hidden='true'
-            className='font-display text-hero-figure pointer-events-none absolute inset-x-0 -top-10 -z-10 flex flex-col items-center text-[88px] leading-[0.95] font-bold tracking-[-0.04em] whitespace-nowrap select-none sm:-top-[170px] sm:text-[168px]'
+            className='font-display text-hero-figure pointer-events-none absolute inset-x-0 -top-10 -z-10 flex flex-col items-center text-[88px] leading-[0.95] font-bold tracking-[-0.04em] whitespace-nowrap select-none sm:top-1/2 sm:-translate-y-1/2 sm:text-[168px]'
           >
             {EXAMPLE_LOAN.figures.map(figure => (
               <span key={figure}>{figure}</span>
