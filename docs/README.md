@@ -4,7 +4,7 @@ Documentation site for the lending protocol, built with [Docusaurus](https://doc
 
 ## Private loans
 
-- [User guide](docs/private-loans/guide.md): wallets, dashboard, borrowing, lending, and troubleshooting.
+- [User guide](docs/private-loans/guide.md): wallets, the two areas, borrowing, lending, and troubleshooting.
 - [Protocol and privacy](docs/private-loans/protocol.md): confidential terms, verification, state transitions, and limitations.
 - [Focused contract review](security/2026-11-02-private-lending-contract-review.md).
 - [Manual testnet checklist and results](superpowers/manual/2026-10-29-private-lending-testnet.md).
