@@ -185,9 +185,10 @@ async function expectTableFits(page: Page): Promise<void> {
 /**
  * Confirms the action in `scope` with its `label` button and waits for the broadcast; with
  * `confirmed`, also for the first confirmation. Checks the transaction's `summary` rows, then
- * closes it with "Done". `scope` is the open dialog (`page.getByRole('dialog')`) or Review's
- * Accept panel (`getByRole('region', { name: 'Accept' })`), whose "Done" returns to Proposals:
- * either way it is gone after.
+ * closes it with "Done". `scope` is the open dialog (`page.getByRole('dialog')`), Review's
+ * Accept panel (`getByRole('region', { name: 'Accept' })`), whose "Done" returns to Proposals, or
+ * Repay's payment panel (`getByRole('region', { name: 'Your payment' })`), whose "Done" returns to
+ * My loans: either way it is gone after.
  */
 async function confirmTransaction(
   scope: Locator,
@@ -529,8 +530,9 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     )
 
     // Once the loan is read on chain, the row counts what is repaid of the repayment, and Repay
-    // names what it still owes: the whole repayment, before any installment.
-    const repay = ownLoan.getByRole('button', { name: /^Repay / })
+    // names what it still owes: the whole repayment, before any installment. It opens the loan's
+    // Repay page.
+    const repay = ownLoan.getByRole('link', { name: /^Repay / })
     await expect(repay).toBeVisible({ timeout: CHAIN_TIMEOUT })
     const unread = new RegExp(`Active, 0 of \\S+ ${PRINCIPAL.symbol} repaid, due in `)
     await expect(ownLoan).toContainText(unread, { timeout: 2 * MINUTE })
@@ -555,9 +557,10 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
       throw new Error(`half of the loan releases ${release} of ${collateralUnits} base units`)
     }
     const left = collateralUnits - release
-    const repayForm = borrower.getByRole('dialog')
-    const amount = repayForm.getByRole('textbox', { name: 'Amount', exact: true })
-    const warning = repayForm.getByText(
+    const payment = borrower.getByRole('region', { name: 'Your payment' })
+    const soFar = borrower.getByRole('region', { name: 'This loan so far' })
+    const amount = payment.getByRole('textbox', { name: 'You pay now', exact: true })
+    const warning = payment.getByText(
       'Installments are not refunded if the loan is liquidated: the lender keeps them and the ' +
         'collateral.',
     )
@@ -565,30 +568,23 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(amount).toHaveValue(unitsToDecimal(repayment, PRINCIPAL.decimals), {
       timeout: 2 * MINUTE,
     })
-    await expect(repayForm).toContainText(detailRow('Paid so far', principalText(0n)))
-    await expect(repayForm).toContainText(detailRow('Still owed', principalText(repayment)))
-    await expect(repayForm).toContainText(
-      detailRow('Collateral released so far', collateralText(0n)),
-    )
-    await expect(repayForm).toContainText(
-      detailRow('Collateral left', collateralText(collateralUnits)),
-    )
+    await expect(soFar).toContainText(detailRow('Paid so far', principalText(0n)))
+    await expect(soFar).toContainText(detailRow('Still owed', principalText(repayment)))
+    await expect(soFar).toContainText(detailRow('Collateral released', collateralText(0n)))
+    await expect(soFar).toContainText(detailRow('Collateral left', collateralText(collateralUnits)))
     await amount.fill(unitsToDecimal(half, PRINCIPAL.decimals))
     await expect(warning).toBeVisible()
     await warning.scrollIntoViewIfNeeded()
     await shot(borrower, 'borrow-repay-installment')
-    await confirmTransaction(
-      borrower.getByRole('dialog'),
-      exactly(`Pay ${principalText(half, 2)}`),
-      {
-        summary: [
-          ['You pay', principalText(half)],
-          ['Still owed after it', principalText(rest)],
-          ['Collateral released', collateralText(release)],
-          ['Collateral left after it', collateralText(left)],
-        ],
-      },
-    )
+    // "Done" returns to My loans.
+    await confirmTransaction(payment, exactly(`Pay ${principalText(half, 2)}`), {
+      summary: [
+        ['You pay', principalText(half)],
+        ['Still owed after it', principalText(rest)],
+        ['Collateral released', collateralText(release)],
+        ['Collateral left after it', collateralText(left)],
+      ],
+    })
     // The row counts the installment once the indexer lists it, and shows the collateral it
     // released and what the loan still holds.
     await expect(ownLoan).toContainText(repaidOf(half), { timeout: CHAIN_TIMEOUT })
@@ -641,26 +637,20 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await expect(amount).toHaveValue(unitsToDecimal(rest, PRINCIPAL.decimals), {
       timeout: 2 * MINUTE,
     })
-    await expect(repayForm).toContainText(detailRow('Paid so far', principalText(half)))
-    await expect(repayForm).toContainText(detailRow('Still owed', principalText(rest)))
-    await expect(repayForm).toContainText(
-      detailRow('Collateral released so far', collateralText(release)),
-    )
-    await expect(repayForm).toContainText(detailRow('Collateral left', collateralText(left)))
+    await expect(soFar).toContainText(detailRow('Paid so far', principalText(half)))
+    await expect(soFar).toContainText(detailRow('Still owed', principalText(rest)))
+    await expect(soFar).toContainText(detailRow('Collateral released', collateralText(release)))
+    await expect(soFar).toContainText(detailRow('Collateral left', collateralText(left)))
     await expect(warning).toBeVisible()
     await warning.scrollIntoViewIfNeeded()
     await shot(borrower, 'borrow-repay-rest')
     // The full repayment gives back what the installment left of the collateral.
-    await confirmTransaction(
-      borrower.getByRole('dialog'),
-      exactly(`Repay ${principalText(rest, 2)}`),
-      {
-        summary: [
-          ['You repay', principalText(rest)],
-          ['Collateral back to you', collateralText(left)],
-        ],
-      },
-    )
+    await confirmTransaction(payment, exactly(`Repay ${principalText(rest, 2)}`), {
+      summary: [
+        ['You repay', principalText(rest)],
+        ['Collateral back to you', collateralText(left)],
+      ],
+    })
     await expect(ownLoan).toContainText('Repaid', { timeout: CHAIN_TIMEOUT })
     // The row waits for the repayment's second confirmation before it drops its spinner.
     await expect(ownLoan).toContainText('Your collateral came back to you.', {

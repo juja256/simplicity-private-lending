@@ -13,6 +13,7 @@ import {
   type OpenedOfferItem,
   TERM_PASSED_NOTE,
   TIP_UNKNOWN_NOTE,
+  UNSENT_WITHOUT_TIP_NOTE,
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 
@@ -46,9 +47,6 @@ export type ReviewEntry =
 
 /** Shown until this browser's saved transactions are loaded. */
 export const SAVED_ACCEPTANCE_NOTE = 'Checking this browser for a saved acceptance…'
-
-/** A saved acceptance while the tip is unknown: whether it can still be sent cannot be told. */
-export const UNSENT_WITHOUT_TIP_NOTE = `Your transaction was signed but not broadcast. ${TIP_UNKNOWN_NOTE}`
 
 export interface ReviewEntryInput {
   /** The proposal's creation txid, from the page's address. */

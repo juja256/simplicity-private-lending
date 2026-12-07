@@ -1,6 +1,7 @@
 // The canvas's values for the borrower app's fixtures (`/dev/borrow/:screen`). Display strings
 // only: they need not match the configured assets.
 import type { BorrowerPaths } from '@/areas/borrow/borrowerSteps'
+import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 
 import { FIXTURE_LENDER, FIXTURE_PAIR, FIXTURE_PROPOSALS, FIXTURE_REVIEW } from '../lender/fixtures'
 
@@ -134,4 +135,24 @@ export const FIXTURE_PROPOSE = {
     },
     outsider: { principal: '20,000 USDt', collateral: '0.36 L-BTC' },
   },
+}
+
+/**
+ * Repay on the canvas's figures: Acme Capital's loan of 15,295.90 USDt to repay against 0.27 L-BTC,
+ * 2,500 USDt paid in one installment, 12,795.90 USDt still owed and 0.22587053 L-BTC still held (by
+ * the release rule), due in 74 days, with an installment of 3,000 USDt typed.
+ */
+export const FIXTURE_REPAY = {
+  lenderName: FIXTURE_LENDER.name,
+  principal: 1_500_000_000_000n,
+  collateral: 27_000_000n,
+  repayment: 1_529_590_000_000n,
+  paid: 250_000_000_000n,
+  owed: 1_279_590_000_000n,
+  held: 22_587_053n,
+  installments: 1,
+  typed: '3000',
+  tipHeight: FIXTURE_REVIEW.tipHeight,
+  blocksLeft: 74 * BLOCKS_PER_DAY,
+  now: FIXTURE_NOW,
 }

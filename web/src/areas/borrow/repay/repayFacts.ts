@@ -1,0 +1,182 @@
+// The words and figures of Repay: the loan so far, what a payment does, the transaction's summary
+// rows and when the loan is due. Pure, so tests import it.
+import type { AmountFormat } from '@/areas/amountFormat'
+import type { FigureView } from '@/areas/viewTypes'
+import type { PairAsset } from '@/constants/resolve-network-config'
+import { releaseForPayment } from '@/privateLending/collateralFigures'
+import { borrowerActions, dueText } from '@/privateLending/offerView'
+import type { RepayPlan } from '@/privateLending/repayPlan'
+
+import { dateAfterBlocks, formatDay, loanAmounts } from '../proposalForm'
+
+/**
+ * A row of the transaction's summary, as the stepper takes it (`TransactionSummaryRow`). Declared
+ * here, as the stepper's module would bring the app's components into the tests' program.
+ */
+export interface SummaryRow {
+  label: string
+  value: string
+}
+
+/**
+ * The loan's terms and its state that a payment follows: the offer's collateral (`total`) and full
+ * repayment (`repayment`), what the loan still owes (`owed`) and the collateral it holds now
+ * (`held`), undefined while it is not read.
+ */
+interface LoanState {
+  owed: bigint
+  held?: bigint
+  total: bigint
+  repayment: bigint
+}
+
+/**
+ * The loan so far: what its installments paid, what it still owes, and, once its collateral is
+ * read, what they released of it and what it still holds.
+ */
+export function loanSoFar(
+  { paid, owed, total, held }: { paid: bigint; owed: bigint; total: bigint; held?: bigint },
+  fmt: AmountFormat,
+): FigureView[] {
+  return [
+    { label: 'Paid so far', value: fmt.principal(paid) },
+    { label: 'Still owed', value: fmt.principal(owed) },
+    ...(held === undefined
+      ? []
+      : [
+          { label: 'Collateral released', value: fmt.collateral(total - held) },
+          { label: 'Collateral left', value: fmt.collateral(held) },
+        ]),
+  ]
+}
+
+/**
+ * What the payment of `plan` does: an installment releases part of the collateral (by the release
+ * rule, `releaseForPayment`), leaves the rest and leaves the debt less what it pays; the full
+ * repayment repays what the loan owes and gives back the collateral it holds. A figure that cannot
+ * be told is left out, and an amount the plan refuses does nothing.
+ */
+export function paymentEffect(
+  { plan, owed, held, total, repayment }: LoanState & { plan: RepayPlan },
+  fmt: AmountFormat,
+): FigureView[] {
+  switch (plan.kind) {
+    case 'refused':
+      return []
+    case 'full':
+      return [
+        { label: 'You repay', value: fmt.principal(owed) },
+        ...(held === undefined
+          ? []
+          : [{ label: 'Collateral back to you', value: fmt.collateral(held) }]),
+      ]
+    case 'installment': {
+      const release =
+        held === undefined
+          ? undefined
+          : releaseForPayment({ total, repayment, owed, held }, plan.amount)
+      return [
+        ...(release === undefined || held === undefined
+          ? []
+          : [
+              { label: 'Collateral released', value: fmt.collateral(release) },
+              { label: 'Collateral left after it', value: fmt.collateral(held - release) },
+            ]),
+        { label: 'Still owed after it', value: fmt.principal(owed - plan.amount) },
+      ]
+    }
+  }
+}
+
+/**
+ * The transaction's summary rows, as the repay dialog gave them to the stepper. A saved payment
+ * (`unsent`) is stated by its kind (`installment`), since it is broadcast as built: a saved
+ * installment holds no amount the form could state.
+ */
+export function repaySummary(
+  {
+    unsent,
+    installment,
+    plan,
+    owed,
+    held,
+    total,
+    repayment,
+  }: Partial<Pick<LoanState, 'owed' | 'held'>> &
+    Pick<LoanState, 'total' | 'repayment'> & {
+      unsent: boolean
+      installment: boolean
+      plan?: RepayPlan
+    },
+  fmt: AmountFormat,
+): SummaryRow[] {
+  const pays = plan?.kind === 'refused' ? undefined : plan?.amount
+  const release =
+    held === undefined || owed === undefined || pays === undefined
+      ? undefined
+      : releaseForPayment({ total, repayment, owed, held }, pays)
+  if (unsent) {
+    // A saved installment holds no amount the form could state.
+    return installment
+      ? [{ label: 'You pay', value: 'The saved installment' }]
+      : [
+          {
+            label: 'You repay',
+            value: owed === undefined ? 'What the loan owes' : fmt.principal(owed),
+          },
+          {
+            label: 'Collateral back to you',
+            value: held === undefined ? 'What the loan holds' : fmt.collateral(held),
+          },
+        ]
+  }
+  if (pays === undefined || owed === undefined) return []
+  if (plan?.kind === 'full') {
+    return [
+      { label: 'You repay', value: fmt.principal(pays) },
+      {
+        label: 'Collateral back to you',
+        value: held === undefined ? 'What the loan holds' : fmt.collateral(held),
+      },
+    ]
+  }
+  return [
+    { label: 'You pay', value: fmt.principal(pays) },
+    { label: 'Still owed after it', value: fmt.principal(owed - pays) },
+    ...(release === undefined || held === undefined
+      ? []
+      : [
+          { label: 'Collateral released', value: fmt.collateral(release) },
+          { label: 'Collateral left after it', value: fmt.collateral(held - release) },
+        ]),
+  ]
+}
+
+/**
+ * The payment's action, named as My loans' link names it (spec 5.6): "Repay 12,795.90 TEST" for the
+ * full repayment, "Pay 3,000.00 TEST" for an installment, and "Repay" while the amount pays nothing.
+ * `principal` is the loan's.
+ */
+export function paymentLabel(
+  plan: RepayPlan | undefined,
+  principal: bigint,
+  asset: Pick<PairAsset, 'decimals' | 'symbol'>,
+): string {
+  const pays = plan?.kind === 'refused' ? undefined : plan?.amount
+  const label = borrowerActions(pays === undefined ? null : loanAmounts(principal, pays, asset))
+    .labels.repay
+  return plan?.kind === 'installment' ? label.replace(/^Repay/, 'Pay') : label
+}
+
+/**
+ * When an active loan is due, from the blocks left to its expiry: `"Due in 74 days, by 14 February
+ * 2027"`, `"Due now"`, `"Overdue by 2 days"`; null while the tip is unknown.
+ */
+export function dueLine(blocksLeft: number | null, nowMs: number): string | null {
+  if (blocksLeft === null) return null
+  const text = dueText(blocksLeft)
+  const line = text.charAt(0).toUpperCase() + text.slice(1)
+  return blocksLeft > 0
+    ? `${line}, by ${formatDay(dateAfterBlocks(new Date(nowMs), blocksLeft))}`
+    : line
+}

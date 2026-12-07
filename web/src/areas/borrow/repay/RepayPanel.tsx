@@ -1,20 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useId, useState } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { fetchLatestBlockHeight } from '@/api/esplora/methods'
-import { loanAmounts } from '@/areas/borrow/proposalForm'
-import DetailsPanel from '@/components/DetailsPanel'
-import MessageField from '@/components/MessageField'
+import { useAmountFormat } from '@/areas/amountFormat'
 import Notice from '@/components/Notice'
-import StatusPill from '@/components/StatusPill'
-import { UiTextField } from '@/components/ui/UiTextField'
+import PrivateTxPanel from '@/components/tx/PrivateTxPanel'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { useFormatAmount } from '@/hooks/useFormatAmount'
-import { useReadError } from '@/hooks/useReadError'
 import type { AsyncUpdatedPset } from '@/lwk/updatedPset'
 import { asBorrowerError } from '@/privateLending/borrowerErrors'
 import { loanBorrowerNftOutpoint, unspentCarries, utxoOutpoint } from '@/privateLending/candidate'
-import { releaseForPayment } from '@/privateLending/collateralFigures'
 import {
   buildPrivateInstallment,
   type InstallmentSummary,
@@ -22,11 +16,12 @@ import {
 } from '@/privateLending/flows/installment'
 import { buildPrivateRepayment, type RepaymentSummary } from '@/privateLending/flows/repayment'
 import { outpointOf } from '@/privateLending/flows/shared'
-import { useLoan } from '@/privateLending/hooks/useLoan'
+import type { LoanFigures } from '@/privateLending/hooks/useLoan'
+import { type FreshOffer, useOfferExecute } from '@/privateLending/hooks/useOfferExecute'
 import { unitsToDecimal } from '@/privateLending/lenderTerms'
 import { loadLoan } from '@/privateLending/loan'
 import { messageError, messageToSend } from '@/privateLending/messages'
-import { borrowerActions, borrowerTermEnded, offerTxState } from '@/privateLending/offerView'
+import { borrowerTermEnded, type OpenedOfferItem } from '@/privateLending/offerView'
 import {
   checkInstallmentTerm,
   checkSameLoan,
@@ -47,35 +42,73 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 import { useWallet } from '@/providers/wallet/useWallet'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-import PrivateOfferActionShell, {
-  type FreshOffer,
-  type PrivateOfferActionModalProps,
-} from './PrivateOfferActionShell'
+import type { PayState } from './repayEntry'
+import { paymentEffect, paymentLabel, repaySummary } from './repayFacts'
+import { PaymentForm, PaymentHeading, PaymentNotes, SavedPaymentFacts } from './RepayView'
 
-/** The kinds the repay form saves. */
-const REPAY_TX_KINDS = ['private_installment', 'private_repay_offer'] as const
+/** Why the panel offers no action now, or null when it may offer one. */
+function stateNote(pay: PayState): string | null {
+  switch (pay.kind) {
+    case 'processing':
+      return 'Your transaction waits for its confirmation.'
+    case 'waiting':
+    case 'blocked':
+      return pay.note
+    default:
+      return null
+  }
+}
+
+interface RepayPanelProps {
+  item: OpenedOfferItem
+  /** What the panel may do (`repayEntry`). */
+  pay: PayState
+  /** The loan's figures once read (`useLoan`): the form's, which a build checks it pays on. */
+  loan: LoanFigures | undefined
+  /** Why the loan's read failed, kept through its retries (`useReadError`). */
+  loanError: Error | undefined
+  /** The lender's verified directory name. */
+  lenderName?: string
+  /**
+   * A transaction ran from this panel: the page keeps the panel, and the panel keeps its
+   * transaction form, whatever `pay` says, until "Done" (`onStart`).
+   */
+  started: boolean
+  /** Called as a run starts, a fresh payment or a broadcast again. */
+  onStart: () => void
+  /** Called on "Done" once the broadcast went through, and once a saved payment is discarded. */
+  onDone: () => void
+}
 
 /**
  * The borrower repays an accepted loan: an installment of the amount typed, below what the loan
  * still owes, or the full repayment of it, which burns the borrower NFT, pays the rest to the
  * lender and takes the collateral back. Installments are not refunded if the loan is liquidated,
- * so none is paid from the expiry block on (`repayPlan`). The action keeps the name of its button
- * in My loans: "Repay 3,021.40 TEST". Either payment may carry a private message to the lender, and
- * is recorded with its text, or none, among the messages this browser sent.
+ * so none is paid from the expiry block on (`repayPlan`). The action keeps the name of the link in
+ * My loans: "Repay 3,021.40 TEST", or "Pay 1,000.00 TEST" for an installment. Either payment may
+ * carry a private message to the lender, and is recorded with its text, or none, among the
+ * messages this browser sent. The transaction runs in the panel (`PrivateTxPanel`): a saved
+ * payment is only ever broadcast again, as built, or discarded, and a fresh one is offered only
+ * while none is saved (`repayEntry`).
  */
-export default function RepayPrivateOfferModal(props: PrivateOfferActionModalProps) {
-  const { item, unsentTx } = props
+export default function RepayPanel({
+  item,
+  pay,
+  loan,
+  loanError,
+  lenderName,
+  started,
+  onStart,
+  onDone,
+}: RepayPanelProps) {
+  const headingId = useId()
   const { terms } = item
   const { principalAsset } = NETWORK_CONFIG
   const { network } = useLwk()
   const { confirmedBalances, getLendingKey, scriptPubkey } = useWallet()
   const { privateTxs, discardedTxs } = usePendingTransactions()
   const { data: tipHeight } = useBlockHeight()
-  const { formatCollateralDisplay, formatPrincipalAmount } = useFormatAmount()
-  const loanQuery = useLoan(item)
-  const loan = loanQuery.data
-  // kept through the retries every 30 seconds, which would otherwise show "Reading the loan…"
-  const loanError = useReadError(loanQuery)
+  const fmt = useAmountFormat()
   const owed = loan?.remaining
   const expiry = terms.loanExpirationTime
 
@@ -98,33 +131,20 @@ export default function RepayPrivateOfferModal(props: PrivateOfferActionModalPro
           installmentCount: loan?.installments.length ?? 0,
         })
   // A saved transaction is broadcast as it was built: its kind, not the form's plan, decides
-  // whether it is an installment, also when it was saved in this modal and its broadcast failed.
-  const saved = offerTxState(privateTxs, item.txid, REPAY_TX_KINDS)
-  const unsentRecord = unsentTx ?? (saved?.state === 'unsent' ? saved.record : undefined)
-  const { installment: isInstallment, blockedNote: unsentBlockedNote } = repayBroadcast(
-    unsentRecord,
-    plan,
-    tipHeight,
-    expiry,
-  )
+  // whether it is an installment, also when it was saved in this panel and its broadcast failed.
+  const unsentRecord: PrivateTxRecord | undefined = pay.kind === 'unsent' ? pay.record : undefined
+  // The saved payment this panel broadcast again, kept once its record turns `processing`: the
+  // stepper and the notes go on saying what was sent, not what the form would pay. Fresh runs set
+  // none, so they keep their plan's rows.
+  const [sentRecord, setSentRecord] = useState<PrivateTxRecord | undefined>(undefined)
+  const savedRecord = unsentRecord ?? sentRecord
+  const { installment: isInstallment } = repayBroadcast(savedRecord, plan, tipHeight, expiry)
+  // Whether the saved payment may still be sent is the live record's: once sent, nothing is left.
+  const { blockedNote: unsentBlockedNote } = repayBroadcast(unsentRecord, plan, tipHeight, expiry)
   const pays = plan?.kind === 'refused' ? undefined : plan?.amount
-  // The collateral the loan holds now, and what this payment releases of it: the whole for the
-  // full repayment, `c_k − ceil((d_k − p)·C/R)` for an installment (it can be 0). The figures are
-  // the form's: the build refuses a loan that moved to another output since the form read it, so
-  // they are those of the state it builds on.
+  // The collateral the loan holds now. The figures are the form's: the build refuses a loan that
+  // moved to another output since the form read it, so they are those of the state it builds on.
   const held = loan?.collateral
-  const release =
-    held === undefined || owed === undefined || pays === undefined
-      ? undefined
-      : releaseForPayment(
-          {
-            total: terms.collateralAmount,
-            repayment: terms.repaymentAmount,
-            owed,
-            held,
-          },
-          pays,
-        )
   const insufficientBalance =
     pays !== undefined && BigInt(confirmedBalances[principalAsset.id] ?? 0) < pays
   // From the expiry block on, as the plan refuses an installment.
@@ -290,58 +310,36 @@ export default function RepayPrivateOfferModal(props: PrivateOfferActionModalPro
     ? async () => checkInstallmentTerm(await fetchLatestBlockHeight(), expiry)
     : undefined
 
-  const summary = useMemo(() => {
-    if (unsentRecord) {
-      // A saved installment holds no amount the form could state.
-      return isInstallment
-        ? [{ label: 'You pay', value: 'The saved installment' }]
-        : [
-            {
-              label: 'You repay',
-              value: owed === undefined ? 'What the loan owes' : formatPrincipalAmount(owed),
-            },
-            {
-              label: 'Collateral back to you',
-              value: held === undefined ? 'What the loan holds' : formatCollateralDisplay(held),
-            },
-          ]
-    }
-    if (pays === undefined || owed === undefined) return []
-    if (plan?.kind === 'full') {
-      return [
-        { label: 'You repay', value: formatPrincipalAmount(pays) },
-        {
-          label: 'Collateral back to you',
-          value: held === undefined ? 'What the loan holds' : formatCollateralDisplay(held),
-        },
-      ]
-    }
-    return [
-      { label: 'You pay', value: formatPrincipalAmount(pays) },
-      { label: 'Still owed after it', value: formatPrincipalAmount(owed - pays) },
-      ...(release === undefined || held === undefined
-        ? []
-        : [
-            { label: 'Collateral released', value: formatCollateralDisplay(release) },
-            { label: 'Collateral left after it', value: formatCollateralDisplay(held - release) },
-          ]),
-    ]
-  }, [
-    unsentRecord,
-    isInstallment,
-    owed,
-    pays,
-    held,
-    release,
-    plan?.kind,
-    formatCollateralDisplay,
-    formatPrincipalAmount,
-  ])
+  const execute = useOfferExecute({
+    item,
+    kind: isInstallment ? 'private_installment' : 'private_repay_offer',
+    requires: 'active_offer',
+    build,
+    beforeBroadcast,
+  })
 
-  const label = borrowerActions(
-    pays === undefined ? null : loanAmounts(terms.principalAmount, pays, principalAsset),
-  ).labels.repay
-  const shownLabel = plan?.kind === 'installment' ? label.replace(/^Repay/, 'Pay') : label
+  const total = terms.collateralAmount
+  const repayment = terms.repaymentAmount
+  const summary = repaySummary(
+    {
+      unsent: savedRecord !== undefined,
+      installment: isInstallment,
+      plan,
+      owed,
+      held,
+      total,
+      repayment,
+    },
+    fmt,
+  )
+
+  const shownLabel = paymentLabel(plan, terms.principalAmount, principalAsset)
+
+  const heading = <PaymentHeading id={headingId} />
+  // The form shows for a fresh payment or a saved one, and stays once a run started: its stepper
+  // and "Done" must not vanish when the payment confirms mid-run.
+  const showForm = started || pay.kind === 'ready' || pay.kind === 'unsent'
+  const note = stateNote(pay)
 
   const form = (
     <div className='flex flex-col gap-4'>
@@ -361,85 +359,86 @@ export default function RepayPrivateOfferModal(props: PrivateOfferActionModalPro
           the app cannot repay it.
         </Notice>
       ) : (
-        <>
-          <DetailsPanel
-            rows={[
-              { label: 'Paid so far', value: formatPrincipalAmount(loan.paid) },
-              { label: 'Still owed', value: formatPrincipalAmount(owed) },
-              ...(held === undefined
-                ? []
-                : [
-                    {
-                      label: 'Collateral released so far',
-                      value: formatCollateralDisplay(terms.collateralAmount - held),
-                    },
-                    { label: 'Collateral left', value: formatCollateralDisplay(held) },
-                  ]),
-            ]}
-          />
-          <UiTextField
-            label='Amount'
-            inputMode='decimal'
-            autoComplete='off'
-            value={amountText}
-            onChange={setTyped}
-            endContent={principalAsset.symbol}
-            description={
-              plan?.kind === 'full'
-                ? 'The whole debt: your collateral comes back to you.'
-                : 'Less than you owe pays an installment, which releases part of your collateral; ' +
-                  'the rest stays owed.'
-            }
-            errorMessage={plan?.kind === 'refused' ? plan.message : undefined}
-          />
-          <p className='text-muted text-sm'>
-            Installments are not refunded if the loan is liquidated: the lender keeps them and the
-            collateral.
-          </p>
-          <div className='flex flex-col gap-2'>
-            <MessageField channel='signed' value={messageText} onChange={setMessageText} />
-            <p className='text-muted text-xs'>
-              {plan?.kind === 'installment'
-                ? 'The lender reads it, and you can read it again from your wallet on any device.'
-                : plan?.kind === 'full'
-                  ? 'The lender reads it; you can read it again only in this browser.'
-                  : 'The lender reads it.'}{' '}
-              It is not part of the loan&apos;s terms, and nothing enforces it.
-            </p>
-          </div>
-        </>
+        <PaymentForm
+          lenderName={lenderName}
+          amount={amountText}
+          onAmountChange={setTyped}
+          unit={principalAsset.symbol}
+          amountError={plan?.kind === 'refused' ? plan.message : undefined}
+          owed={fmt.principal(owed)}
+          onAllOwed={() => setTyped(null)}
+          plan={plan === undefined || plan.kind === 'refused' ? null : plan.kind}
+          effect={
+            plan === undefined ? [] : paymentEffect({ plan, owed, held, total, repayment }, fmt)
+          }
+          notices={
+            insufficientBalance ? (
+              <Notice>
+                Your confirmed {principalAsset.symbol} balance is too low: you pay{' '}
+                {fmt.principal(pays ?? 0n)}.
+              </Notice>
+            ) : (
+              isExpired && (
+                <Notice>
+                  The term ended at block #{expiry}. The lender may take your collateral at any
+                  time; until then you can still repay in full.
+                </Notice>
+              )
+            )
+          }
+          message={messageText}
+          onMessageChange={setMessageText}
+        />
       )}
-      {insufficientBalance ? (
-        <Notice>
-          Your confirmed {principalAsset.symbol} balance is too low: you pay{' '}
-          {formatPrincipalAmount(pays ?? 0n)}.
-        </Notice>
-      ) : (
-        isExpired && (
-          <Notice>
-            The term ended at block #{expiry}. The lender may take your collateral at any time;
-            until then you can still repay in full.
-          </Notice>
-        )
-      )}
+      {note !== null && <p className='text-muted text-sm'>{note}</p>}
     </div>
   )
 
   return (
-    <PrivateOfferActionShell
-      {...props}
-      kind={plan?.kind === 'installment' ? 'private_installment' : 'private_repay_offer'}
-      requires='active_offer'
-      title='Repay your loan'
-      chip={<StatusPill tone='good'>Active</StatusPill>}
-      label={shownLabel}
-      eyebrow={shownLabel}
-      summary={summary}
-      disabled={pays === undefined || insufficientBalance || messageRefused}
-      notice={form}
-      build={build}
-      beforeBroadcast={beforeBroadcast}
-      unsentBlockedNote={unsentBlockedNote}
-    />
+    <section aria-labelledby={headingId} className='flex flex-col gap-4'>
+      {showForm ? (
+        <>
+          <PrivateTxPanel
+            heading={heading}
+            onDone={onDone}
+            label={shownLabel}
+            eyebrow={shownLabel}
+            summary={summary}
+            // A fresh payment never starts beside a saved one, nor while the page offers none.
+            disabled={
+              pays === undefined || insufficientBalance || messageRefused || pay.kind !== 'ready'
+            }
+            // Read once, when the form mounts: the page mounts it once this browser's saved
+            // transactions are loaded (`repayEntry`).
+            unsentTx={unsentRecord}
+            execute={() => {
+              onStart()
+              return execute()
+            }}
+            beforeBroadcast={async () => {
+              // A broadcast again runs no `execute`: it starts here, the full repayment's too,
+              // which has no check before its broadcast.
+              onStart()
+              if (unsentRecord !== undefined) setSentRecord(unsentRecord)
+              await beforeBroadcast?.()
+            }}
+            unsentBlockedNote={unsentBlockedNote}
+            notice={form}
+          >
+            {savedRecord !== undefined && <SavedPaymentFacts rows={summary} />}
+          </PrivateTxPanel>
+          <PaymentNotes lenderName={lenderName} installment={isInstallment} />
+        </>
+      ) : (
+        <>
+          {heading}
+          {note !== null && (
+            <p role='status' className='text-muted text-sm'>
+              {note}
+            </p>
+          )}
+        </>
+      )}
+    </section>
   )
 }

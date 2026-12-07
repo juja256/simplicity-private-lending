@@ -11,12 +11,11 @@ import CancelPrivateOfferModal from '@/components/modals/private/CancelPrivateOf
 import ClaimPrincipalModal from '@/components/modals/private/ClaimPrincipalModal'
 import CreatePrivateOfferModal from '@/components/modals/private/CreatePrivateOfferModal'
 import { MessagesLink } from '@/components/modals/private/LoanMessagesModal'
-import RepayPrivateOfferModal from '@/components/modals/private/RepayPrivateOfferModal'
 import Notice from '@/components/Notice'
 import { OffersLoadError } from '@/components/OffersLoadError'
 import { ScanNote } from '@/components/ScanNote'
 import { UiButton } from '@/components/ui/UiButton'
-import { RoutePath } from '@/constants/routes'
+import { borrowRepayPath, RoutePath } from '@/constants/routes'
 import { useKeyedModal } from '@/hooks/useKeyedModal'
 import { useCollateralLeft } from '@/privateLending/hooks/useCollateralLeft'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
@@ -180,6 +179,9 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+/** The borrower's actions that open a dialog: Repay opens its own page (`borrowRepayPath`). */
+type DialogAction = Exclude<BorrowerAction, 'repay'>
+
 interface LoanRowProps {
   item: PrivateOfferItem
   lenderName: string | undefined
@@ -187,13 +189,14 @@ interface LoanRowProps {
   /** The loan's figures once read on chain (`useLoan`). */
   loan: LoanFigures | undefined
   state: OfferActionState<BorrowerAction>
-  onOpen: (action: BorrowerAction, item: OpenedOfferItem, unsentTx?: PrivateTxRecord) => void
+  onOpen: (action: DialogAction, item: OpenedOfferItem, unsentTx?: PrivateTxRecord) => void
 }
 
 /**
  * One loan: its lender by name and key, the link to its messages if it has any, what it lends
  * against what, its status, and the one action that applies now (`offerActionState`) with the
- * note why or what it waits for.
+ * note why or what it waits for. Repay, and "Broadcast again" for a saved payment, link to the
+ * loan's Repay page, which finds the saved payment itself.
  */
 function LoanRow({ item, lenderName, tipHeight, loan, state, onOpen }: LoanRowProps) {
   const { discardPrivateTx } = usePendingTransactions()
@@ -247,20 +250,31 @@ function LoanRow({ item, lenderName, tipHeight, loan, state, onOpen }: LoanRowPr
 
       {(button || note) && (
         <div className='flex flex-wrap items-center gap-x-4 gap-y-2'>
-          {button && (
-            <UiButton
-              variant={button.variant}
-              className='max-w-full'
-              onPress={() =>
-                button.kind === 'open'
-                  ? onOpen(button.action, button.item, button.unsentTx)
-                  : discardPrivateTx(button.record.txid).catch((error: unknown) =>
-                      console.warn('[MyLoans] Could not discard the transaction', error),
-                    )
-              }
+          {button?.kind === 'open' && button.action === 'repay' ? (
+            <Link
+              to={borrowRepayPath(button.item.txid)}
+              className={buttonVariants({ variant: button.variant, className: 'max-w-full' })}
             >
               <span className='min-w-0 truncate'>{button.label}</span>
-            </UiButton>
+            </Link>
+          ) : (
+            button && (
+              <UiButton
+                variant={button.variant}
+                className='max-w-full'
+                onPress={() => {
+                  if (button.kind === 'discard') {
+                    discardPrivateTx(button.record.txid).catch((error: unknown) =>
+                      console.warn('[MyLoans] Could not discard the transaction', error),
+                    )
+                  } else if (button.action !== 'repay') {
+                    onOpen(button.action, button.item, button.unsentTx)
+                  }
+                }}
+              >
+                <span className='min-w-0 truncate'>{button.label}</span>
+              </UiButton>
+            )
           )}
           {note && <p className='text-muted min-w-0 flex-1 basis-48 text-sm'>{note}</p>}
         </div>
@@ -349,7 +363,7 @@ function NewProposalRow({
 }
 
 type ModalRequest =
-  | { kind: 'action'; action: BorrowerAction; item: OpenedOfferItem; unsentTx?: PrivateTxRecord }
+  | { kind: 'action'; action: DialogAction; item: OpenedOfferItem; unsentTx?: PrivateTxRecord }
   | { kind: 'create'; unsentTx: PrivateTxRecord }
 
 /**
@@ -410,8 +424,6 @@ export default function MyLoansPage() {
         return <CancelPrivateOfferModal key={key} {...props} />
       case 'claimPrincipal':
         return <ClaimPrincipalModal key={key} {...props} />
-      case 'repay':
-        return <RepayPrivateOfferModal key={key} {...props} />
     }
   }
 

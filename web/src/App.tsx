@@ -11,6 +11,7 @@ import BorrowerLayout from '@/areas/borrow/BorrowerLayout'
 import ChooseLenderPage from '@/areas/borrow/ChooseLenderPage'
 import MyLoansPage from '@/areas/borrow/MyLoansPage'
 import ProposalPage from '@/areas/borrow/ProposalPage'
+import RepayPage from '@/areas/borrow/repay/RepayPage'
 import LenderLayout from '@/areas/lend/LenderLayout'
 import LoanBookPage from '@/areas/lend/LoanBookPage'
 import ProfilePage from '@/areas/lend/ProfilePage'
@@ -125,6 +126,15 @@ const router = createBrowserRouter([
             element: (
               <WalletGate>
                 <MyLoansPage />
+              </WalletGate>
+            ),
+          },
+          // A loan, repaid in installments or in full on its own page.
+          {
+            path: RoutePath.BorrowRepay,
+            element: (
+              <WalletGate>
+                <RepayPage />
               </WalletGate>
             ),
           },

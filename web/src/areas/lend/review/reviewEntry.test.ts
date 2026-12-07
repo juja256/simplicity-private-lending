@@ -2,11 +2,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { PrivateOfferItem } from '@/privateLending/hooks/usePrivateOffers'
 import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
-import { TERM_PASSED_NOTE, TIP_UNKNOWN_NOTE } from '@/privateLending/offerView'
+import {
+  TERM_PASSED_NOTE,
+  TIP_UNKNOWN_NOTE,
+  UNSENT_WITHOUT_TIP_NOTE,
+} from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 
 import { item, TIP } from '../testItems'
-import { reviewEntry, SAVED_ACCEPTANCE_NOTE, UNSENT_WITHOUT_TIP_NOTE } from './reviewEntry'
+import { reviewEntry, SAVED_ACCEPTANCE_NOTE } from './reviewEntry'
 
 // `isOpenedOffer` keeps only the configured pair: the assets `item()` uses.
 vi.mock('@/constants/network-config', () => ({

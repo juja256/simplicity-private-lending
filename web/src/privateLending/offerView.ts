@@ -164,6 +164,9 @@ export function canStillAccept(terms: PrivateOfferTerms, tipHeight: number): boo
 export const TIP_UNKNOWN_NOTE = 'Waiting for the chain tip.'
 export const TERM_PASSED_NOTE = 'Its term has passed.'
 
+/** A saved transaction while the tip is unknown: whether it can still be sent cannot be told. */
+export const UNSENT_WITHOUT_TIP_NOTE = `Your transaction was signed but not broadcast. ${TIP_UNKNOWN_NOTE}`
+
 /**
  * Throws a message for the lender unless `canStillAccept`: before an acceptance is built, and
  * again before it is broadcast, with the tip read at that moment.

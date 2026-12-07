@@ -1,0 +1,243 @@
+import { type ReactNode, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+
+import { useBlockHeight } from '@/api/esplora/hooks'
+import { type AmountFormat, useAmountFormat } from '@/areas/amountFormat'
+import type { FigureView } from '@/areas/viewTypes'
+import { OffersLoadError } from '@/components/OffersLoadError'
+import { RoutePath } from '@/constants/routes'
+import { useReadError } from '@/hooks/useReadError'
+import { useDirectory } from '@/privateLending/hooks/useDirectory'
+import { type LoanFigures, useLoan } from '@/privateLending/hooks/useLoan'
+import { usePrivateOffers } from '@/privateLending/hooks/usePrivateOffers'
+import {
+  type BorrowerStatus,
+  borrowerStatus,
+  type OpenedOfferItem,
+} from '@/privateLending/offerView'
+import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
+
+import {
+  type ClosedStatus,
+  type PayState,
+  type RepayEntry,
+  repayEntry,
+  type RepayEntryInput,
+} from './repayEntry'
+import { dueLine, loanSoFar } from './repayFacts'
+import RepayPanel from './RepayPanel'
+import RepayView, { BackToLoans, RepaySkeleton } from './RepayView'
+
+const MISSING_TEXT = "This loan isn't among yours."
+
+/** What became of a loan that takes no payment, in the borrower's words. */
+function closedText(status: ClosedStatus): string {
+  switch (status.kind) {
+    case 'waiting':
+      return "The lender hasn't accepted this proposal yet."
+    case 'notAccepted':
+      return 'Its term passed before the lender accepted.'
+    case 'repaid':
+      return 'You repaid this loan.'
+    case 'cancelled':
+      return 'You cancelled this proposal.'
+    case 'collateralTaken':
+      return 'The lender took the collateral: this loan can no longer be repaid.'
+  }
+}
+
+/**
+ * What the payment panel shows while it holds a run (`held`) and the page no longer lists the loan
+ * as open: the run is shown as it goes, and a form it returns to offers nothing.
+ */
+function heldPay(entry: Exclude<RepayEntry, { kind: 'open' }>): PayState {
+  switch (entry.kind) {
+    case 'closed':
+      return { kind: 'blocked', note: closedText(entry.status) }
+    case 'missing':
+      return { kind: 'blocked', note: MISSING_TEXT }
+    case 'loading':
+    case 'failed':
+      return { kind: 'waiting', note: 'Waiting for the list of your loans.' }
+  }
+}
+
+/** A page that says what became of the loan, under the link back to My loans. */
+function RepayNote({ children }: { children: ReactNode }) {
+  return (
+    <div className='flex flex-col gap-6'>
+      <BackToLoans />
+      <div className='bg-surface flex flex-col items-start gap-3 rounded-3xl px-6 py-10'>
+        <p className='text-reading'>{children}</p>
+      </div>
+    </div>
+  )
+}
+
+/** The page for a loan it cannot open: the scan loading or failed, the loan gone or closed. */
+function EntryNote({
+  entry,
+  offers,
+}: {
+  entry: Exclude<RepayEntry, { kind: 'open' }>
+  offers: ReturnType<typeof usePrivateOffers>
+}) {
+  switch (entry.kind) {
+    case 'loading':
+      return <RepaySkeleton />
+    case 'failed':
+      return (
+        <div className='flex flex-col gap-6'>
+          <BackToLoans />
+          <OffersLoadError
+            title='Couldn’t load your loans'
+            error={offers.error ?? new Error('The scan failed.')}
+            onRetry={() => void offers.refetch()}
+          />
+        </div>
+      )
+    case 'missing':
+      return <RepayNote>{MISSING_TEXT}</RepayNote>
+    case 'closed':
+      return <RepayNote>{closedText(entry.status)}</RepayNote>
+  }
+}
+
+/**
+ * The loan so far, while the loan takes payments (active, or accepted with its principal waiting),
+ * or why it shows none: a loan that ended is reached here only for a payment this browser saved or
+ * sends, and its last loan output is no longer the borrower's debt or collateral.
+ */
+function soFarOf(
+  item: OpenedOfferItem,
+  status: BorrowerStatus,
+  read: { figures?: LoanFigures; error?: Error },
+  fmt: AmountFormat,
+): { soFar: FigureView[]; soFarNote?: string } {
+  if (status.kind !== 'active' && status.kind !== 'accepted') {
+    return { soFar: [], soFarNote: closedText(status) }
+  }
+  const { figures, error } = read
+  if (figures?.remaining !== undefined) {
+    return {
+      soFar: loanSoFar(
+        {
+          paid: figures.paid,
+          owed: figures.remaining,
+          total: item.terms.collateralAmount,
+          held: figures.collateral,
+        },
+        fmt,
+      ),
+    }
+  }
+  return {
+    soFar: [],
+    soFarNote:
+      figures !== undefined
+        ? 'What this loan still owes is unknown.'
+        : error !== undefined
+          ? 'The loan could not be read.'
+          : 'Reading the loan…',
+  }
+}
+
+/**
+ * One loan, read on chain (`useLoan` takes its item), with its payment panel. `item` is the loan
+ * the page lists, or the one a run holds: the panel's figures then stay those of the state the
+ * run paid on, as the loan moves to its next output under the stepper.
+ */
+function RepayLoan({
+  item,
+  input,
+  started,
+  onStart,
+}: {
+  item: OpenedOfferItem
+  input: Omit<RepayEntryInput, 'loan'>
+  started: boolean
+  onStart: () => void
+}) {
+  const loanQuery = useLoan(item)
+  // kept through the retries every 30 seconds, which would otherwise show "Reading the loan…"
+  const loanError = useReadError(loanQuery)
+  const figures = loanQuery.data
+  const { lookup } = useDirectory()
+  const fmt = useAmountFormat()
+  const navigate = useNavigate()
+  // The page's clock, for the due date: read once.
+  const [now] = useState(() => Date.now())
+
+  const entry = repayEntry({ ...input, loan: { figures, error: loanError } })
+  const pay = entry.kind === 'open' ? entry.pay : heldPay(entry)
+  const status = borrowerStatus(item, input.tipHeight, figures)
+  const blocksLeft = status.kind === 'active' ? status.blocksLeft : null
+  const lenderName = lookup(item.terms.lenderPublicKey)?.display_name
+
+  return (
+    <RepayView
+      lenderName={lenderName}
+      due={dueLine(blocksLeft, now)}
+      overdue={blocksLeft !== null && blocksLeft <= 0}
+      {...soFarOf(item, status, { figures, error: loanError }, fmt)}
+      panel={
+        <RepayPanel
+          item={item}
+          pay={pay}
+          loan={figures}
+          loanError={loanError}
+          lenderName={lenderName}
+          started={started}
+          onStart={onStart}
+          onDone={() => void navigate(RoutePath.BorrowLoans)}
+        />
+      }
+    />
+  )
+}
+
+/**
+ * Repay: one of the borrower's loans, with its payment panel. Keyed by the loan's txid
+ * (`RepayPage`), so nothing typed carries over to another loan.
+ *
+ * Once a run starts in the panel, the page holds the loan (`held`) and keeps the panel mounted
+ * until "Done", whatever the scan or this browser's records say meanwhile: the payment moves to
+ * `processing`, then the indexer to the loan's next output or to `repaid`, while the stepper
+ * still runs.
+ */
+function Repay({ offerTxid }: { offerTxid: string }) {
+  const offers = usePrivateOffers()
+  const { data: tipHeight } = useBlockHeight()
+  const { privateTxs, privateTxsLoaded } = usePendingTransactions()
+  // Set as a run starts, never cleared: the page is keyed by the loan.
+  const [held, setHeld] = useState<OpenedOfferItem | null>(null)
+
+  const input = {
+    txid: offerTxid,
+    offers: { data: offers.data?.borrowing, isError: offers.isError },
+    tipHeight,
+    privateTxs,
+    txsLoaded: privateTxsLoaded,
+  }
+  // Whether the page opens the loan does not depend on its read, which needs the loan's item:
+  // `RepayLoan` reads it, and decides the panel with it.
+  const entry = repayEntry({ ...input, loan: {} })
+  const item = held ?? (entry.kind === 'open' ? entry.item : null)
+  if (item === null) {
+    return entry.kind === 'open' ? null : <EntryNote entry={entry} offers={offers} />
+  }
+  return (
+    <RepayLoan
+      item={item}
+      input={input}
+      started={held !== null}
+      onStart={() => setHeld(current => current ?? item)}
+    />
+  )
+}
+
+/** The route `/borrow/loans/:offerTxid/repay`: Repay, remounted for each loan. */
+export default function RepayPage() {
+  const { offerTxid = '' } = useParams()
+  return <Repay key={offerTxid} offerTxid={offerTxid} />
+}
