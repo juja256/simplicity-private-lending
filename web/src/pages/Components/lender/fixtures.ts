@@ -75,12 +75,16 @@ export function useFixtureCollateralInput(): CollateralInput {
   return collateralInput(denomination, FIXTURE_PAIR.collateral, NETWORK_CONFIG.policyAssetSatsUnit)
 }
 
-/** The proposal Review shows: the canvas's loan of 5,000 USDt for 90 days against 0.085 L-BTC. */
+/**
+ * The proposal Review shows: the canvas's loan of 5,000 USDt for 90 days against 0.085 L-BTC, at
+ * 7 %. Its repayment is the wasm's for that APR and term (`minRepayment`), 5,086.30136987 USDt, as
+ * Propose shows it; `fixtures.test.ts` holds the two to each other.
+ */
 export const FIXTURE_REVIEW = {
   terms: {
     principalAmount: 500_000_000_000n,
     collateralAmount: 8_500_000n,
-    repaymentAmount: 508_630_000_000n,
+    repaymentAmount: 508_630_136_987n,
     loanExpirationTime: 2_843_862,
   },
   figures: { termBlocks: 129_600, aprBps: 700n },
