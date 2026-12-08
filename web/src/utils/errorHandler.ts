@@ -8,7 +8,7 @@ import {
   BroadcastError,
 } from '@/api/errors'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { formatAmount, formatFeeReserve } from '@/utils/format'
+import { formatFeeReserve, formatPrincipalUnits } from '@/utils/format'
 
 const INSUFFICIENT_ASSET_RE =
   /Insufficient funds:\s*missing\s+([\d,]+)\s+units\s+for asset\s+([0-9a-f]{64})/i
@@ -25,7 +25,7 @@ function describeInsufficientAsset(message: string): string | null {
 
   const asset = NETWORK_CONFIG.principalAsset
   if (asset.id.toLowerCase() === assetId) {
-    return `Insufficient ${asset.symbol} balance: missing ${formatAmount(amount, asset.decimals)} ${asset.symbol}.`
+    return `Insufficient ${asset.symbol} balance: missing ${formatPrincipalUnits(amount, asset.decimals)} ${asset.symbol}.`
   }
 
   return null

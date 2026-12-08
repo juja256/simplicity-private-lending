@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { PrivateCandidateDetails } from '@/api/indexer/private'
 import type { LoanFigures } from '@/privateLending/hooks/useLoan'
-import { BLOCKS_PER_DAY, unitsToDecimal } from '@/privateLending/lenderTerms'
+import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 import type { LenderAction, OfferActionState, OpenedOfferItem } from '@/privateLending/offerView'
-import { groupDecimalText } from '@/utils/decimalText'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import type { LoanBookFigures } from './bookSummary'
 import {
@@ -28,10 +28,10 @@ const DAY = BLOCKS_PER_DAY
 
 /** Three decimals, so that 4,000,000 base units read "4,000 TEST". */
 const fmt: LoanFormat = {
-  principal: units => `${groupDecimalText(unitsToDecimal(units, 3))} TEST`,
-  collateral: units => `${groupDecimalText(unitsToDecimal(units, 8))} tL-BTC`,
-  principalNumber: units => groupDecimalText(unitsToDecimal(units, 3)),
-  collateralNumber: units => groupDecimalText(unitsToDecimal(units, 8)),
+  principal: units => `${formatPrincipalUnits(units, 3)} TEST`,
+  collateral: units => `${formatCollateralUnits(units, 8)} tL-BTC`,
+  principalNumber: units => formatPrincipalUnits(units, 3),
+  collateralNumber: units => formatCollateralUnits(units, 8),
 }
 
 const AMOUNTS = { principal: 3_000_000n, collateral: 6_000_000n }

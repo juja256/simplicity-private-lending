@@ -127,14 +127,11 @@ describe('describePairTerms', () => {
     expect(terms({ min_principal: '5000000', max_principal: '5000000' })[3]).toBe('5,000 TEST')
   })
 
-  it('keeps a fraction of the rate', () => {
-    expect(
-      describePairTerms(
-        { ...pair, max_principal_per_collateral: '6200500' },
-        principal,
-        collateral,
-      )[1],
-    ).toBe('Up to 6,200.5 TEST per tL-BTC')
+  it('writes a fraction of the rate with two decimals, rounded up', () => {
+    const rate = (value: string) =>
+      describePairTerms({ ...pair, max_principal_per_collateral: value }, principal, collateral)[1]
+    expect(rate('6200500')).toBe('Up to 6,200.50 TEST per tL-BTC')
+    expect(rate('6200501')).toBe('Up to 6,200.51 TEST per tL-BTC')
   })
 })
 

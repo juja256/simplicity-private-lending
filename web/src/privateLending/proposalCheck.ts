@@ -7,6 +7,11 @@
 // `import.meta.env`, nothing from the hooks), so tests and the e2e script import it.
 import type { PairAsset } from '@/constants/resolve-network-config'
 
+import {
+  formatCollateralUnits,
+  formatPerCollateralRate,
+  formatPrincipalUnits,
+} from '../utils/decimalText'
 import type { EntryCheck } from './directory'
 import {
   BLOCKS_PER_DAY,
@@ -21,7 +26,6 @@ import {
   type TermsPair,
   U32_MAX,
   unitsFromDecimal,
-  unitsToDecimal,
 } from './lenderTerms'
 import type { PrivateLendingWasm } from './wasm'
 
@@ -97,16 +101,14 @@ export function checkAgainstTerms(
   return { kind: 'outside', breaches, labels }
 }
 
-/** A decimal with its whole part grouped, such as `"50,000.5"`. */
-function grouped(decimal: string): string {
-  const [whole, fraction] = decimal.split('.')
-  const wholeGrouped = BigInt(whole).toLocaleString('en-US')
-  return fraction === undefined ? wholeGrouped : `${wholeGrouped}.${fraction}`
+/** Principal base units with the asset's symbol, such as `"1,000 TEST"`. */
+function principalCoins(units: bigint, asset: PairAsset): string {
+  return `${formatPrincipalUnits(units, asset.decimals)} ${asset.symbol}`
 }
 
-/** Base units as grouped whole coins with the asset's symbol, such as `"1,000 TEST"`. */
-function coins(units: bigint, asset: PairAsset): string {
-  return `${grouped(unitsToDecimal(units, asset.decimals))} ${asset.symbol}`
+/** Collateral base units with the asset's symbol, such as `"0.079 tL-BTC"`. */
+function collateralCoins(units: bigint, asset: PairAsset): string {
+  return `${formatCollateralUnits(units, asset.decimals)} ${asset.symbol}`
 }
 
 function dayCount(days: number): string {
@@ -134,9 +136,9 @@ export function breachLabel(
     case 'UnsupportedPair':
       return UNSUPPORTED_PAIR_LABEL
     case 'PrincipalBelowRange':
-      return `principal below ${coins(BigInt(pair.min_principal), principal)}`
+      return `principal below ${principalCoins(BigInt(pair.min_principal), principal)}`
     case 'PrincipalAboveRange':
-      return `principal above ${coins(BigInt(pair.max_principal), principal)}`
+      return `principal above ${principalCoins(BigInt(pair.max_principal), principal)}`
     case 'TermBelowRange':
       return `term shorter than ${dayCount(pair.min_term_days)}`
     case 'TermAboveRange':
@@ -145,14 +147,14 @@ export function breachLabel(
       return `APR below ${formatAprBps(pair.min_apr_bps)}`
     case 'CollateralBelowMinimum': {
       if (leastCollateral !== undefined) {
-        return `collateral below ${coins(leastCollateral, collateral)}`
+        return `collateral below ${collateralCoins(leastCollateral, collateral)}`
       }
       const rate = maxPrincipalPerCollateralToDisplay(
         BigInt(pair.max_principal_per_collateral),
         principal.decimals,
         collateral.decimals,
       )
-      return `collateral below 1 ${collateral.symbol} per ${grouped(rate)} ${principal.symbol}`
+      return `collateral below 1 ${collateral.symbol} per ${formatPerCollateralRate(rate)} ${principal.symbol}`
     }
   }
 }
@@ -221,8 +223,8 @@ export function proposalFormErrors(
     const min = BigInt(pair.min_principal)
     const max = BigInt(pair.max_principal)
     if (value < min || value > max) {
-      const low = grouped(unitsToDecimal(min, principalAsset.decimals))
-      const high = grouped(unitsToDecimal(max, principalAsset.decimals))
+      const low = formatPrincipalUnits(min, principalAsset.decimals)
+      const high = formatPrincipalUnits(max, principalAsset.decimals)
       throw new RangeError(`The lender lends ${range(low, high)} ${principalAsset.symbol}.`)
     }
     return value
@@ -250,7 +252,7 @@ export function proposalFormErrors(
     }
     if (value < least) {
       throw new RangeError(
-        `The lender needs at least ${coins(least, collateralAsset)} for this principal.`,
+        `The lender needs at least ${collateralCoins(least, collateralAsset)} for this principal.`,
       )
     }
   })

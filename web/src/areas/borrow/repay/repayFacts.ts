@@ -177,7 +177,7 @@ export function repaySummary(
 
 /**
  * The payment's action, named as My loans' link names it (spec 5.6): "Repay 12,795.90 TEST" for the
- * full repayment, "Pay 3,000.00 TEST" for an installment, and "Repay" while the amount pays nothing.
+ * full repayment, "Pay 3,000 TEST" for an installment, and "Repay" while the amount pays nothing.
  * `principal` is the loan's.
  */
 export function paymentLabel(

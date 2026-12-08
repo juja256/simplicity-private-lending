@@ -234,7 +234,7 @@ const RECEIVED = [
   utxo('principal', ACCEPT_TXID, 1, CLAIM_TXID),
 ]
 
-const AMOUNTS = { receive: '1,000 TEST', repay: '1,100.00 TEST' }
+const AMOUNTS = { receive: '1,000 TEST', repay: '1,100 TEST' }
 
 /** My loans' state of `item` at `tip`, with `txs` saved in this browser. */
 function loanState(item: OpenedOfferItem, tip: number, txs: PrivateTxRecord[] = []) {
@@ -284,7 +284,7 @@ describe("the borrower's loans", () => {
     expect(borrowerStatus(item, 0)).toEqual({ kind: 'active', blocksLeft: null })
     expect(loanState(item, EXPIRY - 1).button).toMatchObject({
       action: 'repay',
-      label: 'Repay 1,100.00 TEST',
+      label: 'Repay 1,100 TEST',
     })
     expect(loanState(item, EXPIRY + 1).note).toContain('may take your collateral')
   })

@@ -6,6 +6,7 @@ import type { Transaction } from 'lwk_wasm'
 
 import { FINALIZED_THRESHOLD, type PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { INSTALLMENT_INPUT, MAX_LOAN_INSTALLMENTS } from '@/simplicity/private-lending/layout'
+import { formatPrincipalUnits } from '@/utils/decimalText'
 
 /** What the rules below need of LWK, which the app loads at run time (`getLwk`). */
 type LwkTransactions = { Transaction: typeof Transaction }
@@ -69,14 +70,6 @@ export function checkInstallmentTerm(tipHeight: number, expiry: number): void {
   if (!installmentTermOpen(tipHeight, expiry)) throw new Error(INSTALLMENT_AFTER_TERM_NOTE)
 }
 
-/** Base units as grouped whole coins: `1,100.5`. */
-function grouped(units: bigint, decimals: number): string {
-  const base = 10n ** BigInt(decimals)
-  const fraction = (units % base).toString().padStart(decimals, '0').replace(/0+$/, '')
-  const whole = (units / base).toLocaleString('en-US')
-  return fraction === '' ? whole : `${whole}.${fraction}`
-}
-
 /**
  * The plan of the amount the borrower typed, on a loan that owes `remaining`. Below it, an
  * installment, which is refused from the expiry block on, while the tip is unknown, and once the
@@ -101,7 +94,7 @@ export function repayPlan(input: RepayPlanInput): RepayPlan {
   if (amount > remaining) {
     return {
       kind: 'refused',
-      message: `That is more than you owe: at most ${grouped(remaining, decimals)} ${symbol}`,
+      message: `That is more than you owe: at most ${formatPrincipalUnits(remaining, decimals)} ${symbol}`,
     }
   }
   if (amount === remaining) return { kind: 'full', amount }

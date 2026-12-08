@@ -14,7 +14,7 @@ import {
   type TermsPair,
 } from '@/privateLending/lenderTerms'
 import type { LenderAction, OfferActionState, OpenedOfferItem } from '@/privateLending/offerView'
-import { GROUP_LOCALE, groupDecimalText } from '@/utils/decimalText'
+import { formatPerCollateralRate, GROUP_LOCALE } from '@/utils/decimalText'
 import { formatBlockSpan, formatDays, MISSING_FIGURE } from '@/utils/format'
 import { formatTimeAgo } from '@/utils/timeAgo'
 
@@ -71,7 +71,7 @@ export interface ProposalRowView {
   receivedTitle?: string
   principal: string
   collateral: string
-  /** The principal per whole collateral coin. */
+  /** The principal per whole collateral coin, as `formatPerCollateralRate` writes it. */
   perCollateral: string
   apr: string
   term: string
@@ -142,7 +142,7 @@ export function proposalRows(
         perCollateral:
           rate === null
             ? MISSING_FIGURE
-            : `${groupDecimalText(
+            : `${formatPerCollateralRate(
                 maxPrincipalPerCollateralToDisplay(
                   rate,
                   pair.principal.decimals,

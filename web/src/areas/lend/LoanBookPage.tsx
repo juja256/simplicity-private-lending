@@ -26,7 +26,7 @@ import {
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { ErrorHandler } from '@/utils/errorHandler'
-import { formatAmount } from '@/utils/format'
+import { formatPrincipalUnits } from '@/utils/format'
 
 import { useAmountFormat } from '../amountFormat'
 import { bookFigures } from './bookFigures'
@@ -54,7 +54,7 @@ function useLoanFormat(): LoanFormat {
   const { formatCollateralAmount } = useFormatAmount()
   return {
     ...fmt,
-    principalNumber: units => formatAmount(units, NETWORK_CONFIG.principalAsset.decimals),
+    principalNumber: units => formatPrincipalUnits(units, NETWORK_CONFIG.principalAsset.decimals),
     collateralNumber: formatCollateralAmount,
   }
 }

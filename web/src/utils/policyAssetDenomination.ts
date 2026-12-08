@@ -1,9 +1,8 @@
 import { type ConfigAsset, NETWORK_CONFIG } from '@/constants/network-config'
 import type { PolicyAssetDenomination } from '@/providers/assetDenomination/constants'
 import { toBigintAmount } from '@/utils/bigint'
-import { formatAmount } from '@/utils/format'
+import { formatCollateralUnits } from '@/utils/format'
 
-const GROUP_LOCALE = 'en-US'
 const INTEGER_AMOUNT_RE = /^\d+$/
 const GROUPED_INTEGER_AMOUNT_RE = /^\d{1,3}(,\d{3})*$/
 
@@ -31,8 +30,7 @@ export function formatPolicyAssetAmount(
   denomination: PolicyAssetDenomination,
   asset: ConfigAsset = NETWORK_CONFIG.collateralAsset,
 ): string {
-  if (denomination === 'sats') return amount.toLocaleString(GROUP_LOCALE)
-  return formatAmount(amount, asset.decimals)
+  return formatCollateralUnits(amount, denomination === 'sats' ? 0 : asset.decimals)
 }
 
 export function formatPolicyAssetInputValue(
@@ -41,7 +39,7 @@ export function formatPolicyAssetInputValue(
   asset: ConfigAsset = NETWORK_CONFIG.collateralAsset,
 ): string {
   if (denomination === 'sats') return amount.toString()
-  return formatAmount(amount, asset.decimals)
+  return formatCollateralUnits(amount, asset.decimals)
 }
 
 export function formatPolicyAssetDisplay(

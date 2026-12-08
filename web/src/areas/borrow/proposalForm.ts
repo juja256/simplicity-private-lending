@@ -26,6 +26,7 @@ import {
   repaymentAt,
 } from '@/privateLending/proposalCheck'
 import type { PrivateLendingWasm } from '@/privateLending/wasm'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/decimalText'
 
 type FormWasm = Pick<PrivateLendingWasm, 'checkOfferBounds' | 'minCollateral' | 'minRepayment'>
 
@@ -322,33 +323,35 @@ export function proposalHints(
   const { principal: principalAsset, collateral: collateralAsset } = pairInfo
   const principal = parsedUnits(principalText, principalAsset.decimals)
   const least = principal === undefined ? undefined : leastCollateral(wasm, pair, principal)
-  const low = amountText(BigInt(pair.min_principal), principalAsset.decimals)
-  const high = amountText(BigInt(pair.max_principal), principalAsset.decimals)
+  const low = formatPrincipalUnits(BigInt(pair.min_principal), principalAsset.decimals)
+  const high = formatPrincipalUnits(BigInt(pair.max_principal), principalAsset.decimals)
   return {
     principal: `${range(low, high)} ${principalAsset.symbol}`,
     days: dayRange(pair.min_term_days, pair.max_term_days),
     collateral:
       least === undefined
         ? null
-        : `At least ${amountText(least, collateralAsset.decimals)} ${collateralAsset.symbol} for this amount`,
+        : `At least ${formatCollateralUnits(least, collateralAsset.decimals)} ${collateralAsset.symbol} for this amount`,
     aprPercent: `At least ${formatAprBps(pair.min_apr_bps)}`,
   }
 }
 
 /**
- * The figures of the summary's sentences: the full repayment and the interest with cents, and the
- * collateral, each with its symbol.
+ * The figures of the summary's sentences: the full repayment and the interest, and the collateral,
+ * each with its symbol, as the one rule writes amounts (`formatPrincipalUnits`,
+ * `formatCollateralUnits`).
  */
 export function summaryFigures(
   proposal: ProposalAmounts,
   pairInfo: TermsPair,
 ): { repayment: string; interest: string; collateral: string } {
   const { principal, collateral } = pairInfo
-  const coins = (units: bigint) => `${amountText(units, principal.decimals, 2)} ${principal.symbol}`
+  const coins = (units: bigint) =>
+    `${formatPrincipalUnits(units, principal.decimals)} ${principal.symbol}`
   return {
     repayment: coins(proposal.repayment),
     interest: coins(proposal.repayment - proposal.principal),
-    collateral: `${amountText(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
+    collateral: `${formatCollateralUnits(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
   }
 }
 
@@ -370,26 +373,14 @@ export function outsiderFigures(
     }
   }
   return {
-    principal: `${amountText(proposal.principal, principal.decimals)} ${principal.symbol}`,
-    collateral: `${amountText(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
+    principal: `${formatPrincipalUnits(proposal.principal, principal.decimals)} ${principal.symbol}`,
+    collateral: `${formatCollateralUnits(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
   }
 }
 
 /**
- * Base units as grouped whole coins, such as `"5,086.3"`, with at least `minFraction` decimals
- * when the asset has them (`"5,086.30"`).
- */
-export function amountText(units: bigint, decimals: number, minFraction = 0): string {
-  const [whole, fraction = ''] = unitsToDecimal(units, decimals).split('.')
-  const padded = fraction.padEnd(Math.min(minFraction, decimals), '0')
-  const grouped = BigInt(whole).toLocaleString('en-US')
-  return padded === '' ? grouped : `${grouped}.${padded}`
-}
-
-/**
- * What a loan pays the borrower and what the borrower repays, as its buttons name them: the
- * principal as `amountText` writes it, the repayment with at least 2 decimals, as the summary
- * sentence writes it ("Receive 20,000 TEST", "Repay 3,021.40 TEST").
+ * What a loan pays the borrower and what the borrower repays, as its buttons name them, each as
+ * `formatPrincipalUnits` writes it ("Receive 20,000 TEST", "Repay 3,021.40 TEST").
  */
 export function loanAmounts(
   principal: bigint,
@@ -397,8 +388,8 @@ export function loanAmounts(
   asset: Pick<PairAsset, 'decimals' | 'symbol'>,
 ): { receive: string; repay: string } {
   return {
-    receive: `${amountText(principal, asset.decimals)} ${asset.symbol}`,
-    repay: `${amountText(repayment, asset.decimals, 2)} ${asset.symbol}`,
+    receive: `${formatPrincipalUnits(principal, asset.decimals)} ${asset.symbol}`,
+    repay: `${formatPrincipalUnits(repayment, asset.decimals)} ${asset.symbol}`,
   }
 }
 

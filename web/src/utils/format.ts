@@ -1,26 +1,16 @@
 import { NETWORK_CONFIG } from '@/constants/network-config'
 
-import { formatDecimalParts, GROUP_LOCALE } from './decimalText'
+import { formatCollateralUnits, formatDecimalParts, GROUP_LOCALE } from './decimalText'
 
-export { groupDecimalText } from './decimalText'
+export { formatCollateralUnits, formatPerCollateralRate, formatPrincipalUnits } from './decimalText'
 
 const MINUTES_PER_BLOCK = 1 // Liquid ~1 min/block
 const MINUTES_PER_HOUR = 60
 const MINUTES_PER_DAY = 1440
 
-// satoshis → grouped decimal string, trailing zeros trimmed.
-export function formatAmount(amount: bigint, decimals: number): string {
-  const negative = amount < 0n
-  const abs = negative ? -amount : amount
-  const base = 10n ** BigInt(decimals)
-  const whole = abs / base
-  const frac = abs % base
-
-  return formatDecimalParts(whole, frac.toString().padStart(decimals, '0'), negative)
-}
-
+/** A fee reserve in whole sats of the policy asset, grouped: `"1,000 tLsats"`. */
 export function formatFeeReserve(amountSats: bigint): string {
-  return `${amountSats.toLocaleString(GROUP_LOCALE)} ${NETWORK_CONFIG.policyAssetSatsUnit}`
+  return `${formatCollateralUnits(amountSats, 0)} ${NETWORK_CONFIG.policyAssetSatsUnit}`
 }
 
 // blocks remaining → "Expired" / "~Xm" / "~Xh" / ">Xd".

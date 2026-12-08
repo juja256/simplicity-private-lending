@@ -25,10 +25,15 @@ import {
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { GROUP_LOCALE } from '@/utils/decimalText'
-import { formatBlockSpan, formatDays } from '@/utils/format'
+import {
+  formatBlockSpan,
+  formatCollateralUnits,
+  formatDays,
+  formatPrincipalUnits,
+} from '@/utils/format'
 
 import type { ActionVariant, FigureView, PillView } from '../viewTypes'
-import { amountText, dateAfterBlocks, formatDay } from './proposalForm'
+import { dateAfterBlocks, formatDay } from './proposalForm'
 import { dueLine } from './repay/repayFacts'
 
 /**
@@ -94,14 +99,14 @@ export interface LoanCardSource {
 
 type Asset = Pick<PairAsset, 'decimals' | 'symbol'>
 
-/** Base units with the symbol, as My loans writes them: `"5,000 TEST"`. */
-function coins(units: bigint, asset: Asset): string {
-  return `${amountText(units, asset.decimals)} ${asset.symbol}`
+/** Principal base units with the symbol: `"5,000 TEST"`, `"5,086.30 TEST"`. */
+function principalCoins(units: bigint, asset: Asset): string {
+  return `${formatPrincipalUnits(units, asset.decimals)} ${asset.symbol}`
 }
 
-/** A repayment, with two decimals at least: `"5,086.30 TEST"`. */
-function repayCoins(units: bigint, asset: Asset): string {
-  return `${amountText(units, asset.decimals, 2)} ${asset.symbol}`
+/** Collateral base units with the symbol: `"0.085 tL-BTC"`. */
+function collateralCoins(units: bigint, asset: Asset): string {
+  return `${formatCollateralUnits(units, asset.decimals)} ${asset.symbol}`
 }
 
 /**
@@ -114,8 +119,8 @@ function loanLine(
   termDays: number | undefined,
   pair: TermsPair,
 ): string {
-  const principal = coins(terms.principal, pair.principal)
-  const against = `${principal} against ${coins(terms.collateral, pair.collateral)}`
+  const principal = principalCoins(terms.principal, pair.principal)
+  const against = `${principal} against ${collateralCoins(terms.collateral, pair.collateral)}`
   const at = aprBps === undefined ? '' : `, at ${formatAprBps(Number(aprBps))}`
   const term = termDays === undefined ? '' : `${at === '' ? ',' : ''} for ${formatDays(termDays)}`
   return `${against}${at}${term}.`
@@ -141,8 +146,8 @@ function owedOf(
 ): LoanCardView['owed'] {
   if (loan?.remaining === undefined) return undefined
   return {
-    owed: `${repayCoins(loan.remaining, asset)} still owed`,
-    repaid: `${amountText(loan.paid, asset.decimals)} of ${repayCoins(repayment, asset)} repaid`,
+    owed: `${principalCoins(loan.remaining, asset)} still owed`,
+    repaid: `${formatPrincipalUnits(loan.paid, asset.decimals)} of ${principalCoins(repayment, asset)} repaid`,
     ratio: repayment > 0n ? Number(loan.paid) / Number(repayment) : 0,
   }
 }
@@ -156,7 +161,8 @@ function stateOf(
 ): Pick<LoanCardView, 'pill' | 'lines'> {
   const { tipHeight, createdAt, nowMs } = source
   const tipKnown = tipHeight > 0
-  const cameBack = terms && `Your ${coins(terms.collateral, pair.collateral)} came back to you.`
+  const cameBack =
+    terms && `Your ${collateralCoins(terms.collateral, pair.collateral)} came back to you.`
   switch (status.kind) {
     case 'waiting':
       return {
@@ -177,9 +183,9 @@ function stateOf(
       return {
         pill,
         lines: [
-          `Your ${coins(terms.principal, pair.principal)} is locked for you in the loan. ` +
+          `Your ${principalCoins(terms.principal, pair.principal)} is locked for you in the loan. ` +
             'Receive it to move it to your wallet.',
-          `Repay ${repayCoins(terms.repayment, pair.principal)} by ${by}.`,
+          `Repay ${principalCoins(terms.repayment, pair.principal)} by ${by}.`,
         ],
       }
     }
@@ -199,7 +205,7 @@ function stateOf(
       return {
         pill: { tone: 'neutral', text: 'Repaid' },
         lines: terms
-          ? [`${repayCoins(terms.repayment, pair.principal)} repaid in full. ${cameBack}`]
+          ? [`${principalCoins(terms.repayment, pair.principal)} repaid in full. ${cameBack}`]
           : [],
       }
     case 'cancelled':
@@ -240,8 +246,11 @@ export function loanCard(source: LoanCardSource, pair: TermsPair): LoanCardView 
     ...(active && collateral.kind === 'known'
       ? {
           collateral: [
-            { label: 'Collateral released', value: coins(collateral.released, pair.collateral) },
-            { label: 'Still locked', value: coins(collateral.left, pair.collateral) },
+            {
+              label: 'Collateral released',
+              value: collateralCoins(collateral.released, pair.collateral),
+            },
+            { label: 'Still locked', value: collateralCoins(collateral.left, pair.collateral) },
           ],
         }
       : {}),
@@ -325,12 +334,14 @@ export function loanTotals(loans: readonly TotalsLoan[], pair: TermsPair): strin
   if (running.length > 0) {
     const owed = running.reduce((sum, loan) => sum + (owedOfTotals(loan) ?? 0n), 0n)
     const unknown = running.some(loan => owedOfTotals(loan) === undefined)
-    totals.push(`${unknown ? 'At least ' : ''}${repayCoins(owed, pair.principal)} still owed`)
+    totals.push(`${unknown ? 'At least ' : ''}${principalCoins(owed, pair.principal)} still owed`)
   }
   if (ready.length > 0) {
     const principal = ready.reduce((sum, loan) => sum + (loan.principal ?? 0n), 0n)
     const unknown = ready.some(loan => loan.principal === undefined)
-    totals.push(`${unknown ? 'At least ' : ''}${coins(principal, pair.principal)} ready to receive`)
+    totals.push(
+      `${unknown ? 'At least ' : ''}${principalCoins(principal, pair.principal)} ready to receive`,
+    )
   }
   if (waiting > 0) {
     totals.push(`${waiting} ${waiting === 1 ? 'proposal' : 'proposals'} waiting for a lender`)

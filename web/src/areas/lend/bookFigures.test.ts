@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { unitsToDecimal } from '@/privateLending/lenderTerms'
-import { groupDecimalText } from '@/utils/decimalText'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import type { AmountFormat } from '../amountFormat'
 import { bookFigures } from './bookFigures'
@@ -9,8 +8,8 @@ import type { BookSummary } from './bookSummary'
 import { TIP } from './testItems'
 
 const fmt: AmountFormat = {
-  principal: units => `${groupDecimalText(unitsToDecimal(units, 8))} USDt`,
-  collateral: units => `${groupDecimalText(unitsToDecimal(units, 8))} L-BTC`,
+  principal: units => `${formatPrincipalUnits(units, 8)} USDt`,
+  collateral: units => `${formatCollateralUnits(units, 8)} L-BTC`,
 }
 
 const summary: BookSummary = {

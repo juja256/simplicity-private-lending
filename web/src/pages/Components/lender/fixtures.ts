@@ -4,9 +4,9 @@ import type { AmountFormat } from '@/areas/amountFormat'
 import type { BookSummary } from '@/areas/lend/bookSummary'
 import type { LoanFilter, LoanRowView } from '@/areas/lend/loanBook'
 import type { PillView } from '@/areas/viewTypes'
-import { BLOCKS_PER_DAY, type TermsPair, unitsToDecimal } from '@/privateLending/lenderTerms'
+import { BLOCKS_PER_DAY, type TermsPair } from '@/privateLending/lenderTerms'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
-import { groupDecimalText } from '@/utils/decimalText'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 /** The console's screens with a fixture route. */
 export const LENDER_SCREENS = ['proposals', 'review', 'loans', 'profile'] as const
@@ -39,12 +39,12 @@ export const FIXTURE_PAIR: TermsPair = {
   collateral: { id: '', decimals: 8, symbol: 'L-BTC' },
 }
 
-/** Amounts in the fixture's pair, as the console writes them. */
+/** Amounts in the fixture's pair, as the console writes them: the app's rule, in L-BTC. */
 export const FIXTURE_FMT: AmountFormat = {
   principal: units =>
-    `${groupDecimalText(unitsToDecimal(units, FIXTURE_PAIR.principal.decimals))} ${FIXTURE_PAIR.principal.symbol}`,
+    `${formatPrincipalUnits(units, FIXTURE_PAIR.principal.decimals)} ${FIXTURE_PAIR.principal.symbol}`,
   collateral: units =>
-    `${groupDecimalText(unitsToDecimal(units, FIXTURE_PAIR.collateral.decimals))} ${FIXTURE_PAIR.collateral.symbol}`,
+    `${formatCollateralUnits(units, FIXTURE_PAIR.collateral.decimals)} ${FIXTURE_PAIR.collateral.symbol}`,
 }
 
 /** The proposal Review shows: the canvas's loan of 5,000 USDt for 90 days against 0.085 L-BTC. */
@@ -122,7 +122,7 @@ export const FIXTURE_PROPOSALS = {
       received: '10 min ago',
       principal: '5,000 USDt',
       collateral: '0.085 L-BTC',
-      perCollateral: '58,823.52941176 USDt',
+      perCollateral: '58,823.53 USDt',
       apr: '7 %',
       term: '90 days',
       verdict: { kind: 'within' },

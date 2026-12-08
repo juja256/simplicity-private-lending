@@ -3,15 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { DirectoryEntry } from '@/api/indexer/private'
 import { lendReviewPath } from '@/constants/routes'
 import type { OwnEntry } from '@/privateLending/hooks/useDirectory'
-import {
-  BLOCKS_PER_DAY,
-  type PairTermsInput,
-  type TermsPair,
-  unitsToDecimal,
-} from '@/privateLending/lenderTerms'
+import { BLOCKS_PER_DAY, type PairTermsInput, type TermsPair } from '@/privateLending/lenderTerms'
 import type { LenderAction, OfferActionState, OpenedOfferItem } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
-import { groupDecimalText } from '@/utils/decimalText'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import type { AmountFormat } from '../amountFormat'
 import type { ProposalFigures } from './proposalFigures'
@@ -19,8 +14,8 @@ import { ownTermsView, proposalRows, proposalsHeading, type ProposalSource } fro
 import { item, TIP } from './testItems'
 
 const fmt: AmountFormat = {
-  principal: units => `${groupDecimalText(unitsToDecimal(units, 8))} USDt`,
-  collateral: units => `${groupDecimalText(unitsToDecimal(units, 8))} L-BTC`,
+  principal: units => `${formatPrincipalUnits(units, 8)} USDt`,
+  collateral: units => `${formatCollateralUnits(units, 8)} L-BTC`,
 }
 
 const pair: TermsPair = {
@@ -85,7 +80,8 @@ describe('proposalRows', () => {
       receivedTitle: `Block #${TIP - 10}, as the indexer reports it`,
       principal: '5,000 USDt',
       collateral: '0.085 L-BTC',
-      perCollateral: '58,823.52941176 USDt',
+      // 58,823.52941176 with two decimals, rounded up.
+      perCollateral: '58,823.53 USDt',
       apr: '7 %',
       term: '90 days',
       termTitle: `Expires at block #${opened.terms.loanExpirationTime}`,

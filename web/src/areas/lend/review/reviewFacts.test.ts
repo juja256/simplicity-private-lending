@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AmountFormat } from '@/areas/amountFormat'
-import { BLOCKS_PER_DAY, unitsToDecimal } from '@/privateLending/lenderTerms'
-import { groupDecimalText } from '@/utils/decimalText'
+import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import { aboutDate, receivedLine, reviewFacts, reviewTitle, signerNote } from './reviewFacts'
 
 const fmt: AmountFormat = {
-  principal: units => `${groupDecimalText(unitsToDecimal(units, 3))} TEST`,
-  collateral: units => `${groupDecimalText(unitsToDecimal(units, 8))} tL-BTC`,
+  principal: units => `${formatPrincipalUnits(units, 3)} TEST`,
+  collateral: units => `${formatCollateralUnits(units, 8)} tL-BTC`,
 }
 
 const terms = {
@@ -44,7 +44,7 @@ describe('reviewFacts', () => {
     expect(facts).toEqual([
       { label: 'Principal', value: '5,000 TEST', note: 'you lend' },
       { label: 'Collateral', value: '0.085 tL-BTC', note: 'locked in the loan now' },
-      { label: 'Repayment', value: '5,086.3 TEST', note: '86.3 TEST of interest' },
+      { label: 'Repayment', value: '5,086.30 TEST', note: '86.30 TEST of interest' },
       { label: 'APR', value: '7 %', note: 'from the amounts and the term' },
       { label: 'Term', value: '90 days', note: '129,600 blocks' },
       { label: 'Expiry', value: 'block 2,843,862', note: 'about 1 April 2027' },

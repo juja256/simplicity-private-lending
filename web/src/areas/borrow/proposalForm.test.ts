@@ -13,9 +13,9 @@ import {
   repaymentAt,
 } from '@/privateLending/proposalCheck'
 import { wasm } from '@/test/wasm'
+import { formatCollateralUnits } from '@/utils/format'
 
 import {
-  amountText,
   dateAfterBlocks,
   editProposalForm,
   formatDay,
@@ -352,7 +352,7 @@ describe('an empty field without published terms', () => {
 
 it("hints the lender's limits, or the app's without terms", () => {
   const least = wasm.minCollateral(5000n * 10n ** 8n, BigInt(PAIR.max_principal_per_collateral))
-  const leastText = `${amountText(least, PAIR_INFO.collateral.decimals)} ${PAIR_INFO.collateral.symbol}`
+  const leastText = `${formatCollateralUnits(least, PAIR_INFO.collateral.decimals)} ${PAIR_INFO.collateral.symbol}`
   expect(proposalHints(wasm, PAIR, PAIR_INFO, '5000')).toEqual({
     principal: '1,000 to 50,000 TEST',
     days: '30 to 180 days',
@@ -384,6 +384,22 @@ it("writes the summary's figures", () => {
   ).toEqual({ repayment: '5,086.30 TEST', interest: '86.30 TEST', collateral: '0.085 tL-BTC' })
 })
 
+it('writes the principal with two decimals at least, the collateral without trailing zeros', () => {
+  expect(
+    outsiderFigures(
+      { principal: 500_050_000_000n, collateral: 50_000_000n },
+      { principal: '5000.5', collateral: '0.5' },
+      PAIR_INFO,
+    ),
+  ).toEqual({ principal: '5,000.50 TEST', collateral: '0.5 tL-BTC' })
+  // 25,000 TEST at 50,000 TEST per tL-BTC needs 0.5 tL-BTC exactly.
+  expect(proposalHints(wasm, PAIR, PAIR_INFO, '25000').collateral).toBe(
+    'At least 0.5 tL-BTC for this amount',
+  )
+  const odd = { ...PAIR, min_principal: '100050000000' }
+  expect(proposalHints(wasm, odd, PAIR_INFO, '').principal).toBe('1,000.50 to 50,000 TEST')
+})
+
 it('blurs the figures of the proposal, or as typed while the form makes none', () => {
   expect(
     outsiderFigures(
@@ -399,17 +415,30 @@ it('blurs the figures of the proposal, or as typed while the form makes none', (
 })
 
 describe('the words of the summary', () => {
-  it('writes amounts grouped, with at least the decimals asked for', () => {
-    expect(amountText(508_630_000_000n, 8, 2)).toBe('5,086.30')
-    expect(amountText(508_630_136_986n, 8, 2)).toBe('5,086.30136986')
-    expect(amountText(8_500_000n, 8)).toBe('0.085')
-    expect(amountText(500_000n, 0, 2)).toBe('500,000')
+  it('writes a repayment exactly, never rounded', () => {
+    const proposal = {
+      principal: 500_000_000_000n,
+      collateral: 22_587_053n,
+      repayment: 508_630_136_987n,
+      days: 90,
+      aprBps: 700,
+    }
+    expect(summaryFigures(proposal, PAIR_INFO)).toEqual({
+      repayment: '5,086.30136987 TEST',
+      interest: '86.30136987 TEST',
+      collateral: '0.22587053 tL-BTC',
+    })
   })
 
-  it('names what a loan pays out and what it repays, the repayment with cents', () => {
+  it('names what a loan pays out and what it repays, as the one rule writes them', () => {
     expect(loanAmounts(2_000_000_000_000n, 302_140_000_000n, PAIR_INFO.principal)).toEqual({
       receive: '20,000 TEST',
       repay: '3,021.40 TEST',
+    })
+    // A whole repayment has no decimals.
+    expect(loanAmounts(2_000_000_000_000n, 300_000_000_000n, PAIR_INFO.principal)).toEqual({
+      receive: '20,000 TEST',
+      repay: '3,000 TEST',
     })
   })
 

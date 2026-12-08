@@ -170,6 +170,17 @@ describe('breachLabel', () => {
     )
   })
 
+  it('writes a principal with two decimals at least, a collateral without trailing zeros', () => {
+    const odd = { ...PAIR, min_principal: '100050000000', max_principal: '5000050000000' }
+    expect(breachLabel('PrincipalBelowRange', odd, PAIR_INFO)).toBe('principal below 1,000.50 TEST')
+    expect(breachLabel('PrincipalAboveRange', odd, PAIR_INFO)).toBe(
+      'principal above 50,000.50 TEST',
+    )
+    expect(breachLabel('CollateralBelowMinimum', PAIR, PAIR_INFO, 50_000_000n)).toBe(
+      'collateral below 0.5 tL-BTC',
+    )
+  })
+
   it('says a single day', () => {
     const oneDay = { ...PAIR, min_term_days: 1, max_term_days: 1 }
     expect(breachLabel('TermBelowRange', oneDay, PAIR_INFO)).toBe('term shorter than 1 day')
@@ -215,6 +226,17 @@ describe('the proposal form', () => {
     expect(errors({ collateral: '0.01999999' })).toEqual({
       collateral: 'The lender needs at least 0.02 tL-BTC for this principal.',
     })
+  })
+
+  it('writes the least collateral without trailing zeros, the principal range with cents', () => {
+    // 25,000 TEST at 50,000 TEST per tL-BTC needs 0.5 tL-BTC exactly.
+    expect(errors({ principal: '25000', collateral: '0.49999999' })).toEqual({
+      collateral: 'The lender needs at least 0.5 tL-BTC for this principal.',
+    })
+    const odd = { ...PAIR, min_principal: '100050000000', max_principal: '5000050000000' }
+    expect(proposalFormErrors(wasm, odd, PAIR_INFO, { ...leastForm(), principal: '1000' })).toEqual(
+      { principal: 'The lender lends 1,000.50 to 50,000.50 TEST.' },
+    )
   })
 
   it('refuses a term outside the range', () => {

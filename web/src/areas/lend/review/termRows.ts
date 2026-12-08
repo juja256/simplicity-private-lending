@@ -10,17 +10,16 @@ import {
   type PairTermsInput,
   type TermBreachName,
   type TermsPair,
-  unitsToDecimal,
 } from '@/privateLending/lenderTerms'
-import { GROUP_LOCALE, groupDecimalText } from '@/utils/decimalText'
+import { formatPerCollateralRate, formatPrincipalUnits, GROUP_LOCALE } from '@/utils/decimalText'
 import { formatDays, MISSING_FIGURE } from '@/utils/format'
 
 /** The proposal's side of each row. */
 export interface ProposalTermFigures {
   principal: bigint
   /**
-   * The principal per whole collateral coin, as `maxPrincipalPerCollateralToDisplay` writes it,
-   * or null when it is not known.
+   * The principal per whole collateral coin, exactly as `maxPrincipalPerCollateralToDisplay`
+   * writes it, or null when it is not known. Its row writes it with two decimals rounded up.
    */
   perCollateral: string | null
   /** Null when the wasm gives none. */
@@ -66,8 +65,7 @@ function yoursOf(ownPair: PairTermsInput | undefined, pair: TermsPair) {
   if (ownPair === undefined) {
     return { principal: NO_TERM, perCollateral: NO_TERM, apr: NO_TERM, term: NO_TERM }
   }
-  const coins = (units: string) =>
-    groupDecimalText(unitsToDecimal(BigInt(units), pair.principal.decimals))
+  const coins = (units: string) => formatPrincipalUnits(BigInt(units), pair.principal.decimals)
   const rate = maxPrincipalPerCollateralToDisplay(
     BigInt(ownPair.max_principal_per_collateral),
     pair.principal.decimals,
@@ -76,7 +74,7 @@ function yoursOf(ownPair: PairTermsInput | undefined, pair: TermsPair) {
   const { min_term_days: minDays, max_term_days: maxDays } = ownPair
   return {
     principal: range(coins(ownPair.min_principal), coins(ownPair.max_principal)),
-    perCollateral: `up to ${groupDecimalText(rate)}`,
+    perCollateral: `up to ${formatPerCollateralRate(rate)}`,
     apr: `at least ${formatAprBps(ownPair.min_apr_bps)}`,
     term:
       minDays === maxDays
@@ -119,7 +117,7 @@ export function termRows(
       value:
         proposal.perCollateral === null
           ? MISSING_FIGURE
-          : `${groupDecimalText(proposal.perCollateral)} ${pair.principal.symbol}`,
+          : `${formatPerCollateralRate(proposal.perCollateral)} ${pair.principal.symbol}`,
       yours: yours.perCollateral,
       within: within('perCollateral'),
     },

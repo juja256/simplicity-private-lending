@@ -12,11 +12,11 @@ import path from 'node:path'
 
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
-import { amountText } from '@/areas/borrow/proposalForm'
 import { releaseForPayment } from '@/privateLending/collateralFigures'
 import { shortKeyText } from '@/privateLending/keyText'
 import { PERCENT_DECIMALS, unitsFromDecimal, unitsToDecimal } from '@/privateLending/lenderTerms'
 import { MESSAGE_LIMITS, MESSAGE_NOTE, messageBytes } from '@/privateLending/messages'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/decimalText'
 
 import { loadEnv, TESTNET_PAIR, webRoot } from '../e2e/env'
 import { getRecord, removeRecord } from '../e2e/state'
@@ -55,7 +55,7 @@ const PROPOSAL_MESSAGE = 'Hello from the demo borrower: I will repay in two part
 const ACCEPTANCE_MESSAGE = 'Accepted. Two parts suit me: claim the principal when you are ready.'
 
 /** The short proposal's collateral in the app: the e2e amount (`scripts/e2e/env.ts`). */
-const SHORT_COLLATERAL = `${unitsToDecimal(20_000n, COLLATERAL.decimals)} ${COLLATERAL.symbol}`
+const SHORT_COLLATERAL = `${formatCollateralUnits(20_000n, COLLATERAL.decimals)} ${COLLATERAL.symbol}`
 
 type Wallet = 'borrower' | 'lender'
 
@@ -107,11 +107,11 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 /**
- * A principal amount as the app writes it, grouped and with at least `minFraction` decimals:
- * `"0.05 TEST"`, and `"0.10 TEST"` on a Repay button (`loanAmounts`).
+ * A principal amount as the app writes it, grouped, whole without decimals and any other with two
+ * at least: `"5 TEST"`, `"0.05 TEST"`, `"0.10 TEST"`.
  */
-function principalText(units: bigint, minFraction = 0): string {
-  return `${amountText(units, PRINCIPAL.decimals, minFraction)} ${PRINCIPAL.symbol}`
+function principalText(units: bigint): string {
+  return `${formatPrincipalUnits(units, PRINCIPAL.decimals)} ${PRINCIPAL.symbol}`
 }
 
 /**
@@ -119,10 +119,10 @@ function principalText(units: bigint, minFraction = 0): string {
  * grouped and without trailing zeros: `"0.00000495 tL-BTC"`.
  */
 function collateralText(units: bigint): string {
-  return `${amountText(units, COLLATERAL.decimals)} ${COLLATERAL.symbol}`
+  return `${formatCollateralUnits(units, COLLATERAL.decimals)} ${COLLATERAL.symbol}`
 }
 
-/** The base units of a principal amount as the app writes it, such as `"1,100.5"`. */
+/** The base units of a principal amount as the app writes it, such as `"1,100.50"`. */
 function principalUnits(text: string): bigint {
   return unitsFromDecimal(text.replaceAll(',', ''), PRINCIPAL.decimals)
 }
@@ -543,7 +543,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     const owedText = /^Repay (\S+) /.exec((await repay.textContent()) ?? '')?.[1] ?? ''
     const repayment = principalUnits(owedText)
     const repaidOf = (paid: bigint) =>
-      `${amountText(paid, PRINCIPAL.decimals)} of ${principalText(repayment, 2)} repaid`
+      `${formatPrincipalUnits(paid, PRINCIPAL.decimals)} of ${principalText(repayment)} repaid`
     await expect(ownLoan).toContainText(repaidOf(0n))
     await shot(borrower, 'borrow-loans-active')
 
@@ -580,7 +580,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await warning.scrollIntoViewIfNeeded()
     await shot(borrower, 'borrow-repay-installment')
     // "Done" returns to My loans.
-    await confirmTransaction(payment, exactly(`Pay ${principalText(half, 2)}`), {
+    await confirmTransaction(payment, exactly(`Pay ${principalText(half)}`), {
       summary: [
         ['You pay', principalText(half)],
         ['Still owed after it', principalText(rest)],
@@ -591,7 +591,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     // The card counts the installment once the indexer lists it, and shows the collateral it
     // released and what the loan still holds.
     await expect(ownLoan).toContainText(repaidOf(half), { timeout: CHAIN_TIMEOUT })
-    await expect(repay).toHaveText(`Repay ${principalText(rest, 2)}`, { timeout: CHAIN_TIMEOUT })
+    await expect(repay).toHaveText(`Repay ${principalText(rest)}`, { timeout: CHAIN_TIMEOUT })
     await expect(ownLoan).toContainText(detailRow('Collateral released', collateralText(release)), {
       timeout: 2 * MINUTE,
     })
@@ -613,14 +613,17 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     const claim = mainLoan.getByRole('button', { name: claimName, exact: true })
     await expect(claim).toBeVisible({ timeout: CHAIN_TIMEOUT })
     await expect(await bookCell(mainLoan, 'Repaid')).toHaveText(
-      stacked(principalText(half), `owes ${amountText(rest, PRINCIPAL.decimals)}`),
+      stacked(principalText(half), `owes ${formatPrincipalUnits(rest, PRINCIPAL.decimals)}`),
     )
     await expect(await bookCell(mainLoan, 'Claimable')).toHaveText(principalText(half))
     // The lender reads the installment, so it computes what the loan still holds, with what the
     // installment released under it.
     const collateralCell = await bookCell(mainLoan, 'Collateral')
     await expect(collateralCell).toHaveText(
-      stacked(collateralText(left), `${amountText(release, COLLATERAL.decimals)} released`),
+      stacked(
+        collateralText(left),
+        `${formatCollateralUnits(release, COLLATERAL.decimals)} released`,
+      ),
       { timeout: 2 * MINUTE },
     )
     // The row fits the console's width: nothing hides behind the table's sideways scroll.
@@ -648,7 +651,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await warning.scrollIntoViewIfNeeded()
     await shot(borrower, 'borrow-repay-rest')
     // The full repayment gives back what the installment left of the collateral.
-    await confirmTransaction(payment, exactly(`Repay ${principalText(rest, 2)}`), {
+    await confirmTransaction(payment, exactly(`Repay ${principalText(rest)}`), {
       summary: [
         ['You repay', principalText(rest)],
         ['Collateral back to you', collateralText(left)],

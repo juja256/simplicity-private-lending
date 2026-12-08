@@ -34,7 +34,7 @@ import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending
 import { AppProviders } from '@/providers/AppProviders'
 import { useTxProgress } from '@/providers/txProgress/useTxProgress'
 import { delay } from '@/utils/async'
-import { formatAmount } from '@/utils/format'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -112,9 +112,9 @@ const ACME_TERMS: PairTermsInput = {
 }
 
 const principalText = (coins: string) =>
-  `${formatAmount(unitsFromDecimal(coins, PRINCIPAL.decimals), PRINCIPAL.decimals)} ${PRINCIPAL.symbol}`
+  `${formatPrincipalUnits(unitsFromDecimal(coins, PRINCIPAL.decimals), PRINCIPAL.decimals)} ${PRINCIPAL.symbol}`
 const collateralText = (coins: string) =>
-  `${formatAmount(unitsFromDecimal(coins, COLLATERAL.decimals), COLLATERAL.decimals)} ${COLLATERAL.symbol}`
+  `${formatCollateralUnits(unitsFromDecimal(coins, COLLATERAL.decimals), COLLATERAL.decimals)} ${COLLATERAL.symbol}`
 
 /** A txid no chain holds: the panel's status poll finds nothing, quietly. */
 const FAKE_TXID = 'f00d'.repeat(16)

@@ -93,7 +93,7 @@ interface RepayPanelProps {
  * still owes, or the full repayment of it, which burns the borrower NFT, pays the rest to the
  * lender and takes the collateral back. Installments are not refunded if the loan is liquidated,
  * so none is paid from the expiry block on (`repayPlan`). The action keeps the name of the link in
- * My loans: "Repay 3,021.40 TEST", or "Pay 1,000.00 TEST" for an installment. Either payment may
+ * My loans: "Repay 3,021.40 TEST", or "Pay 1,000 TEST" for an installment. Either payment may
  * carry a private message to the lender, and is recorded with its text, or none, among the
  * messages this browser sent. The transaction runs in the panel (`PrivateTxPanel`): a saved
  * payment is only ever broadcast again, as built, or discarded, and a fresh one is offered only

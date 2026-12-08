@@ -1,20 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AmountFormat } from '@/areas/amountFormat'
-import {
-  BLOCKS_PER_DAY,
-  type PairTermsInput,
-  type TermsPair,
-  unitsToDecimal,
-} from '@/privateLending/lenderTerms'
+import { BLOCKS_PER_DAY, type PairTermsInput, type TermsPair } from '@/privateLending/lenderTerms'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
-import { groupDecimalText } from '@/utils/decimalText'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import { termRows, uncheckedPill } from './termRows'
 
 const fmt: AmountFormat = {
-  principal: units => `${groupDecimalText(unitsToDecimal(units, 3))} TEST`,
-  collateral: units => `${groupDecimalText(unitsToDecimal(units, 8))} tL-BTC`,
+  principal: units => `${formatPrincipalUnits(units, 3)} TEST`,
+  collateral: units => `${formatCollateralUnits(units, 8)} tL-BTC`,
 }
 
 const pair: TermsPair = {
@@ -50,7 +45,25 @@ describe('termRows', () => {
       ['APR', 'at least 6 %', true],
       ['Term', '30 to 180 days', true],
     ])
-    expect(rows.map(r => r.value)).toEqual(['5,000 TEST', '5,882.3529 TEST', '7 %', '90 days'])
+    // The rate with two decimals, rounded up: 5,882.3529 reads 5,882.36.
+    expect(rows.map(r => r.value)).toEqual(['5,000 TEST', '5,882.36 TEST', '7 %', '90 days'])
+  })
+
+  it('marks the rate by the verdict on the exact rate, whatever its text rounds to', () => {
+    // 6,200.001 is above the lender's 6,200: outside, though both read about the same.
+    const above = { ...proposal, perCollateral: '6200.001' }
+    const outside: TermsVerdict = {
+      kind: 'outside',
+      breaches: ['CollateralBelowMinimum'],
+      labels: [],
+    }
+    const { rows } = termRows(outside, ownPair, above, pair, fmt)
+    expect(rows[1]).toEqual({
+      label: 'Principal per tL-BTC',
+      value: '6,200.01 TEST',
+      yours: 'up to 6,200',
+      within: false,
+    })
   })
 
   it('marks the terms a proposal breaks', () => {

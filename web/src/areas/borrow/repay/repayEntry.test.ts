@@ -56,7 +56,7 @@ function borrowed(
 const loan = borrowed('active', RECEIVED)
 const EXPIRY = loan.terms.loanExpirationTime
 
-/** The loan read on chain: 2,500 TEST paid, 12,795.9 TEST still owed. */
+/** The loan read on chain: 2,500 TEST paid, 12,795.90 TEST still owed. */
 const FIGURES: LoanFigures = {
   loanOutpoint: `${ACCEPTANCE_TXID}:1`,
   installments: [{ outpoint: `${'cc'.repeat(32)}:2`, amount: 2_500_000n }],

@@ -9,7 +9,7 @@
 // React, no `import.meta.env`), so the e2e script and the parity check import it.
 import type { PairAsset } from '@/constants/resolve-network-config'
 
-import { groupDecimalText } from '../utils/decimalText'
+import { formatPerCollateralRate, formatPrincipalUnits } from '../utils/decimalText'
 
 export interface PairTermsInput {
   /** The asset lent, 64 hex characters in display order. */
@@ -219,17 +219,17 @@ export function formatAprBps(bps: number): string {
 /**
  * A pair's four terms as figures: the least APR, the most principal per collateral coin with the
  * principal's symbol, the term in days and the principal, each range written once when its ends are
- * equal. Amounts are exact and grouped, as `formatAmount` writes them.
+ * equal. Amounts are exact, as `formatPrincipalUnits` writes them; the rate has two decimals,
+ * rounded up (`formatPerCollateralRate`).
  */
 function pairTermFigures(
   pair: PairTermsInput,
   principal: PairAsset,
   collateral: PairAsset,
 ): { apr: string; rate: string; term: string; amount: string } {
-  const coins = (units: string) =>
-    groupDecimalText(unitsToDecimal(BigInt(units), principal.decimals))
+  const coins = (units: string) => formatPrincipalUnits(BigInt(units), principal.decimals)
   const days = (count: number) => (count === 1 ? '1 day' : `${count} days`)
-  const rate = groupDecimalText(
+  const rate = formatPerCollateralRate(
     maxPrincipalPerCollateralToDisplay(
       BigInt(pair.max_principal_per_collateral),
       principal.decimals,

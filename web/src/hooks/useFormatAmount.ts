@@ -1,6 +1,6 @@
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useAssetDenomination } from '@/providers/assetDenomination/useAssetDenomination'
-import { formatAmount } from '@/utils/format'
+import { formatPrincipalUnits } from '@/utils/format'
 import {
   formatPolicyAssetAmount,
   formatPolicyAssetDisplay,
@@ -20,6 +20,6 @@ export function useFormatAmount() {
     formatCollateralDisplay: (amount: bigint) =>
       formatPolicyAssetDisplay(amount, denomination, collateralAsset),
     formatPrincipalAmount: (amount: bigint) =>
-      `${formatAmount(amount, principalAsset.decimals)} ${principalAsset.symbol}`,
+      `${formatPrincipalUnits(amount, principalAsset.decimals)} ${principalAsset.symbol}`,
   }
 }

@@ -93,6 +93,42 @@ describe('loanCard', () => {
     ])
   })
 
+  it('writes the principal with two decimals at least, the collateral without trailing zeros', () => {
+    const active = loanCard(
+      {
+        status: { kind: 'active', blocksLeft: 74 * 1440, paid: 2_500_500n },
+        terms: { ...terms, principal: 5_000_500n, collateral: 50_000_000n, repayment: 15_295_900n },
+        loan: { ...activeLoan, paid: 2_500_500n, remaining: 12_795_400n },
+        collateral: { kind: 'known', released: 10_000_000n, left: 40_000_000n },
+        tipHeight: tip,
+        nowMs: now,
+      },
+      PAIR_INFO,
+    )
+    expect(active.loanLine).toBe('5,000.50 TEST against 0.5 tL-BTC.')
+    expect(active.owed).toMatchObject({
+      owed: '12,795.40 TEST still owed',
+      repaid: '2,500.50 of 15,295.90 TEST repaid',
+    })
+    expect(active.collateral).toEqual([
+      { label: 'Collateral released', value: '0.1 tL-BTC' },
+      { label: 'Still locked', value: '0.4 tL-BTC' },
+    ])
+    const repaid = loanCard(
+      {
+        status: { kind: 'repaid' },
+        terms: { ...terms, collateral: 50_000_000n },
+        tipHeight: tip,
+        nowMs: now,
+        collateral: unread,
+      },
+      PAIR_INFO,
+    )
+    expect(repaid.lines).toEqual([
+      '5,086.30 TEST repaid in full. Your 0.5 tL-BTC came back to you.',
+    ])
+  })
+
   it('counts what an active loan still owes, and what it repaid of the whole', () => {
     const active = loanCard(
       {
@@ -311,7 +347,7 @@ describe('loanTotals', () => {
   })
 
   it('never drops the debt of a loan that is not read yet', () => {
-    expect(loanTotals([active(undefined)], PAIR_INFO)).toEqual(['At least 0.00 TEST still owed'])
+    expect(loanTotals([active(undefined)], PAIR_INFO)).toEqual(['At least 0 TEST still owed'])
     expect(
       loanTotals(
         [
@@ -360,7 +396,7 @@ describe('totalsLoanOf', () => {
   it('counts an active loan whose terms did not open as a debt of unknown size', () => {
     expect(totals([read])).toEqual(['12,795.90 TEST still owed'])
     expect(totals([read, unopened(own('active'))])).toEqual(['At least 12,795.90 TEST still owed'])
-    expect(totals([unopened(own('active'))])).toEqual(['At least 0.00 TEST still owed'])
+    expect(totals([unopened(own('active'))])).toEqual(['At least 0 TEST still owed'])
   })
 
   it('counts an accepted loan whose terms did not open as amounts of unknown size', () => {
