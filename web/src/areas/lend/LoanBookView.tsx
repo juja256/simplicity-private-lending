@@ -13,7 +13,12 @@ import { MISSING_FIGURE } from '@/utils/format'
 
 import type { ActionView, FigureView } from '../viewTypes'
 import BookFigures, { BookFiguresSkeleton } from './BookFigures'
-import LedgerTable, { ActionCell, Cell, type LedgerColumn, type LedgerScan } from './LedgerTable'
+import LedgerTable, {
+  type LedgerColumn,
+  LedgerRow,
+  type LedgerScan,
+  RowAction,
+} from './LedgerTable'
 import type { LoanAction, LoanFilter, LoanRowView, StackedFigure } from './loanBook'
 
 const FOCUS_RING =
@@ -37,13 +42,13 @@ const EMPTY_BOOK = 'No loans yet. A proposal you accept appears here once it con
 // Paired figures stack in one cell, a figure over its muted companion, so that a row fits the
 // console's width at 1280 px with every column shown.
 const COLUMNS: LedgerColumn[] = [
-  { label: 'Borrower' },
+  { label: 'Borrower', kind: 'party' },
   { label: 'Lent', align: 'right' },
   { label: 'Repaid', align: 'right' },
   { label: 'Collateral', align: 'right' },
   { label: 'Claimable', align: 'right' },
   { label: 'Status' },
-  { label: 'Action', hideLabel: true },
+  { label: 'Action', kind: 'action' },
 ]
 
 function Missing() {
@@ -111,42 +116,40 @@ interface LoanRowProps {
   onMessages: () => void
 }
 
-/** A loan's row: its figures, its status, its action and its messages. */
+/** A loan's row, or its card: its figures, its status, its action and its messages. */
 export function LoanRow({ row, onAction, onMessages }: LoanRowProps) {
   const { readError } = row
   const nothing = row.action === null && row.messages === 0 && !row.note
   return (
-    <tr className='hover:bg-table-row-hover'>
-      <Cell>
-        <LendingKey keyText={row.borrower.keyText} name={row.borrower.name} />
-      </Cell>
-      <Cell align='right'>
-        <Stacked figure={row.lent} strong />
-      </Cell>
-      <Cell align='right' title={readError}>
-        <Stacked figure={row.repaid} />
-      </Cell>
-      <Cell align='right' title={readError}>
-        <Stacked figure={row.collateral} />
-      </Cell>
-      <Cell align='right' title={readError}>
-        <Claimable claimable={row.claimable} />
-      </Cell>
-      <Cell>
-        <span title={row.status.title}>
-          <StatusPill tone={row.status.tone}>{row.status.text}</StatusPill>
-        </span>
-      </Cell>
-      <ActionCell action={actionView(row.action, onAction)} note={row.note}>
-        {row.messages > 0 ? (
-          <UiButton variant='tertiary' className='whitespace-nowrap' onPress={onMessages}>
-            Messages ({row.messages})
-          </UiButton>
-        ) : nothing ? (
-          <Missing />
-        ) : undefined}
-      </ActionCell>
-    </tr>
+    <LedgerRow
+      cells={[
+        { content: <LendingKey keyText={row.borrower.keyText} name={row.borrower.name} /> },
+        { content: <Stacked figure={row.lent} strong /> },
+        { content: <Stacked figure={row.repaid} />, title: readError },
+        { content: <Stacked figure={row.collateral} />, title: readError },
+        { content: <Claimable claimable={row.claimable} />, title: readError },
+        {
+          content: (
+            <span title={row.status.title}>
+              <StatusPill tone={row.status.tone}>{row.status.text}</StatusPill>
+            </span>
+          ),
+        },
+        {
+          content: (
+            <RowAction action={actionView(row.action, onAction)} note={row.note}>
+              {row.messages > 0 ? (
+                <UiButton variant='tertiary' className='whitespace-nowrap' onPress={onMessages}>
+                  Messages ({row.messages})
+                </UiButton>
+              ) : nothing ? (
+                <Missing />
+              ) : undefined}
+            </RowAction>
+          ),
+        },
+      ]}
+    />
   )
 }
 
@@ -241,7 +244,6 @@ export default function LoanBookView({
           offers={scan}
           caption='Your loans'
           columns={COLUMNS}
-          minWidth='min-w-[1060px]'
           isEmpty={shown === 0}
           loadingText='Scanning for your loans…'
           emptyText={<p>{bookEmpty || filter === 'all' ? EMPTY_BOOK : EMPTY_TEXT[filter]}</p>}

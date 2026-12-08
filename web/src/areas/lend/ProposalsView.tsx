@@ -18,7 +18,12 @@ import { ErrorHandler } from '@/utils/errorHandler'
 
 import type { ActionView, FigureView, PillView } from '../viewTypes'
 import BookFigures, { BookFiguresSkeleton } from './BookFigures'
-import LedgerTable, { ActionCell, Cell, type LedgerColumn, type LedgerScan } from './LedgerTable'
+import LedgerTable, {
+  type LedgerColumn,
+  LedgerRow,
+  type LedgerScan,
+  RowAction,
+} from './LedgerTable'
 import type { OwnTermsView, ProposalAction, ProposalRowView } from './proposalRows'
 
 const PROFILE_LINK = 'font-semibold underline underline-offset-4'
@@ -114,7 +119,10 @@ export function YourTerms({ terms, pair, error, onRetry }: YourTermsProps) {
   }
 }
 
-/** A proposal against the lender's terms: its badges, or a placeholder while it is checked. */
+/**
+ * A proposal against the lender's terms: its badges, or a placeholder while it is checked. Each
+ * badge follows the text's alignment: at the start in the table, at the end in a card.
+ */
 function Badges({ badges }: { badges: PillView[] | 'loading' }) {
   if (badges === 'loading') {
     return (
@@ -125,7 +133,7 @@ function Badges({ badges }: { badges: PillView[] | 'loading' }) {
     )
   }
   return (
-    <ul className='flex flex-col items-start gap-1.5'>
+    <ul className='flex flex-col gap-1.5'>
       {badges.map(({ tone, text }) => (
         <li key={text}>
           <StatusPill tone={tone}>{text}</StatusPill>
@@ -153,29 +161,27 @@ function ProposalRow({
   onDiscard: (txid: string) => void
 }) {
   return (
-    <tr className='hover:bg-table-row-hover'>
-      <Cell>
-        <div className='flex flex-col items-start gap-0.5'>
-          <LendingKey keyText={row.borrower.keyText} name={row.borrower.name} />
-          <span className='text-muted text-note whitespace-nowrap' title={row.receivedTitle}>
-            {row.received}
-          </span>
-        </div>
-      </Cell>
-      <Cell align='right' className='font-semibold'>
-        {row.principal}
-      </Cell>
-      <Cell align='right'>{row.collateral}</Cell>
-      <Cell align='right'>{row.perCollateral}</Cell>
-      <Cell align='right'>{row.apr}</Cell>
-      <Cell align='right' title={row.termTitle}>
-        {row.term}
-      </Cell>
-      <Cell className='min-w-48'>
-        <Badges badges={row.badges} />
-      </Cell>
-      <ActionCell action={actionView(row.action, onDiscard)} note={row.note} />
-    </tr>
+    <LedgerRow
+      cells={[
+        {
+          content: (
+            <div className='flex flex-col items-start gap-0.5'>
+              <LendingKey keyText={row.borrower.keyText} name={row.borrower.name} />
+              <span className='text-muted text-note whitespace-nowrap' title={row.receivedTitle}>
+                {row.received}
+              </span>
+            </div>
+          ),
+        },
+        { content: <span className='font-semibold'>{row.principal}</span> },
+        { content: row.collateral },
+        { content: row.perCollateral },
+        { content: row.apr },
+        { content: row.term, title: row.termTitle },
+        { content: <Badges badges={row.badges} /> },
+        { content: <RowAction action={actionView(row.action, onDiscard)} note={row.note} /> },
+      ]}
+    />
   )
 }
 
@@ -210,14 +216,14 @@ export default function ProposalsView({
   unopened,
 }: ProposalsViewProps) {
   const columns: LedgerColumn[] = [
-    { label: 'Borrower' },
+    { label: 'Borrower', kind: 'party' },
     { label: 'Principal', align: 'right' },
     { label: 'Collateral', align: 'right' },
     { label: `Per ${collateralSymbol}`, align: 'right' },
     { label: 'APR', align: 'right' },
     { label: 'Term', align: 'right' },
-    { label: 'Your terms' },
-    { label: 'Action', hideLabel: true },
+    { label: 'Your terms', className: 'min-w-48' },
+    { label: 'Action', kind: 'action' },
   ]
 
   return (
