@@ -43,15 +43,30 @@ function LoanView({
 /**
  * The hero's two views of one loan (6.1): what everyone else sees, on glass over the loan's large
  * figures (5.1: the one place glass is used), and what the borrower and the lender see.
+ *
+ * The figures sit only behind the glass: its box, the card's own size and corners, clips them, so
+ * at every width the frosting covers every part of them that shows, and they may be cropped.
+ * `isolate` keeps them behind the card and above the page. They are decoration; the rows say the
+ * same.
  */
 export function LoanViews() {
   return (
     <div className='grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-5'>
-      <LoanView
-        title='What everyone else sees'
-        kind='public'
-        className='glass border-glass-line border'
-      />
+      <div className='relative isolate grid overflow-hidden rounded-3xl'>
+        <div
+          aria-hidden='true'
+          className='font-display text-hero-figure pointer-events-none absolute inset-0 -z-10 flex flex-col items-center justify-center text-[88px] leading-[0.95] font-bold tracking-[-0.04em] whitespace-nowrap select-none sm:text-[168px]'
+        >
+          {EXAMPLE_LOAN.figures.map(figure => (
+            <span key={figure}>{figure}</span>
+          ))}
+        </div>
+        <LoanView
+          title='What everyone else sees'
+          kind='public'
+          className='glass border-glass-line border'
+        />
+      </div>
       <LoanView
         title={`What you and ${EXAMPLE_LOAN.lender} see`}
         kind='private'

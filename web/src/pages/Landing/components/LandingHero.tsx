@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 import type { RoutePath } from '@/constants/routes'
 
-import { EXAMPLE_LOAN, HERO, ROLES } from '../landingContent'
+import { HERO, ROLES } from '../landingContent'
 import { LoanViews } from './LoanViews'
 
 /** The surface button: HeroUI's quiet button with the surface as its fill. */
@@ -35,13 +35,12 @@ export function EntranceLink({
 }
 
 /**
- * The hero (6.1): the headline, the sub-line, the two entrances, and the two views of one loan
- * with its figures drawn large behind them. The section clips the figures sideways, so a phone
- * never scrolls sideways; `isolate` keeps them behind every view and every line of text.
+ * The hero (6.1): the headline, the sub-line, the two entrances, and the two views of one loan,
+ * with its figures drawn large behind the outsider's frosted view (`LoanViews`).
  */
 export function LandingHero() {
   return (
-    <section className='relative isolate mx-auto max-w-[1200px] overflow-x-clip px-4 pt-16 pb-24 sm:px-8'>
+    <section className='mx-auto max-w-[1200px] px-4 pt-16 pb-24 sm:px-8'>
       <div className='flex flex-col items-center gap-14'>
         <div className='flex max-w-[820px] flex-col items-center gap-6 text-center'>
           <h1 className='font-display text-title sm:text-hero font-bold text-balance'>
@@ -55,15 +54,7 @@ export function LandingHero() {
           </div>
         </div>
 
-        <div className='relative w-full'>
-          <div
-            aria-hidden='true'
-            className='font-display text-hero-figure pointer-events-none absolute inset-x-0 -top-10 -z-10 flex flex-col items-center text-[88px] leading-[0.95] font-bold tracking-[-0.04em] whitespace-nowrap select-none sm:top-1/2 sm:-translate-y-1/2 sm:text-[168px]'
-          >
-            {EXAMPLE_LOAN.figures.map(figure => (
-              <span key={figure}>{figure}</span>
-            ))}
-          </div>
+        <div className='w-full'>
           <LoanViews />
         </div>
       </div>
