@@ -96,6 +96,23 @@ describe('proposalRows', () => {
     })
   })
 
+  it('rounds the exact rate of the amounts up, never the floored rate the wasm gives', () => {
+    const test: TermsPair = {
+      ...pair,
+      principal: { ...pair.principal, decimals: 3, symbol: 'TEST' },
+    }
+    const rate = (collateral: bigint, floored: bigint) => {
+      const opened = item('pending', 90 * BLOCKS_PER_DAY, { principal: 1_000_000n, collateral })
+      const figures = { ...FIGURES, principalPerCollateral: floored }
+      return proposalRows([source(opened, { figures })], { ...context, pair: test })[0]
+        .perCollateral
+    }
+    // 1,000 TEST against 0.16666666 tL-BTC is 6,000.00024; the wasm floors it to 6,000.
+    expect(rate(16_666_666n, 6_000_000n)).toBe('6,000.01 TEST')
+    // 1,000 TEST against 0.16666 tL-BTC is 6,000.2400096; the wasm floors it to 6,000.24.
+    expect(rate(16_666_000n, 6_000_240n)).toBe('6,000.25 TEST')
+  })
+
   it('says how long ago it arrived, "just now" in its own block, and its block while the tip is unknown', () => {
     const received = (listedAt: number, tipHeight = TIP) =>
       proposalRows([source(proposal(listedAt))], { ...context, tipHeight })[0].received

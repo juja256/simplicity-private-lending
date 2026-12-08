@@ -44,7 +44,7 @@ export default function ReviewFixture() {
         FIXTURE_REVIEW.ownPair,
         {
           principal: terms.principalAmount,
-          perCollateral: FIXTURE_REVIEW.perCollateral,
+          collateral: terms.collateralAmount,
           aprBps: figures.aprBps,
           termBlocks: figures.termBlocks,
         },

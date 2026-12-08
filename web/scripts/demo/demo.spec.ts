@@ -122,6 +122,11 @@ function collateralText(units: bigint): string {
   return `${formatCollateralUnits(units, COLLATERAL.decimals)} ${COLLATERAL.symbol}`
 }
 
+/** The terms' smallest principal, in base units: the loan the demo takes. */
+function smallestPrincipal(): bigint {
+  return unitsFromDecimal(termOf('Smallest principal'), PRINCIPAL.decimals)
+}
+
 /** The base units of a principal amount as the app writes it, such as `"1,100.50"`. */
 function principalUnits(text: string): bigint {
   return unitsFromDecimal(text.replaceAll(',', ''), PRINCIPAL.decimals)
@@ -328,8 +333,8 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     const hint = borrower.getByText(/^At least \S+ \S+ for this amount$/)
     const least = /^At least (\S+) /.exec((await hint.textContent()) ?? '')?.[1] ?? ''
     await expect(field('You lock')).toHaveValue(least)
-    const leastText = `${least} ${COLLATERAL.symbol}`
     collateralUnits = unitsFromDecimal(least, COLLATERAL.decimals)
+    const leastText = collateralText(collateralUnits)
     ownLoan = borrower
       .getByRole('main')
       .getByRole('listitem')
@@ -346,12 +351,9 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     const atMinimums = (await sentence.textContent()) ?? ''
     expect(atMinimums).toMatch(new RegExp(`^You repay \\S+ ${PRINCIPAL.symbol} by `))
     await field('You borrow').fill('0.2')
-    const doubled = unitsToDecimal(
-      2n * unitsFromDecimal(least, COLLATERAL.decimals),
-      COLLATERAL.decimals,
-    )
-    await expect(field('You lock')).toHaveValue(doubled)
-    await expect(summary).toContainText(`its share of your ${doubled} ${COLLATERAL.symbol}.`)
+    const doubled = 2n * collateralUnits
+    await expect(field('You lock')).toHaveValue(unitsToDecimal(doubled, COLLATERAL.decimals))
+    await expect(summary).toContainText(`its share of your ${collateralText(doubled)}.`)
     await expect(sentence).not.toHaveText(atMinimums)
     await field('You borrow').fill(termOf('Smallest principal'))
     await expect(sentence).toHaveText(atMinimums)
@@ -503,7 +505,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     // The borrower receives the principal.
     const receive = ownLoan.getByRole('button', { name: /^Receive / })
     await expect(ownLoan).toContainText('Ready to receive', { timeout: CHAIN_TIMEOUT })
-    await expect(receive).toHaveText(`Receive ${termOf('Smallest principal')} ${PRINCIPAL.symbol}`)
+    await expect(receive).toHaveText(`Receive ${principalText(smallestPrincipal())}`)
     await shot(borrower, 'borrow-loans-accepted')
 
     // My loans' timeline shows the borrower's message and the lender's answer, which the
@@ -529,7 +531,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     await receive.click()
     await confirmTransaction(
       borrower.getByRole('dialog'),
-      `Receive ${termOf('Smallest principal')} ${PRINCIPAL.symbol}`,
+      `Receive ${principalText(smallestPrincipal())}`,
     )
 
     // Once the loan is read on chain, the card counts what is repaid of the repayment, its pill
@@ -601,7 +603,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     // The lender claims the installment: the loan book counts it as repaid and claimable.
     await lenderNav('Loan book').click()
     await showAllLoans()
-    const lent = `${termOf('Smallest principal')} ${PRINCIPAL.symbol}`
+    const lent = principalText(smallestPrincipal())
     const mainLoan = lender
       .getByRole('main')
       .getByRole('row')

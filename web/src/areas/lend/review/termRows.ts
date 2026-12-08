@@ -11,17 +11,23 @@ import {
   type TermBreachName,
   type TermsPair,
 } from '@/privateLending/lenderTerms'
-import { formatPerCollateralRate, formatPrincipalUnits, GROUP_LOCALE } from '@/utils/decimalText'
+import {
+  formatPerCollateralRate,
+  formatPrincipalPerCollateral,
+  formatPrincipalUnits,
+  GROUP_LOCALE,
+} from '@/utils/decimalText'
 import { formatDays, MISSING_FIGURE } from '@/utils/format'
 
 /** The proposal's side of each row. */
 export interface ProposalTermFigures {
   principal: bigint
   /**
-   * The principal per whole collateral coin, exactly as `maxPrincipalPerCollateralToDisplay`
-   * writes it, or null when it is not known. Its row writes it with two decimals rounded up.
+   * The collateral, in base units, that the row divides the principal by for the principal per
+   * whole collateral coin, exactly and rounded up (`formatPrincipalPerCollateral`); null when the
+   * rate is not known (the wasm gives none).
    */
-  perCollateral: string | null
+  collateral: bigint | null
   /** Null when the wasm gives none. */
   aprBps: bigint | null
   termBlocks: number
@@ -115,9 +121,14 @@ export function termRows(
     {
       label: `Principal per ${pair.collateral.symbol}`,
       value:
-        proposal.perCollateral === null
+        proposal.collateral === null
           ? MISSING_FIGURE
-          : `${formatPerCollateralRate(proposal.perCollateral)} ${pair.principal.symbol}`,
+          : `${formatPrincipalPerCollateral(
+              proposal.principal,
+              proposal.collateral,
+              pair.principal.decimals,
+              pair.collateral.decimals,
+            )} ${pair.principal.symbol}`,
       yours: yours.perCollateral,
       within: within('perCollateral'),
     },

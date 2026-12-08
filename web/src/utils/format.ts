@@ -2,7 +2,12 @@ import { NETWORK_CONFIG } from '@/constants/network-config'
 
 import { formatCollateralUnits, formatDecimalParts, GROUP_LOCALE } from './decimalText'
 
-export { formatCollateralUnits, formatPerCollateralRate, formatPrincipalUnits } from './decimalText'
+export {
+  formatCollateralUnits,
+  formatPerCollateralRate,
+  formatPrincipalPerCollateral,
+  formatPrincipalUnits,
+} from './decimalText'
 
 const MINUTES_PER_BLOCK = 1 // Liquid ~1 min/block
 const MINUTES_PER_HOUR = 60

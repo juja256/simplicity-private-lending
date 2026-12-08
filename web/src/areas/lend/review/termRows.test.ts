@@ -28,9 +28,10 @@ const ownPair: PairTermsInput = {
   max_principal: '50000000',
 }
 
+/** 5,000 TEST against 0.85 tL-BTC: 5,882.3529… TEST per tL-BTC. */
 const proposal = {
   principal: 5_000_000n,
-  perCollateral: '5882.3529',
+  collateral: 85_000_000n,
   aprBps: 700n,
   termBlocks: 90 * BLOCKS_PER_DAY,
 }
@@ -45,13 +46,14 @@ describe('termRows', () => {
       ['APR', 'at least 6 %', true],
       ['Term', '30 to 180 days', true],
     ])
-    // The rate with two decimals, rounded up: 5,882.3529 reads 5,882.36.
+    // The rate with two decimals, rounded up: 5,882.3529… reads 5,882.36.
     expect(rows.map(r => r.value)).toEqual(['5,000 TEST', '5,882.36 TEST', '7 %', '90 days'])
   })
 
   it('marks the rate by the verdict on the exact rate, whatever its text rounds to', () => {
-    // 6,200.001 is above the lender's 6,200: outside, though both read about the same.
-    const above = { ...proposal, perCollateral: '6200.001' }
+    // 6,200.001 TEST against 1 tL-BTC is above the lender's 6,200: outside, though both read
+    // about the same.
+    const above = { ...proposal, principal: 6_200_001n, collateral: 100_000_000n }
     const outside: TermsVerdict = {
       kind: 'outside',
       breaches: ['CollateralBelowMinimum'],
@@ -75,6 +77,25 @@ describe('termRows', () => {
     const { pill, rows } = termRows(outside, ownPair, proposal, pair, fmt)
     expect(pill).toEqual({ tone: 'warning', text: 'Outside 2 of 4' })
     expect(rows.filter(r => !r.within).map(r => r.label)).toEqual(['APR', 'Term'])
+  })
+
+  it('rounds the exact rate up, so that one above the cap never reads as the cap', () => {
+    const cap = { ...ownPair, max_principal_per_collateral: '6000000' }
+    const outside: TermsVerdict = {
+      kind: 'outside',
+      breaches: ['CollateralBelowMinimum'],
+      labels: [],
+    }
+    const rate = (collateral: bigint) =>
+      termRows(outside, cap, { ...proposal, principal: 1_000_000n, collateral }, pair, fmt).rows[1]
+    // 1,000 TEST against 0.16666666 tL-BTC is 6,000.00024: never "6,000" beside "up to 6,000".
+    expect(rate(16_666_666n)).toMatchObject({
+      value: '6,000.01 TEST',
+      yours: 'up to 6,000',
+      within: false,
+    })
+    // 1,000 TEST against 0.16666 tL-BTC is 6,000.2400096.
+    expect(rate(16_666_000n).value).toBe('6,000.25 TEST')
   })
 
   it('counts each term once, whichever of its ends a proposal breaks', () => {
@@ -109,7 +130,7 @@ describe('termRows', () => {
 
   it('writes one figure for a range whose ends are equal, and a dash for a figure not known', () => {
     const narrow = { ...ownPair, min_term_days: 1, max_term_days: 1, min_principal: '50000000' }
-    const unknown = { ...proposal, perCollateral: null, aprBps: null }
+    const unknown = { ...proposal, collateral: null, aprBps: null }
     const { rows } = termRows({ kind: 'within' }, narrow, unknown, pair, fmt)
     expect(rows.map(r => [r.value, r.yours])).toEqual([
       ['5,000 TEST', '50,000'],

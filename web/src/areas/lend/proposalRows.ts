@@ -9,12 +9,11 @@ import {
   BLOCKS_PER_DAY,
   findPairTerms,
   formatAprBps,
-  maxPrincipalPerCollateralToDisplay,
   type PairTermsInput,
   type TermsPair,
 } from '@/privateLending/lenderTerms'
 import type { LenderAction, OfferActionState, OpenedOfferItem } from '@/privateLending/offerView'
-import { formatPerCollateralRate, GROUP_LOCALE } from '@/utils/decimalText'
+import { formatPrincipalPerCollateral, GROUP_LOCALE } from '@/utils/decimalText'
 import { formatBlockSpan, formatDays, MISSING_FIGURE } from '@/utils/format'
 import { formatTimeAgo } from '@/utils/timeAgo'
 
@@ -71,7 +70,7 @@ export interface ProposalRowView {
   receivedTitle?: string
   principal: string
   collateral: string
-  /** The principal per whole collateral coin, as `formatPerCollateralRate` writes it. */
+  /** The principal per whole collateral coin, as `formatPrincipalPerCollateral` writes it. */
   perCollateral: string
   apr: string
   term: string
@@ -115,7 +114,9 @@ function proposalAction({ button }: OfferActionState<LenderAction>): ProposalAct
 
 /**
  * The table's rows, newest first. The rate, the APR and the term are a dash until the creation's
- * block is known, as `proposalFigures` counts them from it.
+ * block is known, as `proposalFigures` counts them from it. The rate is written from the amounts,
+ * exactly and rounded up, not from the wasm's, which is floored to base units: that one only says
+ * whether there is a rate.
  */
 export function proposalRows(
   proposals: ProposalSource[],
@@ -127,7 +128,7 @@ export function proposalRows(
       const { terms, candidate } = item
       // The indexer's height, for display only: the term and the check take esplora's.
       const listedAt = candidate.created_at_height
-      const rate = figures?.principalPerCollateral ?? null
+      const hasRate = (figures?.principalPerCollateral ?? null) !== null
       const aprBps = figures?.aprBps ?? null
       return {
         id: item.txid,
@@ -139,16 +140,14 @@ export function proposalRows(
         receivedTitle: `Block #${listedAt}, as the indexer reports it`,
         principal: fmt.principal(terms.principalAmount),
         collateral: fmt.collateral(terms.collateralAmount),
-        perCollateral:
-          rate === null
-            ? MISSING_FIGURE
-            : `${formatPerCollateralRate(
-                maxPrincipalPerCollateralToDisplay(
-                  rate,
-                  pair.principal.decimals,
-                  pair.collateral.decimals,
-                ),
-              )} ${pair.principal.symbol}`,
+        perCollateral: hasRate
+          ? `${formatPrincipalPerCollateral(
+              terms.principalAmount,
+              terms.collateralAmount,
+              pair.principal.decimals,
+              pair.collateral.decimals,
+            )} ${pair.principal.symbol}`
+          : MISSING_FIGURE,
         apr: aprBps === null ? MISSING_FIGURE : formatAprBps(Number(aprBps)),
         term:
           figures === undefined ? MISSING_FIGURE : formatDays(figures.termBlocks / BLOCKS_PER_DAY),

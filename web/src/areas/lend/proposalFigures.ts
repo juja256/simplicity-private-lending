@@ -20,7 +20,11 @@ export interface ProposalFigures {
   termBlocks: number
   /** Null when the wasm cannot give one: a term of 0, or a repayment below the principal. */
   aprBps: bigint | null
-  /** Principal base units per 10^8 collateral base units; null for 0 collateral. */
+  /**
+   * Principal base units per 10^8 collateral base units, floored (the core's
+   * `principal_per_collateral`); null for 0 collateral. The pages write the rate from the amounts
+   * instead (`formatPrincipalPerCollateral`), so that it never reads below its true value.
+   */
   principalPerCollateral: bigint | null
   /** Undefined until the lender's own entry is loaded. */
   verdict: TermsVerdict | undefined

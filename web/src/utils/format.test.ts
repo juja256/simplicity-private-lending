@@ -4,6 +4,7 @@ import {
   formatCollateralUnits,
   formatDays,
   formatPerCollateralRate,
+  formatPrincipalPerCollateral,
   formatPrincipalUnits,
 } from './format'
 
@@ -69,6 +70,30 @@ describe('formatPerCollateralRate', () => {
   it('carries a rate rounded up into the whole, and keeps its two decimals', () => {
     expect(formatPerCollateralRate('999.995')).toBe('1,000.00')
     expect(formatPerCollateralRate('58823.999')).toBe('58,824.00')
+  })
+})
+
+describe('formatPrincipalPerCollateral', () => {
+  // TEST counts 3 decimals, tL-BTC and USDt 8.
+  it('rounds the exact rate of two amounts up, never down to a base unit first', () => {
+    // 1,000 TEST against 0.16666666 tL-BTC is 6,000.00024 TEST per tL-BTC.
+    expect(formatPrincipalPerCollateral(1_000_000n, 16_666_666n, 3, 8)).toBe('6,000.01')
+    // 1,000 TEST against 0.16666 tL-BTC is 6,000.2400096 TEST per tL-BTC.
+    expect(formatPrincipalPerCollateral(1_000_000n, 16_666_000n, 3, 8)).toBe('6,000.25')
+    // 5,000 USDt against 0.085 L-BTC is 58,823.5294… USDt per L-BTC.
+    expect(formatPrincipalPerCollateral(500_000_000_000n, 8_500_000n, 8, 8)).toBe('58,823.53')
+  })
+
+  it('writes a whole rate without decimals, and any other with two', () => {
+    // 12,000 USDt against 0.25 L-BTC: 48,000 exactly.
+    expect(formatPrincipalPerCollateral(1_200_000_000_000n, 25_000_000n, 8, 8)).toBe('48,000')
+    // 6,200.5 TEST against 1 tL-BTC.
+    expect(formatPrincipalPerCollateral(6_200_500n, 100_000_000n, 3, 8)).toBe('6,200.50')
+  })
+
+  it('keeps the two decimals of a rate that is not whole but rounds up to one', () => {
+    // 59,999.999 TEST against 10 tL-BTC is 5,999.9999 TEST per tL-BTC.
+    expect(formatPrincipalPerCollateral(59_999_999n, 1_000_000_000n, 3, 8)).toBe('6,000.00')
   })
 })
 

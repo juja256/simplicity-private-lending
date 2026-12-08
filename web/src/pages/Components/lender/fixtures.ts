@@ -56,8 +56,6 @@ export const FIXTURE_REVIEW = {
     loanExpirationTime: 2_843_862,
   },
   figures: { termBlocks: 129_600, aprBps: 700n },
-  /** 5,000 USDt over 0.085 L-BTC, written exactly as the page writes it. */
-  perCollateral: '58823.52941176',
   createdAt: 2_714_202,
   /** Ten blocks after the creation. */
   tipHeight: 2_714_212,

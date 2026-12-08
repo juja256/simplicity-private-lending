@@ -47,16 +47,42 @@ export function formatCollateralUnits(units: bigint, decimals: number): string {
 }
 
 /**
- * The principal per whole collateral coin, as `maxPrincipalPerCollateralToDisplay` writes it
- * exactly, for reading: a whole rate without decimals, any other with two, rounded up, so that a
- * rate never reads lower (safer for the lender) than it is: `"58823.52941176"` → `"58,823.53"`,
- * `"6200.5"` → `"6,200.50"`, `"62000"` → `"62,000"`. Not an amount anyone pays, so it may round.
+ * A rate of principal coins per whole collateral coin, the exact fraction `numerator /
+ * denominator`, for reading: a whole rate without decimals, any other with two, rounded up, so
+ * that a rate never reads lower (safer for the lender) than it is, nor exact when it is not. Not
+ * an amount anyone pays, so it may round.
+ */
+function rateText(numerator: bigint, denominator: bigint): string {
+  if (numerator % denominator === 0n) return (numerator / denominator).toLocaleString(GROUP_LOCALE)
+  const cents = (numerator * 100n + denominator - 1n) / denominator
+  const decimals = (cents % 100n).toString().padStart(2, '0')
+  return `${(cents / 100n).toLocaleString(GROUP_LOCALE)}.${decimals}`
+}
+
+/**
+ * The principal per whole collateral coin, as `maxPrincipalPerCollateralToDisplay` writes a
+ * lender's rate exactly, for reading (`rateText`): `"58823.52941176"` → `"58,823.53"`,
+ * `"6200.5"` → `"6,200.50"`, `"62000"` → `"62,000"`.
  */
 export function formatPerCollateralRate(exact: string): string {
   const [whole, fraction = ''] = exact.split('.')
-  if (/^0*$/.test(fraction)) return BigInt(whole).toLocaleString(GROUP_LOCALE)
-  const cents = BigInt(whole + fraction.padEnd(2, '0').slice(0, 2))
-  const up = /[1-9]/.test(fraction.slice(2)) ? cents + 1n : cents
-  const decimals = (up % 100n).toString().padStart(2, '0')
-  return `${(up / 100n).toLocaleString(GROUP_LOCALE)}.${decimals}`
+  return rateText(BigInt(whole + fraction), 10n ** BigInt(fraction.length))
+}
+
+/**
+ * The principal per whole collateral coin of a proposal's amounts (base units), counted exactly
+ * from them for reading (`rateText`), never from a rate already rounded to base units: 1,000 TEST
+ * against 0.16666666 tL-BTC is 6,000.00024, `"6,000.01"`. Collateral above 0.
+ */
+export function formatPrincipalPerCollateral(
+  principal: bigint,
+  collateral: bigint,
+  principalDecimals: number,
+  collateralDecimals: number,
+): string {
+  if (collateral <= 0n) throw new RangeError('The collateral must be above 0.')
+  return rateText(
+    principal * 10n ** BigInt(collateralDecimals),
+    collateral * 10n ** BigInt(principalDecimals),
+  )
 }

@@ -12,11 +12,7 @@ import { RoutePath } from '@/constants/routes'
 import { privateLendingWasmQueryKey } from '@/privateLending/hooks/queryKeys'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
 import { usePrivateOffers } from '@/privateLending/hooks/usePrivateOffers'
-import {
-  findPairTerms,
-  maxPrincipalPerCollateralToDisplay,
-  type TermsPair,
-} from '@/privateLending/lenderTerms'
+import { findPairTerms, type TermsPair } from '@/privateLending/lenderTerms'
 import type { OfferStatus, OpenedOfferItem } from '@/privateLending/offerView'
 import { getPrivateLendingWasm } from '@/privateLending/wasm'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
@@ -196,14 +192,7 @@ function Review({ offerTxid }: { offerTxid: string }) {
           ownPair,
           {
             principal: terms.principalAmount,
-            perCollateral:
-              figures.principalPerCollateral === null
-                ? null
-                : maxPrincipalPerCollateralToDisplay(
-                    figures.principalPerCollateral,
-                    PAIR.principal.decimals,
-                    PAIR.collateral.decimals,
-                  ),
+            collateral: figures.principalPerCollateral === null ? null : terms.collateralAmount,
             aprBps: figures.aprBps,
             termBlocks: figures.termBlocks,
           },
