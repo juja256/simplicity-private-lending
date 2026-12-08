@@ -281,7 +281,8 @@ describe('the proposal form', () => {
       collateral: 'The lender needs at least 2,000,000 tLsats for this principal.',
     })
     expect(inSats('0.02')).toEqual({
-      collateral: 'Enter a whole number of tLsats, such as 8,500,000.',
+      collateral:
+        'Enter a whole number of tLsats, with no decimals: 1 tL-BTC is 100,000,000 tLsats.',
     })
   })
 

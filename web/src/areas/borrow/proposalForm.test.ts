@@ -86,7 +86,7 @@ describe('openProposalForm', () => {
 
   it('opens the collateral in whole sats when the borrower chose sats', () => {
     expect(opened(SATS)).toEqual({
-      form: { principal: '1000', days: '30', collateral: '2,000,000', aprPercent: '6' },
+      form: { principal: '1000', days: '30', collateral: '2000000', aprPercent: '6' },
       typedCollateral: null,
       collateralInput: SATS,
     })
@@ -539,7 +539,7 @@ describe('in sats', () => {
   it('follows the principal with the least in whole sats', () => {
     const edit = (state: ProposalFormState, field: keyof ProposalForm, value: string) =>
       editProposalForm(wasm, PAIR, PAIR_INFO, state, field, value)
-    expect(edit(opened(SATS), 'principal', '3950').form.collateral).toBe('7,900,000')
+    expect(edit(opened(SATS), 'principal', '3950').form.collateral).toBe('7900000')
     const typed = edit(edit(opened(SATS), 'collateral', '10000000'), 'principal', '3950')
     expect(typed.form.collateral).toBe('10000000')
   })
@@ -554,7 +554,10 @@ describe('in sats', () => {
   })
 
   it('refuses a collateral in tL-BTC, with or without terms', () => {
-    const whole = { collateral: 'Enter a whole number of tLsats, such as 8,500,000.' }
+    const whole = {
+      collateral:
+        'Enter a whole number of tLsats, with no decimals: 1 tL-BTC is 100,000,000 tLsats.',
+    }
     for (const pair of [PAIR, null]) {
       expect(proposalOfForm(wasm, pair, PAIR_INFO, typedIn(FORM, SATS), SATS_FMT)).toEqual({
         proposal: null,
@@ -605,7 +608,7 @@ describe('switchCollateralUnit', () => {
   const edit = (state: ProposalFormState, field: keyof ProposalForm, value: string) =>
     editProposalForm(wasm, PAIR, PAIR_INFO, state, field, value)
 
-  it('keeps the amount typed: 0.085 tL-BTC is 8,500,000 tLsats, and back', () => {
+  it('keeps the amount typed: 0.085 tL-BTC is 8500000 tLsats, and back', () => {
     const form: ProposalForm = {
       principal: '4000',
       days: '90',
@@ -615,8 +618,8 @@ describe('switchCollateralUnit', () => {
     const inLbtc: ProposalFormState = { form, typedCollateral: '0.085', collateralInput: LBTC }
     const inSats = switchCollateralUnit(inLbtc, SATS)
     expect(inSats).toEqual({
-      form: { ...form, collateral: '8,500,000' },
-      typedCollateral: '8,500,000',
+      form: { ...form, collateral: '8500000' },
+      typedCollateral: '8500000',
       collateralInput: SATS,
     })
     const proposal = proposalOfForm(wasm, PAIR, PAIR_INFO, inSats, SATS_FMT).proposal
@@ -635,17 +638,62 @@ describe('switchCollateralUnit', () => {
 
   it('converts the collateral typed too, so it stays the floor in the new unit', () => {
     let state = switchCollateralUnit(edit(opened(), 'collateral', '0.1'), SATS)
-    expect(state.form.collateral).toBe('10,000,000')
+    expect(state.form.collateral).toBe('10000000')
     state = edit(state, 'principal', '6000')
-    expect(state.form.collateral).toBe('12,000,000')
+    expect(state.form.collateral).toBe('12000000')
     state = edit(state, 'principal', '1000')
-    expect(state.form.collateral).toBe('10,000,000')
+    expect(state.form.collateral).toBe('10000000')
   })
 
-  it('keeps a text that is no amount as typed, as there is no amount to keep', () => {
+  it('keeps a text that is no amount as typed, with no floor, as there is no amount to keep', () => {
     const notAmount = edit(opened(), 'collateral', '0.0x')
-    expect(switchCollateralUnit(notAmount, SATS)).toEqual({ ...notAmount, collateralInput: SATS })
+    expect(switchCollateralUnit(notAmount, SATS)).toEqual({
+      ...notAmount,
+      typedCollateral: null,
+      collateralInput: SATS,
+    })
     const blank = edit(opened(SATS), 'collateral', '')
-    expect(switchCollateralUnit(blank, LBTC)).toEqual({ ...blank, collateralInput: LBTC })
+    expect(switchCollateralUnit(blank, LBTC)).toEqual({
+      ...blank,
+      typedCollateral: null,
+      collateralInput: LBTC,
+    })
+  })
+
+  // Fix round 1 (the review's trace): a collateral typed that the old unit refused is no amount,
+  // so no floor; kept, the new unit would read it and write it into the field later.
+  it('drops a collateral typed that the old unit refused, though the new unit reads it', () => {
+    const sats = edit(edit(opened(SATS), 'collateral', '0.5'), 'principal', '3950')
+    expect(sats).toMatchObject({ form: { collateral: '7900000' }, typedCollateral: '0.5' })
+    const lbtc = switchCollateralUnit(sats, LBTC)
+    expect(lbtc).toMatchObject({ form: { collateral: '0.079' }, typedCollateral: null })
+    expect(edit(lbtc, 'principal', '4000').form.collateral).toBe('0.08')
+
+    const typedLbtc = edit(edit(opened(), 'collateral', '8,500,000'), 'principal', '3950')
+    expect(typedLbtc).toMatchObject({ form: { collateral: '0.079' }, typedCollateral: '8,500,000' })
+    const inSats = switchCollateralUnit(typedLbtc, SATS)
+    expect(inSats).toMatchObject({ form: { collateral: '7900000' }, typedCollateral: null })
+    expect(edit(inSats, 'principal', '4000').form.collateral).toBe('8000000')
+  })
+
+  // The controller's ruling: the field's own text that the old unit refused stays as typed. It was
+  // no amount; the new unit reads it, and shows beside it and in the summary.
+  it("keeps the field's text the old unit refused, which the new unit then reads", () => {
+    const refused = edit(opened(SATS), 'collateral', '0.5')
+    const lbtc = switchCollateralUnit(refused, LBTC)
+    expect(lbtc).toEqual({
+      form: { ...refused.form, collateral: '0.5' },
+      typedCollateral: null,
+      collateralInput: LBTC,
+    })
+    const proposal = proposalOfForm(wasm, PAIR, PAIR_INFO, lbtc, FMT).proposal
+    expect(proposal?.collateral).toBe(50_000_000n)
+    expect(proposal && summaryFigures(proposal, PAIR_INFO, FMT).collateral).toBe('0.5 tL-BTC')
+
+    const grouped = switchCollateralUnit(edit(opened(), 'collateral', '8,500,000'), SATS)
+    expect(grouped).toMatchObject({ form: { collateral: '8,500,000' }, typedCollateral: null })
+    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, grouped, SATS_FMT).proposal?.collateral).toBe(
+      8_500_000n,
+    )
   })
 })

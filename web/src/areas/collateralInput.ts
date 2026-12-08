@@ -23,13 +23,18 @@ export interface CollateralInput {
   text(units: bigint): string
 }
 
-/** Whole sats, ungrouped or grouped in thousands with commas: `"8500000"`, `"8,500,000"`. */
-const WHOLE_SATS = /^(\d+|\d{1,3}(,\d{3})+)$/
+/**
+ * Whole sats, ungrouped or grouped in thousands with commas: `"8500000"`, `"8,500,000"`, and `"0"`.
+ * No leading zero, grouped or not: `"0,085"` is 0.085 to one who writes decimals with a comma, and
+ * `"0085"` most likely a decimal with its separator lost.
+ */
+const WHOLE_SATS = /^(0|[1-9]\d*|[1-9]\d{0,2}(,\d{3})+)$/
 
 /**
  * A collateral field in `denomination`: in L-BTC, whole coins as the terms parse them
  * (`unitsFromDecimal`), written without grouping (`"0.085"`); in sats, whole sats, grouped or not,
- * written grouped (`"8,500,000"`), with `satsUnit` beside them.
+ * with `satsUnit` beside them, written as digits alone (`"8500000"`), so that adding or deleting
+ * a digit of the text the field wrote still reads. Everywhere else writes sats grouped.
  */
 export function collateralInput(
   denomination: PolicyAssetDenomination,
@@ -45,19 +50,20 @@ export function collateralInput(
       text: units => unitsToDecimal(units, asset.decimals),
     }
   }
+  // One who typed a decimal, with a point or a comma, learns how many sats make a coin.
+  const coin = formatCollateralUnits(10n ** BigInt(asset.decimals), 0)
+  const wholeSats = `Enter a whole number of ${satsUnit}, with no decimals: 1 ${asset.symbol} is ${coin} ${satsUnit}.`
   return {
     denomination,
     unit: satsUnit,
     inputMode: 'numeric',
     parse: text => {
       const trimmed = text.trim()
-      if (!WHOLE_SATS.test(trimmed)) {
-        throw new RangeError(`Enter a whole number of ${satsUnit}, such as 8,500,000.`)
-      }
+      if (!WHOLE_SATS.test(trimmed)) throw new RangeError(wholeSats)
       const units = BigInt(trimmed.replaceAll(',', ''))
       if (units > U64_MAX) throw new RangeError('The amount is too large.')
       return units
     },
-    text: units => formatCollateralUnits(units, 0),
+    text: units => units.toString(),
   }
 }

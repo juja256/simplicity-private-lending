@@ -47,7 +47,10 @@ export interface ProposalFormState {
    * or the term changes. Null until the borrower types one, while the form follows the least.
    */
   typedCollateral: string | null
-  /** The unit both collateral texts are in, which the field shows and reads them in. */
+  /**
+   * The unit the field shows and reads its text in, and that the collateral typed is an amount in
+   * (`switchCollateralUnit` keeps no other).
+   */
   collateralInput: CollateralInput
 }
 
@@ -119,8 +122,9 @@ export function openProposalForm(
  * The form with its collateral in `to`'s unit: the borrower switched the Balance unit. The amount
  * typed never changes: the field's text and the collateral typed last are written again in the
  * new unit, for the same base units. A text that is no amount in the old unit (empty, or not yet
- * a number) has no amount to keep, and stays as typed. The state itself while the unit is the
- * same.
+ * a number) has no amount to keep: the field's stays as typed, which the new unit then reads and
+ * shows beside it, and the collateral typed is dropped, as no floor, which the new unit would
+ * otherwise read and write into the field later. The state itself while the unit is the same.
  */
 export function switchCollateralUnit(
   state: ProposalFormState,
@@ -128,13 +132,15 @@ export function switchCollateralUnit(
 ): ProposalFormState {
   const from = state.collateralInput
   if (from.denomination === to.denomination) return state
-  const convert = (text: string) => {
-    const units = parsedCollateral(from, text)
-    return units === undefined ? text : to.text(units)
-  }
+  const units = (text: string | null) => (text === null ? undefined : parsedCollateral(from, text))
+  const shown = units(state.form.collateral)
+  const typed = units(state.typedCollateral)
   return {
-    form: { ...state.form, collateral: convert(state.form.collateral) },
-    typedCollateral: state.typedCollateral === null ? null : convert(state.typedCollateral),
+    form: {
+      ...state.form,
+      collateral: shown === undefined ? state.form.collateral : to.text(shown),
+    },
+    typedCollateral: typed === undefined ? null : to.text(typed),
     collateralInput: to,
   }
 }
