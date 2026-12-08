@@ -37,6 +37,12 @@ The balance counts the wallet's confirmed coins of the pair's two assets, which 
 principal asset (TEST on testnet) over the collateral asset (tL-BTC). Coins not confirmed yet are
 not counted. It refreshes every minute and when the tab regains focus.
 
+Once a wallet is connected, the wallet button opens a menu with a **Balance unit** setting:
+**tL-BTC** or **tLsats** (Lsats on Liquid). Both areas write every collateral amount in that unit,
+the balance included, and the borrower's **You lock** field takes the collateral in it: in tLsats,
+0.085 tL-BTC reads 8,500,000 tLsats. Rates stay per 1 tL-BTC in either unit, such as the most
+principal per 1 tL-BTC in a lender's terms. The screens in this guide write collateral in L-BTC.
+
 Both areas can be opened before connecting a wallet. The old `/app` routes open the landing page.
 
 ## Connect a wallet
@@ -66,7 +72,7 @@ your key. Give your clients the key or the link through a channel they already t
 
 A lender is listed for borrowers by publishing a display name and terms under **Name and terms** on
 the console's **Profile and terms**. The terms are for the pair the app is built for (tL-BTC
-collateral and TEST principal on testnet): the least APR, the most principal per 1 unit of
+collateral and TEST principal on testnet): the least APR, the most principal per 1 tL-BTC of
 collateral, the shortest and longest term in days, and the smallest and largest principal. The name
 and terms are public, and the app signs them together with the lending key, so one form changes
 either or both. **Sign and publish** shows **Profile published** once the directory has them, and
@@ -128,8 +134,8 @@ below it.
 ![Choose a lender: the field for a key from your lender, then the lenders in the directory as cards, each with its terms and a button to borrow from it.](/img/guide/choose-a-lender.png)
 
 Each card in the directory shows the lender's name, its key in short form, when its terms were
-published, and its four terms: the least APR, the most principal per collateral coin, the term in
-days, and the loan size. **Borrow from \<name>** opens a proposal to that lender. The line under
+published, and its four terms: the least APR, the most principal per tL-BTC, the term in days,
+and the loan size. **Borrow from \<name>** opens a proposal to that lender. The line under
 **Directory** counts the lenders shown, and those hidden because their terms don't verify.
 
 **Continue** refuses an empty field, a key that isn't valid, and your own key, and says why under
@@ -179,9 +185,15 @@ amount"), and the least APR. The form opens at the lender's minimums; without te
 empty, and only the term has a hint. When you change the principal or the term, the collateral
 rises to the least for the principal, but never drops below what you typed into it. A field
 outside the terms says which term it breaks, and the proposal cannot be sent until every field is
-within them. No lender accepts a collateral above 2^44 base units (175,921.86044416 tL-BTC) or a
-repayment above 2^50 − 2 base units, so the form refuses them: "The collateral is more than a
-lender can accept: ask for less."
+within them. No lender accepts a collateral above 2^44 base units (175,921.86044416 tL-BTC, or
+17,592,186,044,416 tLsats) or a repayment above 2^50 − 2 base units, so the form refuses them:
+"The collateral is more than a lender can accept: ask for less."
+
+**You lock** and its hint use the Balance unit. In tL-BTC the field takes a decimal amount, such
+as 0.085. In tLsats it takes whole sats, with or without commas, such as 8500000 or 8,500,000; a
+decimal, or a leading zero as in 0085, is refused: "Enter a whole number of tLsats, with no
+decimals: 1 tL-BTC is 100,000,000 tLsats." Switching the unit writes the collateral you typed in
+the new unit, for the same amount; text the field refused stays as you typed it.
 
 On the right, the summary starts "You repay … by …", with the full repayment and the date, then
 says how much of it is interest and what the lender keeps of your collateral if you have not repaid
@@ -237,13 +249,13 @@ A pill under the amount says what it pays, and the figures under it follow the a
 - **This is an installment** when you pay less than you owe. The rest stays owed and the loan stays
   open. The installment releases the part of your collateral it pays for: the page shows
   **Collateral released**, **Collateral left after it** and **Still owed after it** for the amount
-  you type. My loans then shows how much of the repayment you have paid, such as "300 of 1,100.00
+  you type. My loans then shows how much of the repayment you have paid, such as "300 of 1,100
   TEST repaid", with **Collateral released** and **Still locked**.
 - **This repays the loan in full** when you pay all you owe. The collateral the loan still holds
   comes back to you (**Collateral back to you**), and the borrower role token is burned.
 - Nothing, or more than you owe, is refused, as is an amount with more decimals than the asset has.
 
-The button names the payment: **Pay \<amount>** for an installment, such as "Pay 300.00 TEST", or
+The button names the payment: **Pay \<amount>** for an installment, such as "Pay 300 TEST", or
 **Repay \<amount>** for the full repayment. Its transaction runs in the panel, which shows its
 progress.
 
@@ -259,8 +271,8 @@ browser or device shows the same figures.
 
 The loan keeps collateral in proportion to what it still owes, rounded up: a loan of collateral `C`
 and repayment `R` that still owes `d` holds `⌈d·C/R⌉`, and the rest has come back to you. With
-20,000 tL-sats of collateral against a repayment of 1,100 TEST units, an installment of 366 units
-releases 6,654 tL-sats, a second of 244 releases 4,436 more, and the full repayment of the last 490
+20,000 tLsats of collateral against a repayment of 1,100 TEST units, an installment of 366 units
+releases 6,654 tLsats, a second of 244 releases 4,436 more, and the full repayment of the last 490
 gives back the 8,910 left. The releases always add up to the whole collateral. A small installment
 can release nothing when the collateral it pays for rounds to zero; it is still paid, and a later
 payment releases what they add up to.
@@ -299,14 +311,17 @@ restart when the lender accepts.
 2. Fund your wallet with the principal asset and testnet L-BTC for fees.
 3. Under **Proposals**, the title counts the proposals waiting for you. Each proposal addressed to
    you shows its borrower's key and when it arrived, its principal, collateral, principal per
-   collateral coin, APR and term, and how it compares with your terms under **Your terms**: a
-   **Within** badge, or one badge for each term it breaks, naming your figure (such as "APR below
-   6 %" or "Term shorter than 30 days"). When it cannot be checked, the badge says why:
-   **No terms published**, **Your terms do not verify**, **Pair you do not lend** when your
-   published terms are for other assets, or **Not checked** when your terms or the app's loan
-   rules could not be loaded. Until the proposal's creation is confirmed, the rate, the APR and
-   the term show a dash, and the badge says **Not confirmed yet**. The app verifies a proposal
-   before enabling an action.
+   tL-BTC (**Per tL-BTC**, rounded up to two decimals when it is not whole), APR and term, and how
+   it compares with your terms under **Your terms**: a **Within** badge, or one badge for each
+   term it breaks, naming your figure (such as "APR below 6 %" or "Term shorter than 30 days").
+   When it cannot be checked, the badge says why: **No terms published**,
+   **Your terms do not verify**, **Pair you do not lend** when your published terms are for other
+   assets, or **Not checked** when your terms or the app's loan rules could not be loaded. Until
+   the proposal's creation is confirmed, the rate, the APR and the term show a dash, and the badge
+   says **Not confirmed yet**. The app verifies a proposal before enabling an action. In a window
+   narrower than about 1,214 px, such as on a phone or a tablet, each proposal is a card instead of
+   a table row: the borrower on top, the figures under the table's labels, and the action, such as
+   **Review**, across the bottom.
 
    ![Proposals: the figures of your book, your published terms, and three proposals with their badges and Review.](/img/guide/proposals.png)
 
@@ -332,6 +347,8 @@ restart when the lender accepts.
    repays the rest, select **Claim repayment**: it receives the repayment and every installment you
    have not claimed, and consumes the lender role token. A repaid loan is not fully claimed until
    this separate transaction completes. Each of these actions opens a dialog of the same name.
+   In a window narrower than about 1,214 px, each loan is a card, as on **Proposals**, with its
+   action across the bottom.
 
    ![Loan book: the figures of your book, the filters, and loans with Liquidate, Claim repayment, a claim of an installment, and their messages.](/img/guide/loan-book.png)
 
