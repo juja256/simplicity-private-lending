@@ -28,7 +28,7 @@ import { UiButton } from '@/components/ui/UiButton'
 import { unitsToDecimal } from '@/privateLending/lenderTerms'
 import { repayPlan } from '@/privateLending/repayPlan'
 
-import { FIXTURE_FMT as FMT, FIXTURE_PAIR as PAIR } from '../lender/fixtures'
+import { FIXTURE_PAIR as PAIR, useFixtureFormat } from '../lender/fixtures'
 import { FIXTURE_REPAY as LOAN } from './fixtures'
 
 const { principal: PRINCIPAL } = PAIR
@@ -42,6 +42,7 @@ const noop = () => undefined
  */
 function SavedPaymentFixture({ failed, installment }: { failed: boolean; installment: boolean }) {
   const headingId = useId()
+  const FMT = useFixtureFormat()
   const { rows } = savedPaymentFacts(installment, FMT)
   return (
     <SavedPaymentView
@@ -97,6 +98,7 @@ function LoanFixture() {
   const [amount, setAmount] = useState(LOAN.typed)
   const [message, setMessage] = useState('')
   const headingId = useId()
+  const FMT = useFixtureFormat()
   const plan = repayPlan({
     remaining: LOAN.owed,
     amountText: amount,

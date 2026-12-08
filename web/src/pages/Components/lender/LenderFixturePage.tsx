@@ -1,6 +1,8 @@
 // The lender console's screens on fixed data, for checking them by eye and with
 // `scripts/screens.ts` without a wallet or an indexer. Registered only in development (App.tsx),
-// outside the app's providers: a screen's view here takes its data as props.
+// outside the app's providers: a screen's view here takes its data as props. The page has the
+// Balance unit setting alone (`AssetDenominationProvider`, stored in this browser), so the
+// fixtures write collateral amounts in the unit the wallet menu chose.
 import type { ComponentType } from 'react'
 import { useParams } from 'react-router-dom'
 
@@ -9,6 +11,7 @@ import LenderTopBar from '@/areas/lend/LenderTopBar'
 import { WalletFigures } from '@/areas/WalletSummary'
 import { UiButton } from '@/components/ui/UiButton'
 import { RoutePath } from '@/constants/routes'
+import { AssetDenominationProvider } from '@/providers/assetDenomination/AssetDenominationProvider'
 
 import {
   FIXTURE_LENDER,
@@ -16,6 +19,7 @@ import {
   FIXTURE_WALLET,
   isLenderScreen,
   type LenderScreen,
+  useFixtureFormat,
 } from './fixtures'
 import LoansFixture from './LoansFixture'
 import ProfileFixture from './ProfileFixture'
@@ -41,6 +45,15 @@ function fixtureScreenOf(to: RoutePath, screen: LenderScreen | undefined): Lende
 }
 
 export default function LenderFixturePage() {
+  return (
+    <AssetDenominationProvider>
+      <LenderFixtures />
+    </AssetDenominationProvider>
+  )
+}
+
+function LenderFixtures() {
+  const fmt = useFixtureFormat()
   const param = useParams().screen
   const screen = isLenderScreen(param) ? param : undefined
   const View = screen && SCREEN_VIEWS[screen]
@@ -58,7 +71,7 @@ export default function LenderFixturePage() {
         wallet={
           <WalletFigures
             principal={FIXTURE_WALLET.principal}
-            collateral={FIXTURE_WALLET.collateral}
+            collateral={fmt.collateral(FIXTURE_WALLET.collateral)}
           >
             <UiButton variant='secondary'>{FIXTURE_WALLET.signer}</UiButton>
           </WalletFigures>

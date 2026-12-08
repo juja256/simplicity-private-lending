@@ -15,7 +15,7 @@ import type { LoanFigures } from '@/privateLending/hooks/useLoan'
 import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 import { borrowerActions, type BorrowerStatus } from '@/privateLending/offerView'
 
-import { FIXTURE_PAIR as PAIR } from '../lender/fixtures'
+import { FIXTURE_PAIR as PAIR, useFixtureFormat } from '../lender/fixtures'
 import { FIXTURE_MY_LOANS as LOANS } from './fixtures'
 
 const { tipHeight, now, accepted, active, waiting, repaid } = LOANS
@@ -79,6 +79,7 @@ export default function LoansFixture() {
   const empty = params.has('empty')
   const saved = params.has('saved')
   const unread = params.has('unread')
+  const fmt = useFixtureFormat()
 
   const activeLoan = unread ? undefined : ACTIVE_LOAN
   const activeStatus: BorrowerStatus = {
@@ -106,6 +107,7 @@ export default function LoansFixture() {
         loan: extra.loan,
       },
       PAIR,
+      fmt,
     )
   const owed = activeLoan?.remaining ?? active.terms.repayment
   const repayLabel = borrowerActions(loanAmounts(active.terms.principal, owed, PAIR.principal))

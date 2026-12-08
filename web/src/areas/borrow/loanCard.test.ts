@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import type { AmountFormat } from '@/areas/amountFormat'
 import type { CollateralLeft } from '@/privateLending/collateralFigures'
 import type { LoanFigures } from '@/privateLending/hooks/useLoan'
 import type { PrivateOfferItem } from '@/privateLending/hooks/usePrivateOffers'
@@ -12,6 +13,7 @@ import type {
   OpenedOfferItem,
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import { item, TIP } from '../lend/testItems'
 import {
@@ -35,6 +37,16 @@ vi.mock('@/constants/network-config', () => ({
 const PAIR_INFO: TermsPair = {
   principal: { id: 'a0'.repeat(32), decimals: 3, symbol: 'TEST' },
   collateral: { id: 'b0'.repeat(32), decimals: 8, symbol: 'tL-BTC' },
+}
+
+/** The borrower app's amounts, as `useAmountFormat` writes them in tL-BTC and in sats. */
+const FMT: AmountFormat = {
+  principal: units => `${formatPrincipalUnits(units, 3)} TEST`,
+  collateral: units => `${formatCollateralUnits(units, 8)} tL-BTC`,
+}
+const SATS_FMT: AmountFormat = {
+  ...FMT,
+  collateral: units => `${formatCollateralUnits(units, 0)} tLsats`,
 }
 
 const tip = 100_000
@@ -71,6 +83,7 @@ function card(status: BorrowerStatus | null, tipHeight = tip) {
       collateral: unread,
     },
     PAIR_INFO,
+    FMT,
   )
 }
 
@@ -104,6 +117,7 @@ describe('loanCard', () => {
         nowMs: now,
       },
       PAIR_INFO,
+      FMT,
     )
     expect(active.loanLine).toBe('5,000.50 TEST against 0.5 tL-BTC.')
     expect(active.owed).toMatchObject({
@@ -123,6 +137,7 @@ describe('loanCard', () => {
         collateral: unread,
       },
       PAIR_INFO,
+      FMT,
     )
     expect(repaid.lines).toEqual([
       '5,086.30 TEST repaid in full. Your 0.5 tL-BTC came back to you.',
@@ -141,6 +156,7 @@ describe('loanCard', () => {
         nowMs: now,
       },
       PAIR_INFO,
+      FMT,
     )
     expect(active.title).toEqual({ kind: 'named', name: 'Acme Capital' })
     expect(active.pill).toEqual({ tone: 'neutral', text: 'Due in 74 days' })
@@ -155,6 +171,36 @@ describe('loanCard', () => {
       { label: 'Collateral released', value: '0.04412947 tL-BTC' },
       { label: 'Still locked', value: '0.22587053 tL-BTC' },
     ])
+  })
+
+  // Handoff item 5: in sats, every collateral figure of the card is in sats.
+  it('writes the collateral in sats when the borrower chose sats', () => {
+    const source = {
+      terms,
+      aprBps: 700n,
+      termDays: 90,
+      tipHeight: tip,
+      nowMs: now,
+      collateral: { kind: 'known', released: 4_412_947n, left: 4_087_053n } as const,
+    }
+    const active = loanCard(
+      { ...source, status: { kind: 'active', blocksLeft: 74 * 1440, paid: 0n } },
+      PAIR_INFO,
+      SATS_FMT,
+    )
+    expect(active.loanLine).toBe('5,000 TEST against 8,500,000 tLsats, at 7 % for 90 days.')
+    expect(active.collateral).toEqual([
+      { label: 'Collateral released', value: '4,412,947 tLsats' },
+      { label: 'Still locked', value: '4,087,053 tLsats' },
+    ])
+    const repaid = loanCard({ ...source, status: { kind: 'repaid' } }, PAIR_INFO, SATS_FMT)
+    expect(repaid.lines).toEqual([
+      '5,086.30 TEST repaid in full. Your 8,500,000 tLsats came back to you.',
+    ])
+    // The same loan in tL-BTC.
+    expect(loanCard({ ...source, status: { kind: 'repaid' } }, PAIR_INFO, FMT).loanLine).toBe(
+      '5,000 TEST against 0.085 tL-BTC, at 7 % for 90 days.',
+    )
   })
 
   it('says nothing is due without a tip, and warns once a loan is overdue', () => {
@@ -191,6 +237,7 @@ describe('loanCard', () => {
         nowMs: now,
       },
       PAIR_INFO,
+      FMT,
     )
     expect(failed.owed).toBeUndefined()
     expect(failed.lines).toEqual([
@@ -208,6 +255,7 @@ describe('loanCard', () => {
         nowMs: now,
       },
       PAIR_INFO,
+      FMT,
     )
     expect(unknown.owed).toBeUndefined()
     expect(unknown.lines).toEqual([])
@@ -239,7 +287,8 @@ describe('loanCard', () => {
 
   it('titles a loan without a directory name', () => {
     const nameless = (status: BorrowerStatus) =>
-      loanCard({ status, terms, tipHeight: tip, nowMs: now, collateral: unread }, PAIR_INFO).title
+      loanCard({ status, terms, tipHeight: tip, nowMs: now, collateral: unread }, PAIR_INFO, FMT)
+        .title
     expect(nameless({ kind: 'waiting' })).toEqual({ kind: 'waiting' })
     expect(nameless({ kind: 'accepted' })).toEqual({ kind: 'accepted' })
     expect(nameless({ kind: 'repaid' })).toEqual({ kind: 'named' })
@@ -269,6 +318,7 @@ describe('loanCard', () => {
             collateral: unread,
           },
           PAIR_INFO,
+          FMT,
         )
         expect(keyed.lenderKey).toBe(key)
       }
@@ -281,6 +331,7 @@ describe('loanCard', () => {
       loanCard(
         { status: null, tipHeight: tip, nowMs: now, collateral: unread, blockedNote: note },
         PAIR_INFO,
+        FMT,
       ),
     ).toEqual({ title: { kind: 'unopened' }, lines: [note] })
   })

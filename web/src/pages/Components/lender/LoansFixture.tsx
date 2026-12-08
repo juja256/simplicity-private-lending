@@ -5,10 +5,15 @@ import { useSearchParams } from 'react-router-dom'
 
 import { bookFigures } from '@/areas/lend/bookFigures'
 import type { BookSummary } from '@/areas/lend/bookSummary'
-import { defaultLoanFilter, type LoanFilter, parseLoanFilter } from '@/areas/lend/loanBook'
+import {
+  defaultLoanFilter,
+  type LoanFilter,
+  type LoanRowView,
+  parseLoanFilter,
+} from '@/areas/lend/loanBook'
 import LoanBookView, { LoanRow } from '@/areas/lend/LoanBookView'
 
-import { FIXTURE_FMT, FIXTURE_LOANS } from './fixtures'
+import { FIXTURE_LOANS, useFixtureFormat } from './fixtures'
 
 const { syncedHeight, tipHeight, summary, counts } = FIXTURE_LOANS
 
@@ -29,12 +34,23 @@ export default function LoansFixture() {
   const empty = params.has('empty')
   const loading = params.has('loading')
   const messages = params.has('messages')
+  const fmt = useFixtureFormat()
 
   const shownCounts = empty ? EMPTY_COUNTS : counts
   const filter = parseLoanFilter(params.get('show')) ?? defaultLoanFilter(shownCounts)
   const rows = (empty ? [] : FIXTURE_LOANS.loans)
     .filter(({ filters }) => filter === 'all' || filters.some(value => value === filter))
-    .map(({ row }) => (messages ? { ...row, messages: Math.max(row.messages, 2) } : row))
+    .map(
+      ({ row, collateral: { left, released } }): LoanRowView => ({
+        ...row,
+        // What the loan holds over what installments released, as the page writes it.
+        collateral: {
+          value: fmt.collateral(left),
+          under: released === 0n ? 'none released' : `${fmt.collateralNumber(released)} released`,
+        },
+        messages: messages ? Math.max(row.messages, 2) : row.messages,
+      }),
+    )
 
   return (
     <LoanBookView
@@ -46,9 +62,7 @@ export default function LoansFixture() {
         refetch: () => undefined,
       }}
       figures={
-        loading
-          ? undefined
-          : bookFigures(empty ? EMPTY_SUMMARY : summary, 'loans', tipHeight, FIXTURE_FMT)
+        loading ? undefined : bookFigures(empty ? EMPTY_SUMMARY : summary, 'loans', tipHeight, fmt)
       }
       counts={loading ? undefined : shownCounts}
       filter={filter}

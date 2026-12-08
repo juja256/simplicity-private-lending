@@ -1,6 +1,8 @@
 // The borrower app's screens on fixed data, for checking them by eye and with `scripts/screens.ts`
 // without a wallet or an indexer. Registered only in development (App.tsx), outside the app's
-// providers: a screen's view here takes its data as props.
+// providers: a screen's view here takes its data as props. The page has the Balance unit setting
+// alone (`AssetDenominationProvider`, stored in this browser), so the fixtures write and take
+// collateral amounts in the unit the wallet menu chose.
 import type { ComponentType } from 'react'
 import { useParams } from 'react-router-dom'
 
@@ -9,7 +11,9 @@ import BorrowerTitle from '@/areas/borrow/BorrowerTitle'
 import BorrowerTopBar from '@/areas/borrow/BorrowerTopBar'
 import { WalletFigures } from '@/areas/WalletSummary'
 import { UiButton } from '@/components/ui/UiButton'
+import { AssetDenominationProvider } from '@/providers/assetDenomination/AssetDenominationProvider'
 
+import { useFixtureFormat } from '../lender/fixtures'
 import { type BorrowerScreen, FIXTURE_PATHS, FIXTURE_WALLET, isBorrowerScreen } from './fixtures'
 import LendersFixture from './LendersFixture'
 import LoansFixture from './LoansFixture'
@@ -36,14 +40,26 @@ const SCREEN_STEP: Record<BorrowerScreen, BorrowerStep> = {
 
 /** The wallet slot on the fixture's figures, with `button` as the wallet button's text. */
 function FixtureWallet({ button }: { button: string }) {
+  const fmt = useFixtureFormat()
   return (
-    <WalletFigures principal={FIXTURE_WALLET.principal} collateral={FIXTURE_WALLET.collateral}>
+    <WalletFigures
+      principal={FIXTURE_WALLET.principal}
+      collateral={fmt.collateral(FIXTURE_WALLET.collateral)}
+    >
       <UiButton variant='secondary'>{button}</UiButton>
     </WalletFigures>
   )
 }
 
 export default function BorrowerFixturePage() {
+  return (
+    <AssetDenominationProvider>
+      <BorrowerFixtures />
+    </AssetDenominationProvider>
+  )
+}
+
+function BorrowerFixtures() {
   const param = useParams().screen
   const screen = isBorrowerScreen(param) ? param : undefined
   const View = screen && SCREEN_VIEWS[screen]

@@ -93,10 +93,11 @@ export default function ProposalsPage() {
                 confirmedHeight(creationHeights.get(item.txid)),
                 own?.check,
                 PAIR,
+                fmt,
               ),
             ]),
       ),
-    [wasm, proposals, creationHeights, own],
+    [wasm, proposals, creationHeights, own, fmt],
   )
   // The collateral the active loans hold: read with each loan, or found by the lender's search,
   // which the loan book shares; the figures say "at most" until every one is known.

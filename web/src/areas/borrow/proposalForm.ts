@@ -1,8 +1,12 @@
 // The borrower's proposal form as state: where it opens, how its collateral follows the principal,
 // and the proposal it makes once every field is within the lender's terms, or within the app-wide
 // limits for a key with no published terms (`pair` null); with what each field hints and the
-// words the borrower app writes amounts, dates and ages in. This module is pure (no React, no
-// `import.meta.env`), so tests import it.
+// words the borrower app writes amounts, dates and ages in. The collateral is typed in the Balance
+// unit the wallet menu chose (`CollateralInput`), and every collateral figure is written in it
+// (`AmountFormat`); switching the unit never changes the amount typed (`switchCollateralUnit`).
+// This module is pure (no React, no `import.meta.env`), so tests import it.
+import type { AmountFormat } from '@/areas/amountFormat'
+import type { CollateralInput } from '@/areas/collateralInput'
 import type { PairAsset } from '@/constants/resolve-network-config'
 import {
   formatAprBps,
@@ -26,7 +30,7 @@ import {
   repaymentAt,
 } from '@/privateLending/proposalCheck'
 import type { PrivateLendingWasm } from '@/privateLending/wasm'
-import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/decimalText'
+import { formatPrincipalUnits } from '@/utils/decimalText'
 
 type FormWasm = Pick<PrivateLendingWasm, 'checkOfferBounds' | 'minCollateral' | 'minRepayment'>
 
@@ -43,6 +47,8 @@ export interface ProposalFormState {
    * or the term changes. Null until the borrower types one, while the form follows the least.
    */
   typedCollateral: string | null
+  /** The unit both collateral texts are in, which the field shows and reads them in. */
+  collateralInput: CollateralInput
 }
 
 /** The least collateral the pair takes for `principal`; undefined above `u64::MAX`. */
@@ -67,19 +73,32 @@ function parsedUnits(text: string, decimals: number): bigint | undefined {
   }
 }
 
+/** Base units of a collateral typed in `input`'s unit, or undefined when it is not one. */
+function parsedCollateral(input: CollateralInput, text: string): bigint | undefined {
+  try {
+    return input.parse(text)
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    return undefined
+  }
+}
+
 /**
  * The form at the lender's minimums: the least principal, the shortest term, the least collateral
- * for that principal and the least APR. Without terms (`pair` null), every field opens empty.
+ * for that principal, in `input`'s unit, and the least APR. Without terms (`pair` null), every
+ * field opens empty.
  */
 export function openProposalForm(
   wasm: Pick<PrivateLendingWasm, 'minCollateral'>,
   pair: PairTermsInput | null,
   pairInfo: TermsPair,
+  input: CollateralInput,
 ): ProposalFormState {
   if (pair === null) {
     return {
       form: { principal: '', days: '', collateral: '', aprPercent: '' },
       typedCollateral: null,
+      collateralInput: input,
     }
   }
   const principal = BigInt(pair.min_principal)
@@ -88,11 +107,35 @@ export function openProposalForm(
     form: {
       principal: unitsToDecimal(principal, pairInfo.principal.decimals),
       days: String(pair.min_term_days),
-      collateral:
-        collateral === undefined ? '' : unitsToDecimal(collateral, pairInfo.collateral.decimals),
+      collateral: collateral === undefined ? '' : input.text(collateral),
       aprPercent: unitsToDecimal(BigInt(pair.min_apr_bps), PERCENT_DECIMALS),
     },
     typedCollateral: null,
+    collateralInput: input,
+  }
+}
+
+/**
+ * The form with its collateral in `to`'s unit: the borrower switched the Balance unit. The amount
+ * typed never changes: the field's text and the collateral typed last are written again in the
+ * new unit, for the same base units. A text that is no amount in the old unit (empty, or not yet
+ * a number) has no amount to keep, and stays as typed. The state itself while the unit is the
+ * same.
+ */
+export function switchCollateralUnit(
+  state: ProposalFormState,
+  to: CollateralInput,
+): ProposalFormState {
+  const from = state.collateralInput
+  if (from.denomination === to.denomination) return state
+  const convert = (text: string) => {
+    const units = parsedCollateral(from, text)
+    return units === undefined ? text : to.text(units)
+  }
+  return {
+    form: { ...state.form, collateral: convert(state.form.collateral) },
+    typedCollateral: state.typedCollateral === null ? null : convert(state.typedCollateral),
+    collateralInput: to,
   }
 }
 
@@ -112,12 +155,12 @@ function followingCollateral(
   if (principal === undefined) return state.form.collateral
   const least = leastCollateral(wasm, pair, principal)
   if (least === undefined) return state.form.collateral
-  const { decimals } = pairInfo.collateral
+  const input = state.collateralInput
   if (state.typedCollateral !== null) {
-    const typed = parsedUnits(state.typedCollateral, decimals)
+    const typed = parsedCollateral(input, state.typedCollateral)
     if (typed !== undefined && typed >= least) return state.typedCollateral
   }
-  return unitsToDecimal(least, decimals)
+  return input.text(least)
 }
 
 /**
@@ -134,7 +177,7 @@ export function editProposalForm(
   value: string,
 ): ProposalFormState {
   if (field === 'collateral') {
-    return { form: { ...state.form, collateral: value }, typedCollateral: value }
+    return { ...state, form: { ...state.form, collateral: value }, typedCollateral: value }
   }
   const form = { ...state.form, [field]: value }
   if (field === 'aprPercent' || pair === null) return { ...state, form }
@@ -166,12 +209,17 @@ function isBlank(text: string): boolean {
 
 /**
  * The error of each field of a form with no lender's terms to check against: the app-wide limits
- * alone, each field parsed by `proposalFormErrors`'s own parsers, with their messages. A principal
- * must be above zero and the term a whole number of days from 1 to `MAX_TERM_DAYS`; the collateral
- * and the APR need only parse. Such a form opens empty, so a field with nothing typed in it yet
- * has no error: the form makes no proposal until each is filled (`proposalOfForm`).
+ * alone, each field parsed by `proposalFormErrors`'s own parsers, with their messages, the
+ * collateral in `input`'s unit. A principal must be above zero and the term a whole number of days
+ * from 1 to `MAX_TERM_DAYS`; the collateral and the APR need only parse. Such a form opens empty,
+ * so a field with nothing typed in it yet has no error: the form makes no proposal until each is
+ * filled (`proposalOfForm`).
  */
-function appWideFormErrors(form: ProposalForm, pairInfo: TermsPair): ProposalFormErrors {
+function appWideFormErrors(
+  form: ProposalForm,
+  pairInfo: TermsPair,
+  input: CollateralInput,
+): ProposalFormErrors {
   const errors: ProposalFormErrors = {}
   const check = (name: keyof ProposalForm, parse: () => unknown) => {
     if (!isBlank(form[name])) field(errors, name, parse)
@@ -185,14 +233,15 @@ function appWideFormErrors(form: ProposalForm, pairInfo: TermsPair): ProposalFor
     const days = parseWholeDays(form.days)
     if (days < 1 || days > MAX_TERM_DAYS) throw new RangeError(TERM_DAYS_ERROR)
   })
-  check('collateral', () => unitsFromDecimal(form.collateral, pairInfo.collateral.decimals))
+  check('collateral', () => input.parse(form.collateral))
   check('aprPercent', () => parseAprBps(form.aprPercent))
   return errors
 }
 
 /**
- * The proposal of the form with the private message `messageText`, or the error of each field that
- * the lender's `pair` refuses (`proposalFormErrors`), or, without terms (`pair` null), that the
+ * The proposal of the form, its collateral typed in its state's unit, with the private message
+ * `messageText`; or the error of each field that the lender's `pair` refuses (`proposalFormErrors`,
+ * naming the least collateral as `fmt` writes it), or, without terms (`pair` null), that the
  * app-wide limits refuse; or that the creation cannot carry: a repayment above `u64::MAX`, or an
  * interest above 655.35 % of the principal, both on the APR, an amount outside the bounds of
  * proportional release (`offerBoundsErrors`), and a message longer than the terms carry
@@ -203,15 +252,16 @@ export function proposalOfForm(
   wasm: FormWasm,
   pair: PairTermsInput | null,
   pairInfo: TermsPair,
-  form: ProposalForm,
+  { form, collateralInput: input }: Pick<ProposalFormState, 'form' | 'collateralInput'>,
+  fmt: AmountFormat,
   messageText?: string,
 ): { proposal: ProposalAmounts; errors: null } | { proposal: null; errors: ProposalErrors } {
   const message = messageToSend(messageText)
   const messageRefused = message === undefined ? null : messageError(message, 'creation')
   const errors: ProposalErrors = {
     ...(pair === null
-      ? appWideFormErrors(form, pairInfo)
-      : proposalFormErrors(wasm, pair, pairInfo, form)),
+      ? appWideFormErrors(form, pairInfo, input)
+      : proposalFormErrors(wasm, pair, pairInfo, form, input, fmt)),
     ...(messageRefused === null ? {} : { message: messageRefused }),
   }
   if (Object.keys(errors).length > 0) return { proposal: null, errors }
@@ -219,7 +269,7 @@ export function proposalOfForm(
   if (pair === null && Object.values(form).some(isBlank)) return { proposal: null, errors }
 
   const principal = unitsFromDecimal(form.principal, pairInfo.principal.decimals)
-  const collateral = unitsFromDecimal(form.collateral, pairInfo.collateral.decimals)
+  const collateral = input.parse(form.collateral)
   const days = Number(form.days.trim())
   const aprBps = Number(unitsFromDecimal(form.aprPercent, PERCENT_DECIMALS))
   let repayment: bigint
@@ -302,15 +352,16 @@ function dayRange(low: number, high: number): string {
 
 /**
  * What each field says under it while it has no error: the lender's limits from `pair`, the
- * collateral's least for the principal typed (`principalText`), or none while there is no
- * principal or no least that can exist. Without terms (`pair` null), only the term's app-wide
- * limit.
+ * collateral's least for the principal typed (`principalText`), as `fmt` writes it, in the unit
+ * the field takes, or none while there is no principal or no least that can exist. Without terms
+ * (`pair` null), only the term's app-wide limit.
  */
 export function proposalHints(
   wasm: Pick<PrivateLendingWasm, 'minCollateral'>,
   pair: PairTermsInput | null,
   pairInfo: TermsPair,
   principalText: string,
+  fmt: AmountFormat,
 ): Record<keyof ProposalForm, string | null> {
   if (pair === null) {
     return {
@@ -320,7 +371,7 @@ export function proposalHints(
       aprPercent: null,
     }
   }
-  const { principal: principalAsset, collateral: collateralAsset } = pairInfo
+  const { principal: principalAsset } = pairInfo
   const principal = parsedUnits(principalText, principalAsset.decimals)
   const least = principal === undefined ? undefined : leastCollateral(wasm, pair, principal)
   const low = formatPrincipalUnits(BigInt(pair.min_principal), principalAsset.decimals)
@@ -328,53 +379,59 @@ export function proposalHints(
   return {
     principal: `${range(low, high)} ${principalAsset.symbol}`,
     days: dayRange(pair.min_term_days, pair.max_term_days),
-    collateral:
-      least === undefined
-        ? null
-        : `At least ${formatCollateralUnits(least, collateralAsset.decimals)} ${collateralAsset.symbol} for this amount`,
+    collateral: least === undefined ? null : `At least ${fmt.collateral(least)} for this amount`,
     aprPercent: `At least ${formatAprBps(pair.min_apr_bps)}`,
   }
 }
 
 /**
- * The figures of the summary's sentences: the full repayment and the interest, and the collateral,
- * each with its symbol, as the one rule writes amounts (`formatPrincipalUnits`,
- * `formatCollateralUnits`).
+ * The figures of the summary's sentences: the full repayment and the interest, each with its
+ * symbol, as the one rule writes amounts (`formatPrincipalUnits`), and the collateral as `fmt`
+ * writes it, in the unit the wallet menu chose.
  */
 export function summaryFigures(
   proposal: ProposalAmounts,
   pairInfo: TermsPair,
+  fmt: AmountFormat,
 ): { repayment: string; interest: string; collateral: string } {
-  const { principal, collateral } = pairInfo
+  const { principal } = pairInfo
   const coins = (units: bigint) =>
     `${formatPrincipalUnits(units, principal.decimals)} ${principal.symbol}`
   return {
     repayment: coins(proposal.repayment),
     interest: coins(proposal.repayment - proposal.principal),
-    collateral: `${formatCollateralUnits(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
+    collateral: fmt.collateral(proposal.collateral),
   }
 }
 
 /**
- * The principal and the collateral as What everyone else sees blurs them, each with its symbol: the
- * proposal's, or while the form makes none, the figures as typed ("—" for an empty field).
+ * The principal and the collateral as What everyone else sees blurs them, each with its unit: the
+ * proposal's, the collateral as `fmt` writes it; or while the form makes none, the figures as
+ * typed ("—" for an empty field), the collateral with the unit its field takes.
  */
 export function outsiderFigures(
   proposal: Pick<ProposalAmounts, 'principal' | 'collateral'> | null,
-  form: Pick<ProposalForm, 'principal' | 'collateral'>,
+  {
+    form,
+    collateralInput: input,
+  }: {
+    form: Pick<ProposalForm, 'principal' | 'collateral'>
+    collateralInput: Pick<CollateralInput, 'unit'>
+  },
   pairInfo: TermsPair,
+  fmt: AmountFormat,
 ): { principal: string; collateral: string } {
-  const { principal, collateral } = pairInfo
+  const { principal } = pairInfo
   if (proposal === null) {
-    const typed = (text: string, symbol: string) => `${isBlank(text) ? '—' : text.trim()} ${symbol}`
+    const typed = (text: string, unit: string) => `${isBlank(text) ? '—' : text.trim()} ${unit}`
     return {
       principal: typed(form.principal, principal.symbol),
-      collateral: typed(form.collateral, collateral.symbol),
+      collateral: typed(form.collateral, input.unit),
     }
   }
   return {
     principal: `${formatPrincipalUnits(proposal.principal, principal.decimals)} ${principal.symbol}`,
-    collateral: `${formatCollateralUnits(proposal.collateral, collateral.decimals)} ${collateral.symbol}`,
+    collateral: fmt.collateral(proposal.collateral),
   }
 }
 

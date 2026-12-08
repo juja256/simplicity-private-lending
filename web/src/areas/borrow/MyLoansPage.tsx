@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { getTxExplorerUrl } from '@/api/esplora/utils'
+import { useAmountFormat } from '@/areas/amountFormat'
 import CancelPrivateOfferModal from '@/components/modals/private/CancelPrivateOfferModal'
 import ClaimPrincipalModal from '@/components/modals/private/ClaimPrincipalModal'
 import CreatePrivateOfferModal from '@/components/modals/private/CreatePrivateOfferModal'
@@ -127,6 +128,7 @@ function MyLoanCard({
   onOpen,
   onDiscard,
 }: MyLoanCardProps) {
+  const fmt = useAmountFormat()
   const loan = read?.figures
   const opened = isOpenedOffer(item) ? item : null
   const terms = opened?.terms
@@ -162,6 +164,7 @@ function MyLoanCard({
       blockedNote: blockedNote(item),
     },
     PAIR,
+    fmt,
   )
   // Repay names what the loan still owes, the repayment until the loan is read.
   const owed = loan?.remaining ?? terms?.repaymentAmount

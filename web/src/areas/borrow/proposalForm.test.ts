@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import type { AmountFormat } from '@/areas/amountFormat'
+import { collateralInput } from '@/areas/collateralInput'
 import {
   BLOCKS_PER_DAY,
   type PairTermsInput,
@@ -13,7 +15,7 @@ import {
   repaymentAt,
 } from '@/privateLending/proposalCheck'
 import { wasm } from '@/test/wasm'
-import { formatCollateralUnits } from '@/utils/format'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import {
   dateAfterBlocks,
@@ -27,6 +29,7 @@ import {
   proposalHints,
   proposalOfForm,
   summaryFigures,
+  switchCollateralUnit,
   timeAgo,
 } from './proposalForm'
 
@@ -47,7 +50,24 @@ const PAIR: PairTermsInput = {
   max_principal: '5000000000000',
 }
 
-const opened = () => openProposalForm(wasm, PAIR, PAIR_INFO)
+/** The "You lock" field in whole tL-BTC, the default, and in whole sats. */
+const LBTC = collateralInput('lbtc', PAIR_INFO.collateral, 'tLsats')
+const SATS = collateralInput('sats', PAIR_INFO.collateral, 'tLsats')
+
+/** The borrower app's amounts in each unit, as `useAmountFormat` writes them. */
+const FMT: AmountFormat = {
+  principal: units => `${formatPrincipalUnits(units, 8)} TEST`,
+  collateral: units => `${formatCollateralUnits(units, 8)} tL-BTC`,
+}
+const SATS_FMT: AmountFormat = {
+  ...FMT,
+  collateral: units => `${formatCollateralUnits(units, 0)} tLsats`,
+}
+
+/** A form typed with its collateral in `input`'s unit. */
+const typedIn = (form: ProposalForm, input = LBTC) => ({ form, collateralInput: input })
+
+const opened = (input = LBTC) => openProposalForm(wasm, PAIR, PAIR_INFO, input)
 const edit = (state: ProposalFormState, field: keyof ProposalFormState['form'], value: string) =>
   editProposalForm(wasm, PAIR, PAIR_INFO, state, field, value)
 
@@ -60,13 +80,22 @@ describe('openProposalForm', () => {
     expect(opened()).toEqual({
       form: { principal: '1000', days: '30', collateral: '0.02', aprPercent: '6' },
       typedCollateral: null,
+      collateralInput: LBTC,
+    })
+  })
+
+  it('opens the collateral in whole sats when the borrower chose sats', () => {
+    expect(opened(SATS)).toEqual({
+      form: { principal: '1000', days: '30', collateral: '2,000,000', aprPercent: '6' },
+      typedCollateral: null,
+      collateralInput: SATS,
     })
   })
 
   it('opens on a proposal within the terms, at the least repayment', () => {
     const { form } = opened()
-    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, form)).toEqual({})
-    const result = proposalOfForm(wasm, PAIR, PAIR_INFO, form)
+    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, form, LBTC, FMT)).toEqual({})
+    const result = proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT)
     const limits = proposalLimits(wasm, PAIR, 1000n * 10n ** 8n, 30)
     expect(result.proposal).toEqual({
       principal: 1000n * 10n ** 8n,
@@ -139,14 +168,14 @@ describe('editProposalForm', () => {
 describe('proposalOfForm', () => {
   it("gives the errors of the lender's terms and no proposal", () => {
     const form = { principal: '999', days: '29', collateral: '0.01', aprPercent: '5.99' }
-    const result = proposalOfForm(wasm, PAIR, PAIR_INFO, form)
+    const result = proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT)
     expect(result.proposal).toBeNull()
     expect(Object.keys(result.errors ?? {}).sort()).toEqual(['aprPercent', 'days', 'principal'])
   })
 
   it('repays at the APR typed over the days typed', () => {
     const form = { principal: '5000', days: '90', collateral: '0.1', aprPercent: '7.25' }
-    const result = proposalOfForm(wasm, PAIR, PAIR_INFO, form)
+    const result = proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT)
     expect(result.errors).toBeNull()
     expect(result.proposal?.repayment).toBe(
       wasm.minRepayment(5000n * 10n ** 8n, 725, 90 * BLOCKS_PER_DAY),
@@ -164,9 +193,17 @@ describe('proposalOfForm', () => {
       collateral: '175921.86044416',
       aprPercent: '7.25',
     }
-    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, form).proposal?.collateral).toBe(1n << 44n)
+    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT).proposal?.collateral).toBe(
+      1n << 44n,
+    )
     expect(
-      proposalOfForm(wasm, PAIR, PAIR_INFO, { ...form, collateral: '175921.86044417' }),
+      proposalOfForm(
+        wasm,
+        PAIR,
+        PAIR_INFO,
+        typedIn({ ...form, collateral: '175921.86044417' }),
+        FMT,
+      ),
     ).toEqual({
       proposal: null,
       errors: { collateral: TOO_MUCH_COLLATERAL },
@@ -199,27 +236,31 @@ describe('proposalOfForm', () => {
     const { form } = opened()
     // 728 emoji of 4 bytes and 3 bytes of ASCII: 2915 bytes, counted in UTF-8
     const atLimit = '😀'.repeat(728) + 'abc'
-    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, form, atLimit + 'd')).toEqual({
+    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT, atLimit + 'd')).toEqual({
       proposal: null,
       errors: { message: 'The message is 2916 bytes; at most 2915 fit.' },
     })
-    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, form, atLimit).proposal?.message).toBe(atLimit)
+    expect(
+      proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT, atLimit).proposal?.message,
+    ).toBe(atLimit)
   })
 
   it('sends no message for an empty or blank one, and a message exactly as typed', () => {
     const { form } = opened()
     for (const blank of [undefined, '', ' \n\t ']) {
-      const result = proposalOfForm(wasm, PAIR, PAIR_INFO, form, blank)
+      const result = proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT, blank)
       expect(result.errors).toBeNull()
       expect(result.proposal).not.toHaveProperty('message')
     }
     const typed = '  Two lines,\nkept as typed.  '
-    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, form, typed).proposal?.message).toBe(typed)
+    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT, typed).proposal?.message).toBe(
+      typed,
+    )
   })
 
   it('refuses an interest the creation cannot carry', () => {
     const form = { principal: '1000', days: '180', collateral: '0.02', aprPercent: '1400' }
-    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, form)).toEqual({
+    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(form), FMT)).toEqual({
       proposal: null,
       errors: {
         aprPercent: 'The interest over this term cannot be above 655.35 % of the principal.',
@@ -232,7 +273,7 @@ describe('proposalOfForm', () => {
 // each field refuses what no lender could accept.
 describe('without published terms', () => {
   it('opens empty', () => {
-    expect(openProposalForm(wasm, null, PAIR_INFO).form).toEqual({
+    expect(openProposalForm(wasm, null, PAIR_INFO, LBTC).form).toEqual({
       principal: '',
       days: '',
       collateral: '',
@@ -246,7 +287,7 @@ describe('without published terms', () => {
       field: keyof ProposalFormState['form'],
       value: string,
     ) => editProposalForm(wasm, null, PAIR_INFO, state, field, value)
-    let state = openProposalForm(wasm, null, PAIR_INFO)
+    let state = openProposalForm(wasm, null, PAIR_INFO, LBTC)
     state = editNoTerms(state, 'principal', '5000')
     expect(state.form).toMatchObject({ principal: '5000', collateral: '' })
     state = editNoTerms(state, 'collateral', '0.085')
@@ -261,9 +302,10 @@ describe('without published terms', () => {
   })
 
   it('keeps the app-wide limits, and only those', () => {
-    const errors = (form: ProposalForm) => proposalOfForm(wasm, null, PAIR_INFO, form).errors
+    const errors = (form: ProposalForm) =>
+      proposalOfForm(wasm, null, PAIR_INFO, typedIn(form), FMT).errors
     const ok = { principal: '5000', days: '90', collateral: '0.085', aprPercent: '7' }
-    expect(proposalOfForm(wasm, null, PAIR_INFO, ok).proposal).toMatchObject({
+    expect(proposalOfForm(wasm, null, PAIR_INFO, typedIn(ok), FMT).proposal).toMatchObject({
       principal: 500_000_000_000n,
       collateral: 8_500_000n,
       days: 90,
@@ -283,13 +325,14 @@ describe('without published terms', () => {
   })
 
   it('parses each field as the terms do, with the same messages', () => {
-    const errors = (form: ProposalForm) => proposalOfForm(wasm, null, PAIR_INFO, form).errors
+    const errors = (form: ProposalForm) =>
+      proposalOfForm(wasm, null, PAIR_INFO, typedIn(form), FMT).errors
     const typed = { principal: '12x', days: '1.5', collateral: '0.123456789', aprPercent: '6.255' }
-    expect(errors(typed)).toEqual(proposalFormErrors(wasm, PAIR, PAIR_INFO, typed))
+    expect(errors(typed)).toEqual(proposalFormErrors(wasm, PAIR, PAIR_INFO, typed, LBTC, FMT))
     // 2^32 basis points, one above `u32::MAX`: both forms refuse it the same way.
     const tooLarge = { principal: '5000', days: '90', collateral: '0.1', aprPercent: '42949672.96' }
     expect(errors(tooLarge)).toEqual({ aprPercent: 'The APR is too large.' })
-    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, tooLarge)).toEqual({
+    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, tooLarge, LBTC, FMT)).toEqual({
       aprPercent: 'The APR is too large.',
     })
   })
@@ -302,15 +345,21 @@ describe('an empty field without published terms', () => {
   const OK: ProposalForm = { principal: '5000', days: '90', collateral: '0.085', aprPercent: '7' }
 
   it('opens without an error, and makes no proposal', () => {
-    expect(proposalOfForm(wasm, null, PAIR_INFO, BLANK)).toEqual({ proposal: null, errors: {} })
+    expect(proposalOfForm(wasm, null, PAIR_INFO, typedIn(BLANK), FMT)).toEqual({
+      proposal: null,
+      errors: {},
+    })
     // Blank is empty: spaces alone are not yet a figure.
     const spaces = { principal: ' ', days: '\t', collateral: '  ', aprPercent: ' ' }
-    expect(proposalOfForm(wasm, null, PAIR_INFO, spaces)).toEqual({ proposal: null, errors: {} })
+    expect(proposalOfForm(wasm, null, PAIR_INFO, typedIn(spaces), FMT)).toEqual({
+      proposal: null,
+      errors: {},
+    })
   })
 
   it('makes no proposal while any one field is empty, and says nothing of it', () => {
     for (const field of ['principal', 'days', 'collateral', 'aprPercent'] as const) {
-      expect(proposalOfForm(wasm, null, PAIR_INFO, { ...OK, [field]: '' })).toEqual({
+      expect(proposalOfForm(wasm, null, PAIR_INFO, typedIn({ ...OK, [field]: '' }), FMT)).toEqual({
         proposal: null,
         errors: {},
       })
@@ -319,7 +368,13 @@ describe('an empty field without published terms', () => {
 
   it('checks the fields typed, and the message', () => {
     expect(
-      proposalOfForm(wasm, null, PAIR_INFO, { ...BLANK, principal: '12x', days: '0' }),
+      proposalOfForm(
+        wasm,
+        null,
+        PAIR_INFO,
+        typedIn({ ...BLANK, principal: '12x', days: '0' }),
+        FMT,
+      ),
     ).toEqual({
       proposal: null,
       errors: {
@@ -328,7 +383,7 @@ describe('an empty field without published terms', () => {
       },
     })
     const tooLong = '😀'.repeat(729)
-    expect(proposalOfForm(wasm, null, PAIR_INFO, BLANK, tooLong)).toEqual({
+    expect(proposalOfForm(wasm, null, PAIR_INFO, typedIn(BLANK), FMT, tooLong)).toEqual({
       proposal: null,
       errors: { message: 'The message is 2916 bytes; at most 2915 fit.' },
     })
@@ -337,13 +392,15 @@ describe('an empty field without published terms', () => {
   // The lender's terms path is unchanged: it opens on figures, and a field emptied there still
   // says what to type (`proposalFormErrors`).
   it("leaves the lender's terms path as it is", () => {
-    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, BLANK)).toEqual({
+    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, BLANK, LBTC, FMT)).toEqual({
       principal: 'Enter a number, such as 12 or 0.5.',
       days: 'Enter a whole number of days.',
       collateral: 'Enter a number, such as 12 or 0.5.',
       aprPercent: 'Enter the APR as a percent, such as 6 or 6.25.',
     })
-    expect(proposalOfForm(wasm, PAIR, PAIR_INFO, { ...opened().form, principal: '' })).toEqual({
+    expect(
+      proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn({ ...opened().form, principal: '' }), FMT),
+    ).toEqual({
       proposal: null,
       errors: { principal: 'Enter a number, such as 12 or 0.5.' },
     })
@@ -353,15 +410,15 @@ describe('an empty field without published terms', () => {
 it("hints the lender's limits, or the app's without terms", () => {
   const least = wasm.minCollateral(5000n * 10n ** 8n, BigInt(PAIR.max_principal_per_collateral))
   const leastText = `${formatCollateralUnits(least, PAIR_INFO.collateral.decimals)} ${PAIR_INFO.collateral.symbol}`
-  expect(proposalHints(wasm, PAIR, PAIR_INFO, '5000')).toEqual({
+  expect(proposalHints(wasm, PAIR, PAIR_INFO, '5000', FMT)).toEqual({
     principal: '1,000 to 50,000 TEST',
     days: '30 to 180 days',
     collateral: `At least ${leastText} for this amount`,
     aprPercent: 'At least 6 %',
   })
   // No principal yet: no least collateral to name.
-  expect(proposalHints(wasm, PAIR, PAIR_INFO, '').collateral).toBeNull()
-  expect(proposalHints(wasm, null, PAIR_INFO, '5000')).toEqual({
+  expect(proposalHints(wasm, PAIR, PAIR_INFO, '', FMT).collateral).toBeNull()
+  expect(proposalHints(wasm, null, PAIR_INFO, '5000', FMT)).toEqual({
     principal: null,
     days: '1 to 3,650 days',
     collateral: null,
@@ -380,6 +437,7 @@ it("writes the summary's figures", () => {
         aprBps: 700,
       },
       PAIR_INFO,
+      FMT,
     ),
   ).toEqual({ repayment: '5,086.30 TEST', interest: '86.30 TEST', collateral: '0.085 tL-BTC' })
 })
@@ -388,27 +446,36 @@ it('writes the principal with two decimals at least, the collateral without trai
   expect(
     outsiderFigures(
       { principal: 500_050_000_000n, collateral: 50_000_000n },
-      { principal: '5000.5', collateral: '0.5' },
+      { form: { principal: '5000.5', collateral: '0.5' }, collateralInput: LBTC },
       PAIR_INFO,
+      FMT,
     ),
   ).toEqual({ principal: '5,000.50 TEST', collateral: '0.5 tL-BTC' })
   // 25,000 TEST at 50,000 TEST per tL-BTC needs 0.5 tL-BTC exactly.
-  expect(proposalHints(wasm, PAIR, PAIR_INFO, '25000').collateral).toBe(
+  expect(proposalHints(wasm, PAIR, PAIR_INFO, '25000', FMT).collateral).toBe(
     'At least 0.5 tL-BTC for this amount',
   )
   const odd = { ...PAIR, min_principal: '100050000000' }
-  expect(proposalHints(wasm, odd, PAIR_INFO, '').principal).toBe('1,000.50 to 50,000 TEST')
+  expect(proposalHints(wasm, odd, PAIR_INFO, '', FMT).principal).toBe('1,000.50 to 50,000 TEST')
 })
 
 it('blurs the figures of the proposal, or as typed while the form makes none', () => {
   expect(
     outsiderFigures(
       { principal: 500_000_000_000n, collateral: 8_500_000n },
-      { principal: '5000.0', collateral: '0.0850' },
+      { form: { principal: '5000.0', collateral: '0.0850' }, collateralInput: LBTC },
       PAIR_INFO,
+      FMT,
     ),
   ).toEqual({ principal: '5,000 TEST', collateral: '0.085 tL-BTC' })
-  expect(outsiderFigures(null, { principal: ' 12x ', collateral: '' }, PAIR_INFO)).toEqual({
+  expect(
+    outsiderFigures(
+      null,
+      { form: { principal: ' 12x ', collateral: '' }, collateralInput: LBTC },
+      PAIR_INFO,
+      FMT,
+    ),
+  ).toEqual({
     principal: '12x TEST',
     collateral: '— tL-BTC',
   })
@@ -423,7 +490,7 @@ describe('the words of the summary', () => {
       days: 90,
       aprBps: 700,
     }
-    expect(summaryFigures(proposal, PAIR_INFO)).toEqual({
+    expect(summaryFigures(proposal, PAIR_INFO, FMT)).toEqual({
       repayment: '5,086.30136987 TEST',
       interest: '86.30136987 TEST',
       collateral: '0.22587053 tL-BTC',
@@ -460,5 +527,125 @@ describe('the words of the summary', () => {
     expect(timeAgo(at(30 * 3_600_000), now)).toBe('yesterday')
     expect(timeAgo(at(3 * 86_400_000), now)).toBe('3 days ago')
     expect(timeAgo(at(400 * 86_400_000), now)).toBe('last year')
+  })
+})
+
+// Handoff item 5: in sats, "You lock" takes whole sats, its hint and its error name sats, and the
+// form writes every collateral figure in sats. At 50,000 TEST per tL-BTC, 4,000 TEST needs
+// 0.08 tL-BTC, 8,000,000 tLsats.
+describe('in sats', () => {
+  const FORM: ProposalForm = { principal: '4000', days: '90', collateral: '0.085', aprPercent: '7' }
+
+  it('follows the principal with the least in whole sats', () => {
+    const edit = (state: ProposalFormState, field: keyof ProposalForm, value: string) =>
+      editProposalForm(wasm, PAIR, PAIR_INFO, state, field, value)
+    expect(edit(opened(SATS), 'principal', '3950').form.collateral).toBe('7,900,000')
+    const typed = edit(edit(opened(SATS), 'collateral', '10000000'), 'principal', '3950')
+    expect(typed.form.collateral).toBe('10000000')
+  })
+
+  it('takes whole sats, grouped or not, for the proposal the same amount makes in tL-BTC', () => {
+    const inLbtc = proposalOfForm(wasm, PAIR, PAIR_INFO, typedIn(FORM), FMT)
+    expect(inLbtc.proposal?.collateral).toBe(8_500_000n)
+    for (const collateral of ['8,500,000', '8500000', ' 8,500,000 ']) {
+      const inSats = typedIn({ ...FORM, collateral }, SATS)
+      expect(proposalOfForm(wasm, PAIR, PAIR_INFO, inSats, SATS_FMT)).toEqual(inLbtc)
+    }
+  })
+
+  it('refuses a collateral in tL-BTC, with or without terms', () => {
+    const whole = { collateral: 'Enter a whole number of tLsats, such as 8,500,000.' }
+    for (const pair of [PAIR, null]) {
+      expect(proposalOfForm(wasm, pair, PAIR_INFO, typedIn(FORM, SATS), SATS_FMT)).toEqual({
+        proposal: null,
+        errors: whole,
+      })
+    }
+  })
+
+  it('names the least in sats, in the hint and in the error', () => {
+    expect(proposalHints(wasm, PAIR, PAIR_INFO, '4000', SATS_FMT).collateral).toBe(
+      'At least 8,000,000 tLsats for this amount',
+    )
+    const below = { ...FORM, collateral: '7,999,999' }
+    expect(proposalFormErrors(wasm, PAIR, PAIR_INFO, below, SATS, SATS_FMT)).toEqual({
+      collateral: 'The lender needs at least 8,000,000 tLsats for this principal.',
+    })
+  })
+
+  it('writes the summary and what everyone else sees in sats, where tL-BTC writes 0.085', () => {
+    const proposal = {
+      principal: 400_000_000_000n,
+      collateral: 8_500_000n,
+      repayment: 406_904_000_000n,
+      days: 90,
+      aprBps: 700,
+    }
+    expect(summaryFigures(proposal, PAIR_INFO, FMT).collateral).toBe('0.085 tL-BTC')
+    expect(summaryFigures(proposal, PAIR_INFO, SATS_FMT)).toEqual({
+      repayment: '4,069.04 TEST',
+      interest: '69.04 TEST',
+      collateral: '8,500,000 tLsats',
+    })
+    const typed = typedIn({ ...FORM, collateral: '8500000' }, SATS)
+    expect(outsiderFigures(proposal, typed, PAIR_INFO, SATS_FMT).collateral).toBe(
+      '8,500,000 tLsats',
+    )
+    const unfinished = { form: { principal: '', collateral: ' 85x ' }, collateralInput: SATS }
+    expect(outsiderFigures(null, unfinished, PAIR_INFO, SATS_FMT)).toEqual({
+      principal: '— TEST',
+      collateral: '85x tLsats',
+    })
+  })
+})
+
+// The controller's ruling on handoff item 5: switching the unit while a collateral is typed never
+// changes the amount; the text is written again in the new unit.
+describe('switchCollateralUnit', () => {
+  const edit = (state: ProposalFormState, field: keyof ProposalForm, value: string) =>
+    editProposalForm(wasm, PAIR, PAIR_INFO, state, field, value)
+
+  it('keeps the amount typed: 0.085 tL-BTC is 8,500,000 tLsats, and back', () => {
+    const form: ProposalForm = {
+      principal: '4000',
+      days: '90',
+      collateral: '0.085',
+      aprPercent: '7',
+    }
+    const inLbtc: ProposalFormState = { form, typedCollateral: '0.085', collateralInput: LBTC }
+    const inSats = switchCollateralUnit(inLbtc, SATS)
+    expect(inSats).toEqual({
+      form: { ...form, collateral: '8,500,000' },
+      typedCollateral: '8,500,000',
+      collateralInput: SATS,
+    })
+    const proposal = proposalOfForm(wasm, PAIR, PAIR_INFO, inSats, SATS_FMT).proposal
+    expect(proposal?.collateral).toBe(8_500_000n)
+    expect(proposal).toEqual(proposalOfForm(wasm, PAIR, PAIR_INFO, inLbtc, FMT).proposal)
+    expect(switchCollateralUnit(inSats, LBTC)).toEqual(inLbtc)
+  })
+
+  it('returns the state itself while the unit is the same', () => {
+    const state = edit(opened(), 'collateral', '0.0850')
+    expect(switchCollateralUnit(state, LBTC)).toBe(state)
+    expect(switchCollateralUnit(state, collateralInput('lbtc', PAIR_INFO.collateral, 'x'))).toBe(
+      state,
+    )
+  })
+
+  it('converts the collateral typed too, so it stays the floor in the new unit', () => {
+    let state = switchCollateralUnit(edit(opened(), 'collateral', '0.1'), SATS)
+    expect(state.form.collateral).toBe('10,000,000')
+    state = edit(state, 'principal', '6000')
+    expect(state.form.collateral).toBe('12,000,000')
+    state = edit(state, 'principal', '1000')
+    expect(state.form.collateral).toBe('10,000,000')
+  })
+
+  it('keeps a text that is no amount as typed, as there is no amount to keep', () => {
+    const notAmount = edit(opened(), 'collateral', '0.0x')
+    expect(switchCollateralUnit(notAmount, SATS)).toEqual({ ...notAmount, collateralInput: SATS })
+    const blank = edit(opened(SATS), 'collateral', '')
+    expect(switchCollateralUnit(blank, LBTC)).toEqual({ ...blank, collateralInput: LBTC })
   })
 })

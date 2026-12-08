@@ -65,17 +65,32 @@ export type TermsVerdict =
 const UNSUPPORTED_PAIR_LABEL = 'pair you do not lend'
 
 /**
+ * How a label or a message writes a collateral amount: an `AmountFormat`, in the unit the wallet
+ * menu chose. Written here by its shape, as the e2e script imports this module without the app.
+ */
+interface CollateralText {
+  collateral(units: bigint): string
+}
+
+/** Collateral base units in whole coins with the asset's symbol, such as `"0.079 tL-BTC"`. */
+function coinsOf(asset: PairAsset): CollateralText {
+  return { collateral: units => `${formatCollateralUnits(units, asset.decimals)} ${asset.symbol}` }
+}
+
+/**
  * Checks `proposal` against the configured pair of the lender's own entry, as checked by
  * `checkDirectoryEntry` (null when the lender has none). Only the configured pair counts, as the
  * app publishes and shows no other: a proposal of other assets, or verified terms without the
- * pair, give `UnsupportedPair`. Throws the wasm's `bad-input` error for a proposal whose amounts
- * are not `u64`s or whose term is not a `u32`.
+ * pair, give `UnsupportedPair`. The labels write a collateral amount with `fmt` (the console's, in
+ * the unit the lender chose), in whole coins without it. Throws the wasm's `bad-input` error for
+ * a proposal whose amounts are not `u64`s or whose term is not a `u32`.
  */
 export function checkAgainstTerms(
   wasm: Pick<PrivateLendingWasm, 'checkProposal' | 'minCollateral'>,
   own: EntryCheck | null,
   proposal: ProposalInput,
   pairInfo: TermsPair,
+  fmt: CollateralText = coinsOf(pairInfo.collateral),
 ): TermsVerdict {
   if (own === null) return { kind: 'unknown', reason: 'no-terms' }
   if (own.status !== 'verified') return { kind: 'unknown', reason: 'unverified' }
@@ -97,18 +112,13 @@ export function checkAgainstTerms(
   } catch {
     // No least collateral above `u64::MAX`: the label names the rate instead.
   }
-  const labels = breaches.map(breach => breachLabel(breach, pair, pairInfo, leastCollateral))
+  const labels = breaches.map(breach => breachLabel(breach, pair, pairInfo, leastCollateral, fmt))
   return { kind: 'outside', breaches, labels }
 }
 
 /** Principal base units with the asset's symbol, such as `"1,000 TEST"`. */
 function principalCoins(units: bigint, asset: PairAsset): string {
   return `${formatPrincipalUnits(units, asset.decimals)} ${asset.symbol}`
-}
-
-/** Collateral base units with the asset's symbol, such as `"0.079 tL-BTC"`. */
-function collateralCoins(units: bigint, asset: PairAsset): string {
-  return `${formatCollateralUnits(units, asset.decimals)} ${asset.symbol}`
 }
 
 function dayCount(days: number): string {
@@ -123,13 +133,15 @@ export function range(low: string, high: string): string {
 /**
  * The term a breach breaks, in plain words with the lender's figure from `pair`, such as `"APR
  * below 6 %"`. A collateral breach names `leastCollateral`, the least collateral for the
- * proposal's principal (`minCollateral`), when it is given, and the lender's rate otherwise.
+ * proposal's principal (`minCollateral`), as `fmt` writes it, when it is given, and the lender's
+ * rate otherwise, per whole coin in both units.
  */
 export function breachLabel(
   breach: TermBreachName,
   pair: PairTermsInput,
   pairInfo: TermsPair,
   leastCollateral?: bigint,
+  fmt: CollateralText = coinsOf(pairInfo.collateral),
 ): string {
   const { principal, collateral } = pairInfo
   switch (breach) {
@@ -147,7 +159,7 @@ export function breachLabel(
       return `APR below ${formatAprBps(pair.min_apr_bps)}`
     case 'CollateralBelowMinimum': {
       if (leastCollateral !== undefined) {
-        return `collateral below ${collateralCoins(leastCollateral, collateral)}`
+        return `collateral below ${fmt.collateral(leastCollateral)}`
       }
       const rate = maxPrincipalPerCollateralToDisplay(
         BigInt(pair.max_principal_per_collateral),
@@ -193,7 +205,7 @@ export interface ProposalForm {
   /** Whole principal coins. */
   principal: string
   days: string
-  /** Whole collateral coins. */
+  /** The collateral in the unit its field takes (`CollateralInput`): whole coins, or whole sats. */
   collateral: string
   /** The APR, in percent, at most 2 decimals (a basis point). */
   aprPercent: string
@@ -205,17 +217,21 @@ export type ProposalFormErrors = Partial<Record<keyof ProposalForm, string>>
  * The error of each field of the borrower's form that the lender's `pair` refuses, each naming the
  * lender's figure: a malformed number or more decimals than the asset has, a principal or a term
  * outside the lender's range, collateral below `minCollateral` for the principal, an APR below the
- * lender's least. When it is empty, the proposal the form makes (its repayment `repaymentAt` the
- * APR, its term the days) is within the pair's terms. The collateral is checked against its least
- * only once the principal is valid.
+ * lender's least. The collateral is read in the unit its field takes (`collateral`, the form's
+ * `CollateralInput`), and its least written as `fmt` writes it, in the same unit. When it is
+ * empty, the proposal the form makes (its repayment `repaymentAt` the APR, its term the days) is
+ * within the pair's terms. The collateral is checked against its least only once the principal is
+ * valid.
  */
 export function proposalFormErrors(
   wasm: Pick<PrivateLendingWasm, 'minCollateral'>,
   pair: PairTermsInput,
   pairInfo: TermsPair,
   form: ProposalForm,
+  collateral: { parse(text: string): bigint },
+  fmt: CollateralText,
 ): ProposalFormErrors {
-  const { principal: principalAsset, collateral: collateralAsset } = pairInfo
+  const { principal: principalAsset } = pairInfo
   const errors: ProposalFormErrors = {}
 
   const principal = field(errors, 'principal', () => {
@@ -241,7 +257,7 @@ export function proposalFormErrors(
   })
 
   field(errors, 'collateral', () => {
-    const value = unitsFromDecimal(form.collateral, collateralAsset.decimals)
+    const value = collateral.parse(form.collateral)
     if (principal === undefined) return
     let least: bigint
     try {
@@ -251,9 +267,7 @@ export function proposalFormErrors(
       throw new RangeError('The lender needs more collateral for this principal than can exist.')
     }
     if (value < least) {
-      throw new RangeError(
-        `The lender needs at least ${collateralCoins(least, collateralAsset)} for this principal.`,
-      )
+      throw new RangeError(`The lender needs at least ${fmt.collateral(least)} for this principal.`)
     }
   })
 

@@ -8,7 +8,7 @@ import ProposalsView, { YourTerms } from '@/areas/lend/ProposalsView'
 import { termsBadges } from '@/areas/lend/termsBadges'
 import { formatTimeAgo } from '@/utils/timeAgo'
 
-import { FIXTURE_FMT, FIXTURE_PAIR, FIXTURE_PROPOSALS, FIXTURE_REVIEW } from './fixtures'
+import { FIXTURE_PAIR, FIXTURE_PROPOSALS, FIXTURE_REVIEW, useFixtureFormat } from './fixtures'
 
 const { syncedHeight, tipHeight, now, publishedAt, summary } = FIXTURE_PROPOSALS
 
@@ -17,13 +17,15 @@ export default function ProposalsFixture() {
   const noTerms = params.has('noterms')
   const empty = params.has('empty')
   const loading = params.has('loading')
+  const fmt = useFixtureFormat()
 
   const rows: ProposalRowView[] = empty
     ? []
-    : FIXTURE_PROPOSALS.rows.map(({ keyText, verdict, review, ...figures }) => ({
+    : FIXTURE_PROPOSALS.rows.map(({ keyText, verdict, review, collateral, ...figures }) => ({
         id: keyText,
         borrower: { keyText },
         ...figures,
+        collateral: fmt.collateral(collateral),
         badges: termsBadges(
           noTerms ? { kind: 'unknown', reason: 'no-terms' } : verdict,
           false,
@@ -43,7 +45,7 @@ export default function ProposalsFixture() {
         error: null,
         refetch: () => undefined,
       }}
-      figures={loading ? undefined : bookFigures(summary, 'proposals', tipHeight, FIXTURE_FMT)}
+      figures={loading ? undefined : bookFigures(summary, 'proposals', tipHeight, fmt)}
       terms={
         <YourTerms
           terms={

@@ -1,11 +1,15 @@
 // The canvas's values for the lender console's fixtures (`/dev/lend/:screen`). Display strings
-// only: they need not match the configured assets.
-import type { AmountFormat } from '@/areas/amountFormat'
+// only: they need not match the configured assets. Collateral amounts are base units, which the
+// fixtures write in the Balance unit the wallet menu chose (`useFixtureFormat`), as the app does.
+import { type CollateralInput, collateralInput } from '@/areas/collateralInput'
 import type { BookSummary } from '@/areas/lend/bookSummary'
-import type { LoanFilter, LoanRowView } from '@/areas/lend/loanBook'
+import type { LoanFilter, LoanFormat, LoanRowView } from '@/areas/lend/loanBook'
 import type { PillView } from '@/areas/viewTypes'
+import { NETWORK_CONFIG } from '@/constants/network-config'
 import { BLOCKS_PER_DAY, type TermsPair } from '@/privateLending/lenderTerms'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
+import type { PolicyAssetDenomination } from '@/providers/assetDenomination/constants'
+import { useAssetDenomination } from '@/providers/assetDenomination/useAssetDenomination'
 import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 /** The console's screens with a fixture route. */
@@ -23,10 +27,13 @@ export const FIXTURE_LENDER = {
   keyText: 'lk1z62a34rmhv6twfwgp6d2cuzxq8crh0s9qphdteadp3357f22mznqxdwenk',
 }
 
-/** The wallet slot of the top bar: the principal balance over the collateral's, and the signer. */
+/**
+ * The wallet slot of the top bar: the principal balance over the collateral's (0.62 L-BTC, in base
+ * units), and the signer.
+ */
 export const FIXTURE_WALLET = {
   principal: '48,210 USDt',
-  collateral: '0.62 L-BTC',
+  collateral: 62_000_000n,
   signer: 'Jade',
 }
 
@@ -39,12 +46,33 @@ export const FIXTURE_PAIR: TermsPair = {
   collateral: { id: '', decimals: 8, symbol: 'L-BTC' },
 }
 
-/** Amounts in the fixture's pair, as the console writes them: the app's rule, in L-BTC. */
-export const FIXTURE_FMT: AmountFormat = {
-  principal: units =>
-    `${formatPrincipalUnits(units, FIXTURE_PAIR.principal.decimals)} ${FIXTURE_PAIR.principal.symbol}`,
-  collateral: units =>
-    `${formatCollateralUnits(units, FIXTURE_PAIR.collateral.decimals)} ${FIXTURE_PAIR.collateral.symbol}`,
+/**
+ * Amounts in the fixture's pair, as the app writes them in `denomination` (`useFormatAmount`): the
+ * collateral in L-BTC, or in the app's sats unit (`"8,500,000 tLsats"`), with the bare numbers of
+ * a companion line.
+ */
+export function fixtureFormat(denomination: PolicyAssetDenomination): LoanFormat {
+  const { principal, collateral } = FIXTURE_PAIR
+  const unit = denomination === 'sats' ? NETWORK_CONFIG.policyAssetSatsUnit : collateral.symbol
+  const collateralNumber = (units: bigint) =>
+    formatCollateralUnits(units, denomination === 'sats' ? 0 : collateral.decimals)
+  return {
+    principal: units => `${formatPrincipalUnits(units, principal.decimals)} ${principal.symbol}`,
+    collateral: units => `${collateralNumber(units)} ${unit}`,
+    principalNumber: units => formatPrincipalUnits(units, principal.decimals),
+    collateralNumber,
+  }
+}
+
+/** `fixtureFormat` in the Balance unit the wallet menu chose (stored in this browser). */
+export function useFixtureFormat(): LoanFormat {
+  return fixtureFormat(useAssetDenomination().denomination)
+}
+
+/** Propose's "You lock" for the fixture's pair, in the Balance unit the wallet menu chose. */
+export function useFixtureCollateralInput(): CollateralInput {
+  const { denomination } = useAssetDenomination()
+  return collateralInput(denomination, FIXTURE_PAIR.collateral, NETWORK_CONFIG.policyAssetSatsUnit)
 }
 
 /** The proposal Review shows: the canvas's loan of 5,000 USDt for 90 days against 0.085 L-BTC. */
@@ -80,12 +108,15 @@ export const FIXTURE_REVIEW = {
   balance: '48,210 USDt',
 }
 
-/** A row of Proposals, as the page writes it, with its verdict and the fixture it reviews in. */
+/**
+ * A row of Proposals, as the page writes it but for its collateral (base units), with its verdict
+ * and the fixture it reviews in.
+ */
 interface FixtureProposal {
   keyText: string
   received: string
   principal: string
-  collateral: string
+  collateral: bigint
   perCollateral: string
   apr: string
   term: string
@@ -119,7 +150,7 @@ export const FIXTURE_PROPOSALS = {
       keyText: FIXTURE_REVIEW.borrowerKeyText,
       received: '10 min ago',
       principal: '5,000 USDt',
-      collateral: '0.085 L-BTC',
+      collateral: 8_500_000n,
       perCollateral: '58,823.53 USDt',
       apr: '7 %',
       term: '90 days',
@@ -130,7 +161,7 @@ export const FIXTURE_PROPOSALS = {
       keyText: 'lk1g59t70nxe7f9ypejrwh3txsdps3v2njh94c0t0739nqjnv6mjmu2wxdefx',
       received: '2 h ago',
       principal: '12,000 USDt',
-      collateral: '0.25 L-BTC',
+      collateral: 25_000_000n,
       perCollateral: '48,000 USDt',
       apr: '6.5 %',
       term: '60 days',
@@ -142,7 +173,7 @@ export const FIXTURE_PROPOSALS = {
       // The canvas's word: the page writes a day's age as "1 day ago" (`formatBlockSpan`).
       received: 'yesterday',
       principal: '30,000 USDt',
-      collateral: '0.5 L-BTC',
+      collateral: 50_000_000n,
       perCollateral: '60,000 USDt',
       apr: '5 %',
       term: '14 days',
@@ -156,9 +187,13 @@ export const FIXTURE_PROPOSALS = {
   ] satisfies FixtureProposal[],
 }
 
-/** A loan of the book as the page writes it, with the filters it falls in besides All. */
+/**
+ * A loan of the book as the page writes it but for its collateral: what it still holds and what
+ * installments released, in base units. With the filters it falls in besides All.
+ */
 interface FixtureLoan {
-  row: LoanRowView
+  row: Omit<LoanRowView, 'collateral'>
+  collateral: { left: bigint; released: bigint }
   filters: Exclude<LoanFilter, 'all'>[]
 }
 
@@ -189,13 +224,13 @@ export const FIXTURE_LOANS = {
         borrower: { keyText: 'lk1e7r5sskpa0r28h70cx0qd63tc2yguggqqdd22j5vdtvcnph62fsy4dsnae' },
         lent: { value: '3,000 USDt', under: 'repay 3,019.73' },
         repaid: { value: '1,000 USDt', under: 'owes 2,019.73' },
-        collateral: { value: '0.04013068 L-BTC', under: '0.01986932 released' },
         claimable: null,
         status: fixtureStatus('warning', 'Overdue by 2 days', -2 * DAY),
         action: { kind: 'open', action: 'liquidate', label: 'Liquidate', variant: 'danger' },
         messages: 0,
         note: null,
       },
+      collateral: { left: 4_013_068n, released: 1_986_932n },
       filters: ['attention', 'active'],
     },
     {
@@ -204,7 +239,6 @@ export const FIXTURE_LOANS = {
         borrower: { keyText: 'lk1zfyg2nq4ynkn75t77trspkep6hcquztv80akksaxhjzm9d4hf439nkqae2' },
         lent: { value: '20,000 USDt', under: 'repay 20,320.55' },
         repaid: { value: '20,320.55 USDt', under: 'repaid in full' },
-        collateral: { value: '0 L-BTC', under: '0.36 released' },
         claimable: { amount: '20,320.55 USDt', unknown: false },
         status: fixtureStatus('neutral', 'Repaid', 20 * DAY),
         action: {
@@ -216,6 +250,7 @@ export const FIXTURE_LOANS = {
         messages: 0,
         note: null,
       },
+      collateral: { left: 0n, released: 36_000_000n },
       filters: ['attention', 'closed'],
     },
     {
@@ -224,7 +259,6 @@ export const FIXTURE_LOANS = {
         borrower: { keyText: 'lk1kgj585nt9fn72r9ez0ksa6frzl4dgg6x2mhfr6jfa2al573j7ef8cul80n' },
         lent: { value: '12,000 USDt', under: 'repay 12,384.66' },
         repaid: { value: '4,000 USDt', under: 'owes 8,384.66' },
-        collateral: { value: '0.14894436 L-BTC', under: '0.07105564 released' },
         claimable: { amount: '4,000 USDt', unknown: false },
         status: fixtureStatus('neutral', 'Due in 61 days', 61 * DAY),
         action: {
@@ -236,6 +270,7 @@ export const FIXTURE_LOANS = {
         messages: 0,
         note: null,
       },
+      collateral: { left: 14_894_436n, released: 7_105_564n },
       filters: ['attention', 'active'],
     },
     {
@@ -244,13 +279,13 @@ export const FIXTURE_LOANS = {
         borrower: { keyText: 'lk1g0089tl4t9l3hykznh3lsj4tq7s53ajkk3k6ktuh4f2vh7j9626n3jpsmd' },
         lent: { value: '8,000 USDt', under: 'repay 8,092.06' },
         repaid: { value: '0 USDt', under: 'owes 8,092.06' },
-        collateral: { value: '0.14 L-BTC', under: 'none released' },
         claimable: null,
         status: fixtureStatus('warning', 'Due in 5 days', 5 * DAY),
         action: null,
         messages: 2,
         note: null,
       },
+      collateral: { left: 14_000_000n, released: 0n },
       filters: ['attention', 'active'],
     },
     {
@@ -259,13 +294,13 @@ export const FIXTURE_LOANS = {
         borrower: { keyText: 'lk17sj9npv2utwtz7w2rg85t7vz6akcyd0hqke368hznxj4jkg66haf2p0gqh' },
         lent: { value: '6,000 USDt', under: 'repay 6,051.79' },
         repaid: { value: '0 USDt', under: 'owes 6,051.79' },
-        collateral: { value: '0.105 L-BTC', under: 'none released' },
         claimable: null,
         status: fixtureStatus('warning', 'Due in 6 days', 6 * DAY),
         action: null,
         messages: 1,
         note: null,
       },
+      collateral: { left: 10_500_000n, released: 0n },
       filters: ['attention', 'active'],
     },
   ] satisfies FixtureLoan[],

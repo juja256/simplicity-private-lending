@@ -14,7 +14,7 @@ import { termRows } from '@/areas/lend/review/termRows'
 import { UiButton } from '@/components/ui/UiButton'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
 
-import { FIXTURE_FMT as FMT, FIXTURE_PAIR as PAIR, FIXTURE_REVIEW } from './fixtures'
+import { FIXTURE_PAIR as PAIR, FIXTURE_REVIEW, useFixtureFormat } from './fixtures'
 
 const { terms, figures } = FIXTURE_REVIEW
 
@@ -30,6 +30,7 @@ export default function ReviewFixture() {
   const [ticked, setTicked] = useState(false)
   const [reply, setReply] = useState('')
   const headingId = useId()
+  const FMT = useFixtureFormat()
 
   return (
     <ReviewView

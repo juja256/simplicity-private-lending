@@ -8,6 +8,7 @@ import { Skeleton } from '@heroui/react'
 import { type FormEvent, type ReactNode, useId } from 'react'
 import { Link } from 'react-router-dom'
 
+import type { CollateralInput } from '@/areas/collateralInput'
 import CheckIcon from '@/components/icons/CheckIcon'
 import ChevronLeftIcon from '@/components/icons/ChevronLeftIcon'
 import LendingKey from '@/components/LendingKey'
@@ -59,6 +60,8 @@ export interface ProposeViewProps {
   lender: ProposeLender
   pair: TermsPair
   form: ProposalForm
+  /** The unit "You lock" takes, the form's: whole coins, or whole sats. */
+  collateralInput: Pick<CollateralInput, 'unit' | 'inputMode'>
   /** `proposalHints`: under each field while it has no error. */
   hints: Record<keyof ProposalForm, string | null>
   errors: ProposalFormErrors | null
@@ -192,6 +195,7 @@ export default function ProposeView({
   lender,
   pair,
   form,
+  collateralInput,
   hints,
   errors,
   onFieldChange,
@@ -220,7 +224,7 @@ export default function ProposeView({
         : 'unlisted'
       : 'listed',
   )
-  const { principal, collateral } = pair
+  const { principal } = pair
 
   const fields: {
     field: keyof ProposalForm
@@ -230,7 +234,12 @@ export default function ProposeView({
   }[] = [
     { field: 'principal', label: 'You borrow', unit: principal.symbol, inputMode: 'decimal' },
     { field: 'days', label: 'For', unit: 'days', inputMode: 'numeric' },
-    { field: 'collateral', label: 'You lock', unit: collateral.symbol, inputMode: 'decimal' },
+    {
+      field: 'collateral',
+      label: 'You lock',
+      unit: collateralInput.unit,
+      inputMode: collateralInput.inputMode,
+    },
     { field: 'aprPercent', label: 'At APR', unit: '%', inputMode: 'decimal' },
   ]
 

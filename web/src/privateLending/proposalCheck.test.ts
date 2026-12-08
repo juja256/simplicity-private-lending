@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import type { AmountFormat } from '@/areas/amountFormat'
+import { collateralInput } from '@/areas/collateralInput'
 import { wasm } from '@/test/wasm'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/decimalText'
 
 import type { EntryCheck } from './directory'
 import type { PrivateOfferTerms } from './hooks/usePrivateOffers'
@@ -43,6 +46,18 @@ const PAIR: PairTermsInput = {
 }
 
 const OWN: EntryCheck = { status: 'verified', terms: { pairs: [PAIR] } }
+
+/** The collateral field and the app's amounts in whole tL-BTC, the default, and in sats. */
+const LBTC = collateralInput('lbtc', PAIR_INFO.collateral, 'tLsats')
+const SATS = collateralInput('sats', PAIR_INFO.collateral, 'tLsats')
+const FMT: AmountFormat = {
+  principal: units => `${formatPrincipalUnits(units, 8)} TEST`,
+  collateral: units => `${formatCollateralUnits(units, 8)} tL-BTC`,
+}
+const SATS_FMT: AmountFormat = {
+  ...FMT,
+  collateral: units => `${formatCollateralUnits(units, 0)} tLsats`,
+}
 
 const TEST = (whole: bigint): bigint => whole * 10n ** 8n
 
@@ -181,6 +196,24 @@ describe('breachLabel', () => {
     )
   })
 
+  // Handoff item 5: the lender's badge names the least collateral in the unit the lender chose.
+  it('names the least collateral in sats when the lender chose sats', () => {
+    expect(breachLabel('CollateralBelowMinimum', PAIR, PAIR_INFO, 7_900_000n, SATS_FMT)).toBe(
+      'collateral below 7,900,000 tLsats',
+    )
+    // The rate stays per whole coin: a rate per sat means nothing.
+    expect(breachLabel('CollateralBelowMinimum', PAIR, PAIR_INFO, undefined, SATS_FMT)).toBe(
+      'collateral below 1 tL-BTC per 50,000 TEST',
+    )
+    const proposal = leastProposal(TEST(3_950n), PAIR.min_term_days)
+    const below = { ...proposal, collateral_amount: '7899999' }
+    expect(checkAgainstTerms(wasm, OWN, below, PAIR_INFO, SATS_FMT)).toEqual({
+      kind: 'outside',
+      breaches: ['CollateralBelowMinimum'],
+      labels: ['collateral below 7,900,000 tLsats'],
+    })
+  })
+
   it('says a single day', () => {
     const oneDay = { ...PAIR, min_term_days: 1, max_term_days: 1 }
     expect(breachLabel('TermBelowRange', oneDay, PAIR_INFO)).toBe('term shorter than 1 day')
@@ -202,7 +235,7 @@ describe('the proposal form', () => {
   }
 
   const errors = (form: Partial<ProposalForm>) =>
-    proposalFormErrors(wasm, PAIR, PAIR_INFO, { ...leastForm(), ...form })
+    proposalFormErrors(wasm, PAIR, PAIR_INFO, { ...leastForm(), ...form }, LBTC, FMT)
 
   it('takes the least principal, term, collateral and APR', () => {
     expect(leastForm()).toEqual({
@@ -234,9 +267,22 @@ describe('the proposal form', () => {
       collateral: 'The lender needs at least 0.5 tL-BTC for this principal.',
     })
     const odd = { ...PAIR, min_principal: '100050000000', max_principal: '5000050000000' }
-    expect(proposalFormErrors(wasm, odd, PAIR_INFO, { ...leastForm(), principal: '1000' })).toEqual(
-      { principal: 'The lender lends 1,000.50 to 50,000.50 TEST.' },
-    )
+    expect(
+      proposalFormErrors(wasm, odd, PAIR_INFO, { ...leastForm(), principal: '1000' }, LBTC, FMT),
+    ).toEqual({ principal: 'The lender lends 1,000.50 to 50,000.50 TEST.' })
+  })
+
+  it('reads the collateral in whole sats, and names the least in sats, when sats are chosen', () => {
+    const inSats = (collateral: string) =>
+      proposalFormErrors(wasm, PAIR, PAIR_INFO, { ...leastForm(), collateral }, SATS, SATS_FMT)
+    expect(inSats('2,000,000')).toEqual({})
+    expect(inSats('2000000')).toEqual({})
+    expect(inSats('1,999,999')).toEqual({
+      collateral: 'The lender needs at least 2,000,000 tLsats for this principal.',
+    })
+    expect(inSats('0.02')).toEqual({
+      collateral: 'Enter a whole number of tLsats, such as 8,500,000.',
+    })
   })
 
   it('refuses a term outside the range', () => {
@@ -249,8 +295,10 @@ describe('the proposal form', () => {
     const wide = { ...PAIR, min_term_days: 1, max_term_days: 3650 }
     const form = { ...leastForm(), days: '0' }
     const outside = { days: 'The lender lends for 1 to 3,650 days.' }
-    expect(proposalFormErrors(wasm, wide, PAIR_INFO, form)).toEqual(outside)
-    expect(proposalFormErrors(wasm, wide, PAIR_INFO, { ...form, days: '3651' })).toEqual(outside)
+    expect(proposalFormErrors(wasm, wide, PAIR_INFO, form, LBTC, FMT)).toEqual(outside)
+    expect(proposalFormErrors(wasm, wide, PAIR_INFO, { ...form, days: '3651' }, LBTC, FMT)).toEqual(
+      outside,
+    )
     expect(Object.keys(errors({ days: '30.5' }))).toEqual(['days'])
   })
 

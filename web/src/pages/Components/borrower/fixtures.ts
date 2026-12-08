@@ -1,5 +1,6 @@
 // The canvas's values for the borrower app's fixtures (`/dev/borrow/:screen`). Display strings
-// only: they need not match the configured assets.
+// only: they need not match the configured assets. Collateral amounts are base units, which the
+// fixtures write and type in the Balance unit the wallet menu chose, as the app does.
 import type { BorrowerPaths } from '@/areas/borrow/borrowerSteps'
 import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 
@@ -21,12 +22,13 @@ export const FIXTURE_PATHS: BorrowerPaths = {
 }
 
 /**
- * The wallet slot of the top bar: the principal balance over the collateral's, and the button's
- * text, the signer from 1024 px and the receive address, as the button cuts it, below.
+ * The wallet slot of the top bar: the principal balance over the collateral's (0.41 L-BTC, in base
+ * units), and the button's text, the signer from 1024 px and the receive address, as the button
+ * cuts it, below.
  */
 export const FIXTURE_WALLET = {
   principal: '1,200 USDt',
-  collateral: '0.41 L-BTC',
+  collateral: 41_000_000n,
   signer: 'Seed phrase',
   address: 'tlq1qq...x7k2pq',
 }
@@ -93,7 +95,8 @@ export const FIXTURE_DIRECTORY = {
  * everyone else sees from them (`ProposeFixture`). Path 1 is the canvas's loan to Acme Capital,
  * 5,000 USDt for 90 days against 0.085 L-BTC at 7 %, within its terms (Review's `ownPair`). Path 2
  * is the canvas's 20,000 USDt for 90 days against 0.36 L-BTC at 6.5 %, to a key that is not in the
- * directory. The canvas's keys are valid keys.
+ * directory. The canvas's keys are valid keys. The collateral is base units, which the fixture
+ * types in the unit "You lock" takes.
  */
 export const FIXTURE_PROPOSE = {
   directory: {
@@ -101,11 +104,11 @@ export const FIXTURE_PROPOSE = {
     keyText: FIXTURE_LENDER.keyText,
     /** Another valid key, pasted by mistake. */
     otherKeyText: 'lk1n3yqzxzunk04v3sv5j298w9e2tvh48r6n0gx4cczsvhfcy7k4ucqrz883f',
-    form: { principal: '5000', days: '90', collateral: '0.085', aprPercent: '7' },
+    form: { principal: '5000', days: '90', collateral: 8_500_000n, aprPercent: '7' },
   },
   pasted: {
     keyText: 'lk1uqrzl4yc4qqrky55vdptj6s72cejacg5vvhkf9mmrthltqgmew2qke7pa3',
-    form: { principal: '20000', days: '90', collateral: '0.36', aprPercent: '6.5' },
+    form: { principal: '20000', days: '90', collateral: 36_000_000n, aprPercent: '6.5' },
   },
 }
 

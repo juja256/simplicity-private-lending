@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
+import { useAmountFormat, useCollateralInput } from '@/areas/amountFormat'
 import KeyCheck from '@/components/KeyCheck'
 import CreatePrivateOfferModal, {
   type PrivateOfferDraft,
@@ -31,6 +32,7 @@ import { type OpenedEntry, type ProposeEntry, proposeEntry } from './proposeEntr
 import { draftLender, proposeSend } from './proposeSend'
 import ProposeView, { type ProposeLender, ProposePending, ProposeSkeleton } from './ProposeView'
 import { type Lender, PAIR, useLenders } from './useLenders'
+import { useProposalFormState } from './useProposalFormState'
 
 /** Why the wallet's coins cannot pay `collateral` and the fee, or null when they can. */
 function creationCoinsProblem(
@@ -85,13 +87,19 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
   const pair: PairTermsInput | null = directory ? target.lender.pair : (target.entry.pair ?? null)
   const entryPubkey = directory ? target.lender.pubkey : target.entry.pubkey
 
-  const [state, setState] = useState(() => openProposalForm(wasm, pair, PAIR))
+  // The collateral is typed, and every amount written, in the Balance unit the wallet menu chose.
+  const fmt = useAmountFormat()
+  const collateralInput = useCollateralInput()
+  const [state, setState] = useProposalFormState(
+    () => openProposalForm(wasm, pair, PAIR, collateralInput),
+    collateralInput,
+  )
   const [message, setMessage] = useState('')
   const { form } = state
   // The page shows what the fields make; the message field shows its own error, and a message
   // that does not fit leaves nothing to send.
-  const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, form)
-  const toSend = proposalOfForm(wasm, pair, PAIR, form, message).proposal
+  const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, state, fmt)
+  const toSend = proposalOfForm(wasm, pair, PAIR, state, fmt, message).proposal
 
   // Advisory only: the build syncs the wallet and picks the coins again.
   const coinProblem = coinsLoading
@@ -163,7 +171,8 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
         lender={lender}
         pair={PAIR}
         form={form}
-        hints={proposalHints(wasm, pair, PAIR, form.principal)}
+        collateralInput={state.collateralInput}
+        hints={proposalHints(wasm, pair, PAIR, form.principal, fmt)}
         errors={errors}
         onFieldChange={(field, value) =>
           setState(state => editProposalForm(wasm, pair, PAIR, state, field, value))
@@ -173,9 +182,9 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
         summary={
           proposal === null || repayBy === null
             ? null
-            : { ...summaryFigures(proposal, PAIR), repayBy: formatDay(repayBy) }
+            : { ...summaryFigures(proposal, PAIR, fmt), repayBy: formatDay(repayBy) }
         }
-        outsider={outsiderFigures(proposal, form, PAIR)}
+        outsider={outsiderFigures(proposal, state, PAIR, fmt)}
         coinProblem={coinProblem}
         hasUnsentCreation={hasUnsentCreation}
         blocked={blocked}

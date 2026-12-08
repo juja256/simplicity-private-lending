@@ -4,7 +4,8 @@
 // key a listed name with terms, `?entry-without-terms` one without, and `?unverified` an entry that
 // does not verify. `?blank` opens either form empty, with no proposal to sum up. The hints, the
 // errors, the summary and what everyone else sees come from the page's rules (`proposalHints`,
-// `proposalOfForm`, `summaryFigures`, `outsiderFigures`) on the real wasm, as the page makes them.
+// `proposalOfForm`, `summaryFigures`, `outsiderFigures`) on the real wasm, as the page makes them,
+// with the collateral typed and written in the Balance unit the wallet menu chose.
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -13,7 +14,6 @@ import {
   editProposalForm,
   formatDay,
   outsiderFigures,
-  type ProposalFormState,
   proposalHints,
   proposalOfForm,
   summaryFigures,
@@ -21,13 +21,19 @@ import {
 import { proposeSend } from '@/areas/borrow/proposeSend'
 import type { ProposeLender } from '@/areas/borrow/ProposeView'
 import ProposeView, { ProposeSkeleton } from '@/areas/borrow/ProposeView'
+import { useProposalFormState } from '@/areas/borrow/useProposalFormState'
 import KeyCheck from '@/components/KeyCheck'
 import type { KeyCheckEvent, KeyCheckInput, KeyCheckView } from '@/privateLending/keyCheck'
 import { type PairTermsInput, proposalExpiry } from '@/privateLending/lenderTerms'
 import type { ProposalForm } from '@/privateLending/proposalCheck'
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
 
-import { FIXTURE_PAIR as PAIR, FIXTURE_REVIEW } from '../lender/fixtures'
+import {
+  FIXTURE_PAIR as PAIR,
+  FIXTURE_REVIEW,
+  useFixtureCollateralInput,
+  useFixtureFormat,
+} from '../lender/fixtures'
 import { FIXTURE_DIRECTORY, FIXTURE_PROPOSE } from './fixtures'
 
 const { directory, pasted } = FIXTURE_PROPOSE
@@ -70,43 +76,48 @@ function useFixtureWasm(): PrivateLendingWasm | null {
 
 /**
  * The form and message, and what the page shows of them under `pair` (null: no terms): the canvas's
- * figures, or empty with `?blank`. Edits follow the page's rules (`editProposalForm`).
+ * figures, the collateral (base units) typed in the unit "You lock" takes, or empty with `?blank`.
+ * Edits and a switch of the unit follow the page's rules (`editProposalForm`,
+ * `useProposalFormState`).
  */
 function useFixtureForm(
   wasm: PrivateLendingWasm,
   pair: PairTermsInput | null,
-  figures: ProposalForm,
+  figures: Omit<ProposalForm, 'collateral'> & { collateral: bigint },
 ) {
   const blank = useSearchParams()[0].has('blank')
-  const [state, setState] = useState<ProposalFormState>(() =>
-    blank
-      ? { form: EMPTY_FORM, typedCollateral: null }
-      : { form: figures, typedCollateral: figures.collateral },
-  )
+  const fmt = useFixtureFormat()
+  const collateralInput = useFixtureCollateralInput()
+  const [state, setState] = useProposalFormState(() => {
+    if (blank) return { form: EMPTY_FORM, typedCollateral: null, collateralInput }
+    const collateral = collateralInput.text(figures.collateral)
+    return { form: { ...figures, collateral }, typedCollateral: collateral, collateralInput }
+  }, collateralInput)
   const [message, setMessage] = useState('')
   const { form } = state
-  const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, form)
-  const toSend = proposalOfForm(wasm, pair, PAIR, form, message).proposal
+  const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, state, fmt)
+  const toSend = proposalOfForm(wasm, pair, PAIR, state, fmt, message).proposal
   return {
     hasProposal: toSend !== null,
     view: {
       form,
+      collateralInput: state.collateralInput,
       onFieldChange: (field: keyof ProposalForm, value: string) =>
         setState(current => editProposalForm(wasm, pair, PAIR, current, field, value)),
       message,
       onMessageChange: setMessage,
-      hints: proposalHints(wasm, pair, PAIR, form.principal),
+      hints: proposalHints(wasm, pair, PAIR, form.principal, fmt),
       errors,
       summary:
         proposal === null
           ? null
           : {
-              ...summaryFigures(proposal, PAIR),
+              ...summaryFigures(proposal, PAIR, fmt),
               repayBy: formatDay(
                 dateAfterBlocks(new Date(NOW), proposalExpiry(TIP, proposal.days) - TIP),
               ),
             },
-      outsider: outsiderFigures(proposal, form, PAIR),
+      outsider: outsiderFigures(proposal, state, PAIR, fmt),
       coinProblem: null,
       hasUnsentCreation: false,
       onSend: () => undefined,

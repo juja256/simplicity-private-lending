@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import type { AmountFormat } from '@/areas/amountFormat'
 import type { EntryCheck } from '@/privateLending/directory'
 import type { PrivateOfferTerms } from '@/privateLending/hooks/usePrivateOffers'
 import {
@@ -11,6 +12,7 @@ import {
 } from '@/privateLending/lenderTerms'
 import { proposalLimits } from '@/privateLending/proposalCheck'
 import { wasm } from '@/test/wasm'
+import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
 import { creationHeightOf, proposalFigures } from './proposalFigures'
 
@@ -32,6 +34,16 @@ const PAIR: PairTermsInput = {
 }
 
 const OWN: EntryCheck = { status: 'verified', terms: { pairs: [PAIR] } }
+
+/** The console's amounts, as `useAmountFormat` writes them in tL-BTC and in sats. */
+const FMT: AmountFormat = {
+  principal: units => `${formatPrincipalUnits(units, 8)} TEST`,
+  collateral: units => `${formatCollateralUnits(units, 8)} tL-BTC`,
+}
+const SATS_FMT: AmountFormat = {
+  ...FMT,
+  collateral: units => `${formatCollateralUnits(units, 0)} tLsats`,
+}
 
 const TIP = 2_000_000
 const DAYS = 30
@@ -71,13 +83,13 @@ describe('creationHeightOf', () => {
 
 describe('proposalFigures', () => {
   it('shows and checks nothing until the creation height is known', () => {
-    expect(proposalFigures(wasm, terms(), undefined, OWN, PAIR_INFO)).toBeUndefined()
-    expect(proposalFigures(wasm, terms(), null, OWN, PAIR_INFO)).toBeUndefined()
+    expect(proposalFigures(wasm, terms(), undefined, OWN, PAIR_INFO, FMT)).toBeUndefined()
+    expect(proposalFigures(wasm, terms(), null, OWN, PAIR_INFO, FMT)).toBeUndefined()
   })
 
   it('counts the chosen days, their APR and the verdict from the creation height', () => {
     const offer = terms()
-    expect(proposalFigures(wasm, offer, TIP + TERM_MARGIN_BLOCKS, OWN, PAIR_INFO)).toEqual({
+    expect(proposalFigures(wasm, offer, TIP + TERM_MARGIN_BLOCKS, OWN, PAIR_INFO, FMT)).toEqual({
       termBlocks: DAYS * BLOCKS_PER_DAY,
       aprBps: wasm.aprBps(offer.principalAmount, offer.repaymentAmount, DAYS * BLOCKS_PER_DAY),
       principalPerCollateral: wasm.principalPerCollateral(
@@ -90,8 +102,8 @@ describe('proposalFigures', () => {
 
   it('counts a day less, a higher APR and a short term from a later height', () => {
     const offer = terms()
-    const atTerm = proposalFigures(wasm, offer, TIP + 1, OWN, PAIR_INFO)
-    const later = proposalFigures(wasm, offer, TIP + TERM_MARGIN_BLOCKS + 1, OWN, PAIR_INFO)
+    const atTerm = proposalFigures(wasm, offer, TIP + 1, OWN, PAIR_INFO, FMT)
+    const later = proposalFigures(wasm, offer, TIP + TERM_MARGIN_BLOCKS + 1, OWN, PAIR_INFO, FMT)
     expect(later?.termBlocks).toBe((DAYS - 1) * BLOCKS_PER_DAY)
     expect(later?.aprBps).toBeGreaterThan(atTerm?.aprBps ?? 0n)
     expect(later?.verdict).toEqual({
@@ -101,11 +113,20 @@ describe('proposalFigures', () => {
     })
   })
 
+  // Handoff item 5: the verdict's labels name the collateral in the unit the lender chose.
+  it('names the least collateral in the format it is given', () => {
+    const below = { ...terms(), collateralAmount: 7_899_999n }
+    const label = (fmt: AmountFormat) =>
+      proposalFigures(wasm, below, TIP + 1, OWN, PAIR_INFO, fmt)?.verdict
+    expect(label(FMT)).toMatchObject({ labels: ['collateral below 0.079 tL-BTC'] })
+    expect(label(SATS_FMT)).toMatchObject({ labels: ['collateral below 7,900,000 tLsats'] })
+  })
+
   it("waits for the lender's own entry before the verdict", () => {
-    const figures = proposalFigures(wasm, terms(), TIP + 1, undefined, PAIR_INFO)
+    const figures = proposalFigures(wasm, terms(), TIP + 1, undefined, PAIR_INFO, FMT)
     expect(figures?.termBlocks).toBe(DAYS * BLOCKS_PER_DAY)
     expect(figures?.verdict).toBeUndefined()
-    expect(proposalFigures(wasm, terms(), TIP + 1, null, PAIR_INFO)?.verdict).toEqual({
+    expect(proposalFigures(wasm, terms(), TIP + 1, null, PAIR_INFO, FMT)?.verdict).toEqual({
       kind: 'unknown',
       reason: 'no-terms',
     })

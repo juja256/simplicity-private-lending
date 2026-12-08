@@ -171,7 +171,7 @@ function Review({ offerTxid }: { offerTxid: string }) {
   const figures =
     wasm === undefined || item === undefined
       ? undefined
-      : proposalFigures(wasm, item.terms, createdAt, own?.check, PAIR)
+      : proposalFigures(wasm, item.terms, createdAt, own?.check, PAIR, fmt)
 
   if (shown === null || item === undefined) {
     return entry.kind === 'open' ? null : <EntryNote entry={entry} offers={offers} />

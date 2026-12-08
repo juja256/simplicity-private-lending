@@ -1,8 +1,10 @@
 // My loans' rules (spec 6.3): each loan as a card in the borrower's words (its title, its pill, the
-// loan line that names it, what it owes and holds, its action) and the totals over the loans. Pure,
-// so tests import it: it takes only types from the hooks.
+// loan line that names it, what it owes and holds, its action) and the totals over the loans; its
+// collateral in the unit the wallet menu chose (`AmountFormat`). Pure, so tests import it: it takes
+// only types from the hooks.
 import type { ReactNode } from 'react'
 
+import type { AmountFormat } from '@/areas/amountFormat'
 import type { PairAsset } from '@/constants/resolve-network-config'
 import { unspentUtxo } from '@/privateLending/candidate'
 import type { CollateralLeft } from '@/privateLending/collateralFigures'
@@ -25,12 +27,7 @@ import {
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { GROUP_LOCALE } from '@/utils/decimalText'
-import {
-  formatBlockSpan,
-  formatCollateralUnits,
-  formatDays,
-  formatPrincipalUnits,
-} from '@/utils/format'
+import { formatBlockSpan, formatDays, formatPrincipalUnits } from '@/utils/format'
 
 import type { ActionVariant, FigureView, PillView } from '../viewTypes'
 import { dateAfterBlocks, formatDay } from './proposalForm'
@@ -104,23 +101,19 @@ function principalCoins(units: bigint, asset: Asset): string {
   return `${formatPrincipalUnits(units, asset.decimals)} ${asset.symbol}`
 }
 
-/** Collateral base units with the symbol: `"0.085 tL-BTC"`. */
-function collateralCoins(units: bigint, asset: Asset): string {
-  return `${formatCollateralUnits(units, asset.decimals)} ${asset.symbol}`
-}
-
 /**
  * The loan line, "5,000 TEST against 0.085 tL-BTC, at 7 % for 90 days.", with the APR and the term
- * each once it can be counted.
+ * each once it can be counted, and the collateral as `fmt` writes it ("8,500,000 tLsats" in sats).
  */
 function loanLine(
   terms: CardTerms,
   aprBps: bigint | undefined,
   termDays: number | undefined,
   pair: TermsPair,
+  fmt: AmountFormat,
 ): string {
   const principal = principalCoins(terms.principal, pair.principal)
-  const against = `${principal} against ${collateralCoins(terms.collateral, pair.collateral)}`
+  const against = `${principal} against ${fmt.collateral(terms.collateral)}`
   const at = aprBps === undefined ? '' : `, at ${formatAprBps(Number(aprBps))}`
   const term = termDays === undefined ? '' : `${at === '' ? ',' : ''} for ${formatDays(termDays)}`
   return `${against}${at}${term}.`
@@ -158,11 +151,11 @@ function stateOf(
   source: LoanCardSource,
   terms: CardTerms | undefined,
   pair: TermsPair,
+  fmt: AmountFormat,
 ): Pick<LoanCardView, 'pill' | 'lines'> {
   const { tipHeight, createdAt, nowMs } = source
   const tipKnown = tipHeight > 0
-  const cameBack =
-    terms && `Your ${collateralCoins(terms.collateral, pair.collateral)} came back to you.`
+  const cameBack = terms && `Your ${fmt.collateral(terms.collateral)} came back to you.`
   switch (status.kind) {
     case 'waiting':
       return {
@@ -225,9 +218,10 @@ function stateOf(
  * A loan's card: its title, its pill (none while nothing is due without a tip), its loan line, what
  * its status says, and for an active loan once read what it still owes, what it repaid and its
  * collateral. An active loan not read yet says so, never that it owes nothing; an item that did not
- * open says why.
+ * open says why. Every collateral figure is written as `fmt` writes it, in the unit the wallet
+ * menu chose.
  */
-export function loanCard(source: LoanCardSource, pair: TermsPair): LoanCardView {
+export function loanCard(source: LoanCardSource, pair: TermsPair, fmt: AmountFormat): LoanCardView {
   const { status, terms, loan, collateral, name, lenderKey, aprBps, termDays } = source
   if (status === null) {
     return {
@@ -240,17 +234,14 @@ export function loanCard(source: LoanCardSource, pair: TermsPair): LoanCardView 
   return {
     title: titleOf(status, name),
     ...(lenderKey === undefined ? {} : { lenderKey }),
-    ...stateOf(status, source, terms, pair),
-    ...(terms === undefined ? {} : { loanLine: loanLine(terms, aprBps, termDays, pair) }),
+    ...stateOf(status, source, terms, pair, fmt),
+    ...(terms === undefined ? {} : { loanLine: loanLine(terms, aprBps, termDays, pair, fmt) }),
     ...(owed === undefined ? {} : { owed }),
     ...(active && collateral.kind === 'known'
       ? {
           collateral: [
-            {
-              label: 'Collateral released',
-              value: collateralCoins(collateral.released, pair.collateral),
-            },
-            { label: 'Still locked', value: collateralCoins(collateral.left, pair.collateral) },
+            { label: 'Collateral released', value: fmt.collateral(collateral.released) },
+            { label: 'Still locked', value: fmt.collateral(collateral.left) },
           ],
         }
       : {}),

@@ -5,6 +5,7 @@
 // term and a higher APR, and could pass a proposal outside the terms as within them. Pure, so
 // tests import it: it takes only types from the esplora schemas and the offer view.
 import type { TxStatus } from '@/api/esplora/schemas'
+import type { AmountFormat } from '@/areas/amountFormat'
 import type { EntryCheck } from '@/privateLending/directory'
 import type { PrivateOfferTerms } from '@/privateLending/hooks/usePrivateOffers'
 import { termBlocksOf, type TermsPair } from '@/privateLending/lenderTerms'
@@ -51,7 +52,8 @@ function orNull<T>(compute: () => T): T | null {
  * The figures of a proposal whose creation confirmed at `createdAtHeight`, by esplora: undefined
  * while that height is not known (null or undefined), so nothing is shown or checked before it.
  * `own` is the lender's own entry as checked (null when it has none), undefined until it is loaded:
- * the verdict waits for it.
+ * the verdict waits for it. Its labels write a collateral amount as `fmt` does, in the unit the
+ * lender chose.
  */
 export function proposalFigures(
   wasm: PrivateLendingWasm,
@@ -59,6 +61,7 @@ export function proposalFigures(
   createdAtHeight: number | null | undefined,
   own: EntryCheck | null | undefined,
   pair: TermsPair,
+  fmt: AmountFormat,
 ): ProposalFigures | undefined {
   if (createdAtHeight === null || createdAtHeight === undefined) return undefined
   const termBlocks = termBlocksOf(terms.loanExpirationTime, createdAtHeight)
@@ -72,6 +75,6 @@ export function proposalFigures(
     verdict:
       own === undefined
         ? undefined
-        : checkAgainstTerms(wasm, own, proposalOfOffer(terms, createdAtHeight), pair),
+        : checkAgainstTerms(wasm, own, proposalOfOffer(terms, createdAtHeight), pair, fmt),
   }
 }
