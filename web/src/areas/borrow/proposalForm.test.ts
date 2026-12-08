@@ -677,13 +677,14 @@ describe('switchCollateralUnit', () => {
   })
 
   // The controller's ruling: the field's own text that the old unit refused stays as typed. It was
-  // no amount; the new unit reads it, and shows beside it and in the summary.
+  // no amount; the new unit reads it, and shows beside it and in the summary. Read so, it is what
+  // the borrower typed, in the unit it is now read in: the floor the collateral keeps.
   it("keeps the field's text the old unit refused, which the new unit then reads", () => {
     const refused = edit(opened(SATS), 'collateral', '0.5')
     const lbtc = switchCollateralUnit(refused, LBTC)
     expect(lbtc).toEqual({
       form: { ...refused.form, collateral: '0.5' },
-      typedCollateral: null,
+      typedCollateral: '0.5',
       collateralInput: LBTC,
     })
     const proposal = proposalOfForm(wasm, PAIR, PAIR_INFO, lbtc, FMT).proposal
@@ -691,9 +692,35 @@ describe('switchCollateralUnit', () => {
     expect(proposal && summaryFigures(proposal, PAIR_INFO, FMT).collateral).toBe('0.5 tL-BTC')
 
     const grouped = switchCollateralUnit(edit(opened(), 'collateral', '8,500,000'), SATS)
-    expect(grouped).toMatchObject({ form: { collateral: '8,500,000' }, typedCollateral: null })
+    expect(grouped).toMatchObject({
+      form: { collateral: '8,500,000' },
+      typedCollateral: '8,500,000',
+    })
     expect(proposalOfForm(wasm, PAIR, PAIR_INFO, grouped, SATS_FMT).proposal?.collateral).toBe(
       8_500_000n,
     )
+  })
+
+  // Final-review fix: the kept text is the floor, so the next principal or term edit keeps it,
+  // as it keeps any collateral the borrower typed ("never drops below what the borrower typed").
+  it('keeps that text through the next principal or term edit, as the collateral typed', () => {
+    const lbtc = switchCollateralUnit(edit(opened(SATS), 'collateral', '0.5'), LBTC)
+    expect(edit(lbtc, 'principal', '5000').form.collateral).toBe('0.5')
+    expect(edit(lbtc, 'days', '60').form.collateral).toBe('0.5')
+
+    const sats = switchCollateralUnit(edit(opened(), 'collateral', '8,500,000'), SATS)
+    const after = edit(sats, 'principal', '4000')
+    expect(after.form.collateral).toBe('8,500,000')
+    expect(SATS.parse(after.form.collateral)).toBe(8_500_000n)
+    // Still a floor, not a fixed amount: a principal whose least is above it lifts the collateral.
+    expect(edit(sats, 'principal', '5000').form.collateral).toBe('10000000')
+  })
+
+  it('lets the collateral follow the least when both units refuse the text', () => {
+    const refusedTwice = switchCollateralUnit(edit(opened(), 'collateral', '0.0x'), SATS)
+    expect(refusedTwice).toMatchObject({ form: { collateral: '0.0x' }, typedCollateral: null })
+    expect(edit(refusedTwice, 'principal', '3950').form.collateral).toBe('7900000')
+    const blank = switchCollateralUnit(edit(opened(SATS), 'collateral', ''), LBTC)
+    expect(edit(blank, 'principal', '3950').form.collateral).toBe('0.079')
   })
 })

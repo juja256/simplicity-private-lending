@@ -122,9 +122,11 @@ export function openProposalForm(
  * The form with its collateral in `to`'s unit: the borrower switched the Balance unit. The amount
  * typed never changes: the field's text and the collateral typed last are written again in the
  * new unit, for the same base units. A text that is no amount in the old unit (empty, or not yet
- * a number) has no amount to keep: the field's stays as typed, which the new unit then reads and
- * shows beside it, and the collateral typed is dropped, as no floor, which the new unit would
- * otherwise read and write into the field later. The state itself while the unit is the same.
+ * a number) has no amount to keep. The field's stays as typed, and the new unit reads it and shows
+ * beside it: when that unit reads it as an amount, it is what the borrower typed, so the
+ * collateral never drops below it. A collateral typed last that the old unit refused, and the
+ * field no longer shows, is dropped, as no floor: the new unit would otherwise read it and write
+ * it into the field later. The state itself while the unit is the same.
  */
 export function switchCollateralUnit(
   state: ProposalFormState,
@@ -135,12 +137,17 @@ export function switchCollateralUnit(
   const units = (text: string | null) => (text === null ? undefined : parsedCollateral(from, text))
   const shown = units(state.form.collateral)
   const typed = units(state.typedCollateral)
+  // The field's text that the old unit refused and the new one reads: what the borrower typed.
+  const keptTyped =
+    shown === undefined && parsedCollateral(to, state.form.collateral) !== undefined
+      ? state.form.collateral
+      : null
   return {
     form: {
       ...state.form,
       collateral: shown === undefined ? state.form.collateral : to.text(shown),
     },
-    typedCollateral: typed === undefined ? null : to.text(typed),
+    typedCollateral: typed === undefined ? keptTyped : to.text(typed),
     collateralInput: to,
   }
 }

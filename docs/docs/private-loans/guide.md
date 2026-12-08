@@ -193,7 +193,9 @@ within them. No lender accepts a collateral above 2^44 base units (175,921.86044
 as 0.085. In tLsats it takes whole sats, with or without commas, such as 8500000 or 8,500,000; a
 decimal, or a leading zero as in 0085, is refused: "Enter a whole number of tLsats, with no
 decimals: 1 tL-BTC is 100,000,000 tLsats." Switching the unit writes the collateral you typed in
-the new unit, for the same amount; text the field refused stays as you typed it.
+the new unit, for the same amount; text the field refused stays as you typed it, and is read in
+the new unit, which shows beside it. If the new unit reads it as an amount, it counts as what you
+typed: changing the principal or the term never drops the collateral below it.
 
 On the right, the summary starts "You repay … by …", with the full repayment and the date, then
 says how much of it is interest and what the lender keeps of your collateral if you have not repaid
