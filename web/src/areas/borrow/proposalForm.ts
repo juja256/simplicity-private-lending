@@ -358,6 +358,45 @@ export function offerBoundsErrors(
   return { principal: 'A lender cannot accept these amounts.' }
 }
 
+/**
+ * The wallet's confirmed coins of the collateral asset, which pay a proposal's collateral and fee:
+ * what they hold, and the most collateral a proposal can lock from them (`creationMaxCollateral`,
+ * the rule that keeps "Lock collateral and send" disabled above it), null with fewer coins than a
+ * proposal spends.
+ */
+export interface WalletCollateral {
+  holds: bigint
+  canLock: bigint | null
+}
+
+/**
+ * What "You lock" says when the collateral typed is more than `wallet` can lock: what the wallet
+ * holds and the most it can lock, each as `fmt` writes it, in the unit the field takes. With too
+ * few coins the rule gives no most, so it says only that the wallet holds less than the collateral
+ * typed. Null within it, without the wallet's coins (`wallet` null), while the field's text is no
+ * amount, or when the field has an error of its own, which it shows instead.
+ */
+export function walletCollateralError(
+  { form, collateralInput: input }: Pick<ProposalFormState, 'form' | 'collateralInput'>,
+  errors: ProposalErrors | null,
+  wallet: WalletCollateral | null,
+  fmt: Pick<AmountFormat, 'collateral'>,
+): string | null {
+  if (wallet === null || errors?.collateral !== undefined) return null
+  const collateral = parsedCollateral(input, form.collateral)
+  if (collateral === undefined) return null
+  const holds = `Your wallet holds ${fmt.collateral(wallet.holds)} in confirmed coins`
+  if (wallet.canLock === null) return collateral > wallet.holds ? `${holds}.` : null
+  if (collateral <= wallet.canLock) return null
+  if (wallet.canLock === 0n) {
+    return `${holds}: a proposal needs all of it for its tokens and its fee.`
+  }
+  return (
+    `${holds}. You can lock up to ${fmt.collateral(wallet.canLock)}: a proposal needs the rest ` +
+    'for its tokens and its fee.'
+  )
+}
+
 /** `low to high days`, grouped, such as `"1 to 3,650 days"`. */
 function dayRange(low: number, high: number): string {
   const unit = high === 1 ? 'day' : 'days'

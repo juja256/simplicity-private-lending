@@ -4,16 +4,20 @@
 // key a listed name with terms, `?entry-without-terms` one without, and `?unverified` an entry that
 // does not verify. `?blank` opens either form empty, with no proposal to sum up. `?few` shows
 // either form for a wallet with 2 coins, with "Split coins", and `?splitting` while a split
-// confirms; both keep "Lock collateral and send" disabled, as the page does. On path 2 without
+// confirms; both keep "Lock collateral and send" disabled, as the page does. `?low-balance` gives
+// either a wallet of 0.0020214 L-BTC, below the collateral typed: in five coins after a split,
+// which can lock 0.0019814 L-BTC, or with `?few` in two (battle-test finding F8). On path 2 without
 // terms, `?rounds-up` proposes 0.00002 USDt for 7 days at 5 %, whose interest rounds up to 5.21 %,
 // and `?rounds-up-far` 0.00001 USDt for 1 day at 5 %, to 36.5 %, with the warning: testnet's 2 TEST
 // and 1 TEST at 3 decimals (battle-test finding F2). The hints, the errors, the summary and what
 // everyone else sees come from the page's rules (`proposalHints`, `proposalOfForm`,
-// `summaryFigures`, `roundedUpApr`, `outsiderFigures`) on the real wasm, as the page makes them,
-// with the collateral typed and written in the Balance unit the wallet menu chose.
+// `summaryFigures`, `roundedUpApr`, `outsiderFigures`, `walletCollateralError`) on the real wasm,
+// as the page makes them, with the collateral typed and written in the Balance unit the wallet menu
+// chose.
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { FALLBACK_FEE_RATE_SAT_PER_KVB } from '@/api/esplora/fee'
 import {
   dateAfterBlocks,
   editProposalForm,
@@ -23,6 +27,7 @@ import {
   proposalOfForm,
   roundedUpApr,
   summaryFigures,
+  walletCollateralError,
 } from '@/areas/borrow/proposalForm'
 import { proposeSend } from '@/areas/borrow/proposeSend'
 import type { ProposeLender } from '@/areas/borrow/ProposeView'
@@ -33,6 +38,7 @@ import type { KeyCheckEvent, KeyCheckInput, KeyCheckView } from '@/privateLendin
 import { type PairTermsInput, proposalExpiry } from '@/privateLending/lenderTerms'
 import type { ProposalForm } from '@/privateLending/proposalCheck'
 import type { CoinNotice } from '@/privateLending/splitCoins'
+import { creationCoinsProblem, creationMaxCollateral } from '@/privateLending/wallet'
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
 
 import {
@@ -60,6 +66,14 @@ const [ACME_TERMS, NORTHWIND_TERMS] = FIXTURE_DIRECTORY.lenders.map(lender => le
  */
 const ROUNDS_UP = { principal: '0.00002', days: '7', collateral: 100_000n, aprPercent: '5' }
 const ROUNDS_UP_FAR = { principal: '0.00001', days: '1', collateral: 100_000n, aprPercent: '5' }
+/**
+ * The wallet's confirmed L-BTC coins with `?low-balance`, 202,140 sats in all: after a split, four
+ * of 2,000 sats and the rest; with `?few`, two. At testnet's usual fee rate.
+ */
+const LOW_BALANCE_COINS = [2_000n, 2_000n, 2_000n, 2_000n, 194_140n]
+const LOW_BALANCE_FEW_COINS = [2_140n, 200_000n]
+const FEE_RATE = FALLBACK_FEE_RATE_SAT_PER_KVB
+const coinValue = (coin: bigint) => coin
 
 /** What the key check shows for `input`, as `useKeyCheck` would, without the wasm. */
 function fixtureKeyView(input: KeyCheckInput): KeyCheckView {
@@ -116,9 +130,31 @@ function useFixtureForm(
   const { form } = state
   const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, state, fmt)
   const toSend = proposalOfForm(wasm, pair, PAIR, state, fmt, message).proposal
+  // The page's coin rules over the fixture's wallet, with `?low-balance`; without, it pays.
+  const coins = params.has('low-balance')
+    ? coinNotice.kind === 'none'
+      ? LOW_BALANCE_COINS
+      : LOW_BALANCE_FEW_COINS
+    : null
+  const coinProblem =
+    coins === null || coinNotice.kind !== 'none'
+      ? null
+      : creationCoinsProblem(coins, coinValue, proposal?.collateral ?? 1n, FEE_RATE)
+  const collateralError = walletCollateralError(
+    state,
+    errors,
+    coins === null || coinNotice.kind === 'splitting'
+      ? null
+      : {
+          holds: coins.reduce((sum, coin) => sum + coin, 0n),
+          canLock: creationMaxCollateral(coins, coinValue, FEE_RATE),
+        },
+    fmt,
+  )
   return {
     hasProposal: toSend !== null,
     fewCoins: coinNotice.kind !== 'none',
+    coinProblem,
     view: {
       form,
       collateralInput: state.collateralInput,
@@ -127,7 +163,7 @@ function useFixtureForm(
       message,
       onMessageChange: setMessage,
       hints: proposalHints(wasm, pair, PAIR, form.principal, fmt),
-      errors,
+      errors: collateralError === null ? errors : { ...errors, collateral: collateralError },
       summary:
         proposal === null
           ? null
@@ -142,7 +178,7 @@ function useFixtureForm(
       coinNotice,
       canSplit: true,
       onSplitCoins: () => undefined,
-      coinProblem: null,
+      coinProblem: collateralError === null ? coinProblem : null,
       hasUnsentCreation: false,
       onSend: () => undefined,
     },
@@ -153,8 +189,11 @@ function useFixtureForm(
 function fixtureBlock(
   path: 'directory' | 'pasted',
   keySendTo: string | null,
-  hasProposal: boolean,
-  fewCoins: boolean,
+  {
+    hasProposal,
+    fewCoins,
+    coinProblem,
+  }: { hasProposal: boolean; fewCoins: boolean; coinProblem: string | null },
 ) {
   return proposeSend({
     path,
@@ -164,7 +203,7 @@ function fixtureBlock(
     tipHeight: TIP,
     coinsLoading: false,
     fewCoins,
-    coinProblem: null,
+    coinProblem,
     hasUnsentCreation: false,
   }).blocked
 }
@@ -172,7 +211,7 @@ function fixtureBlock(
 /** Path 1: a proposal to Acme Capital, from its directory card. */
 function DirectoryProposal({ wasm }: { wasm: PrivateLendingWasm }) {
   const [params] = useSearchParams()
-  const { hasProposal, fewCoins, view: form } = useFixtureForm(wasm, ACME_TERMS, directory.form)
+  const { view: form, ...sending } = useFixtureForm(wasm, ACME_TERMS, directory.form)
   const [input, setInput] = useState<KeyCheckInput>(() => ({
     value: params.has('empty')
       ? ''
@@ -213,7 +252,7 @@ function DirectoryProposal({ wasm }: { wasm: PrivateLendingWasm }) {
       }}
       pair={PAIR}
       {...form}
-      blocked={fixtureBlock('directory', view.sendTo, hasProposal, fewCoins)}
+      blocked={fixtureBlock('directory', view.sendTo, sending)}
     />
   )
 }
@@ -232,11 +271,7 @@ function PastedProposal({ wasm }: { wasm: PrivateLendingWasm }) {
     ...(entry === undefined ? {} : { entry }),
     ...(entry === undefined && params.has('unverified') ? { unverified: true } : {}),
   }
-  const {
-    hasProposal,
-    fewCoins,
-    view: form,
-  } = useFixtureForm(
+  const { view: form, ...sending } = useFixtureForm(
     wasm,
     entry?.hasTerms ? NORTHWIND_TERMS : null,
     params.has('rounds-up-far') ? ROUNDS_UP_FAR : params.has('rounds-up') ? ROUNDS_UP : pasted.form,
@@ -247,7 +282,7 @@ function PastedProposal({ wasm }: { wasm: PrivateLendingWasm }) {
       lender={lender}
       pair={PAIR}
       {...form}
-      blocked={fixtureBlock('pasted', null, hasProposal, fewCoins)}
+      blocked={fixtureBlock('pasted', null, sending)}
     />
   )
 }

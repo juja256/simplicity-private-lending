@@ -126,6 +126,51 @@ export function pickCreationCoins<T>(
 }
 
 /**
+ * The most collateral `pickCreationCoins` finds `coins` for at `feeRate` sat/kvb, 0 when they
+ * cannot pay even the fee, or null below `CREATION_MIN_COINS`, when it refuses any. The two
+ * smallest never hold collateral; the largest `k` of the others hold `S_k`, and with the two
+ * smallest must cover the collateral and the reserve for `2 + k` inputs. So `k` coins lock at most
+ * `min(S_k, first + second + S_k − reserve(2 + k))`, and any amount up to the most over every `k`
+ * is picked: its first `k` that covers it is where the picking stops.
+ */
+export function creationMaxCollateral<T>(
+  coins: readonly T[],
+  valueOf: (coin: T) => bigint,
+  feeRate: number,
+): bigint | null {
+  if (coins.length < CREATION_MIN_COINS) return null
+  const [first, second, ...rest] = coins.map(valueOf).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  if (first === undefined || second === undefined) return null
+  let most = 0n
+  let held = 0n
+  rest.reverse().forEach((coin, index) => {
+    held += coin
+    const afterFee = first + second + held - creationFeeBudgetSats(3 + index, feeRate)
+    const locks = held < afterFee ? held : afterFee
+    if (locks > most) most = locks
+  })
+  return most
+}
+
+/**
+ * Why `coins` cannot pay `collateral` and a creation's fee at `feeRate` sat/kvb, as
+ * `pickCreationCoins` says it, or null when they can.
+ */
+export function creationCoinsProblem<T>(
+  coins: readonly T[],
+  valueOf: (coin: T) => bigint,
+  collateral: bigint,
+  feeRate: number,
+): string | null {
+  try {
+    pickCreationCoins(coins, valueOf, collateral, feeRate)
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+/**
  * `pickCreationCoins` over the wallet's confirmed coins of the collateral asset. The creation pays
  * its fee from them, so the collateral asset must be the policy asset.
  */

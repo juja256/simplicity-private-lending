@@ -221,6 +221,12 @@ the rest, at the cost of its fee. Once it is sent, Propose says "Splitting your 
 unlocks when the transaction confirms, in about a minute.", and the form unlocks by itself. The
 wallet menu shows the count under **Coins**, with the same **Split coins**, to prepare ahead.
 
+When **You lock** asks for more than your confirmed coins can lock, the field says what the wallet
+holds and the most a proposal can lock from it, in the Balance unit: "Your wallet holds 0.0020214
+tL-BTC in confirmed coins. You can lock up to 0.0019814 tL-BTC: a proposal needs the rest for its
+tokens and its fee." That most is the figure the send checks: lock it, or less, and the button
+unlocks. With too few coins, the field names only what the wallet holds, when you typed more.
+
 ### My loans
 
 My loans (`/borrow/loans`) shows each of your proposals and loans as a card. Each card shows the
@@ -489,7 +495,7 @@ finish before attempting another action.
 | Balances appear but proposals do not | Confirm the network and the wallet's lending key, the lender's key, creation confirmation, and indexer progress. Separate profiles must use the intended distinct wallets. |
 | A lender is missing from Choose a lender | The lender has not published terms for this pair, or its entry did not verify. The line under Directory counts hidden lenders. |
 | Loading fails or requests are rate-limited | Let the upstream limit recover, then retry the scan. Repeated refreshes can add requests. Check the local indexer/API if running locally. Do not propose again just because a proposal is missing from the list. |
-| Lock collateral and send is disabled | From the directory, paste the lender's key or tick Send to the directory's key anyway. Bring every field within the lender's terms, wait for funding confirmation, and check the number of separate confirmed coins and the fee reserve; with too few coins, select Split coins. Refresh wallet balances after new funding. |
+| Lock collateral and send is disabled | From the directory, paste the lender's key or tick Send to the directory's key anyway. Bring every field within the lender's terms, wait for funding confirmation, and check the number of separate confirmed coins and the most **You lock** says your wallet can lock; with too few coins, select Split coins. Refresh wallet balances after new funding. |
 | A transaction remains processing | Check its transaction ID and allow the indexer to catch up. Keep the saved record until the outcome is known. |
 | A proposal fails verification | Do not accept or sign it. A directory match or displayed amount does not override verification failure. |
 | Jade is absent from the device chooser | Check the USB data cable, power, browser support, and whether another app holds the device connection. |

@@ -32,6 +32,7 @@ import {
   summaryFigures,
   switchCollateralUnit,
   timeAgo,
+  walletCollateralError,
 } from './proposalForm'
 
 const PAIR_INFO: TermsPair = {
@@ -789,5 +790,70 @@ describe('roundedUpApr', () => {
       step: '0.001 TEST',
       warning: false,
     })
+  })
+})
+
+// Battle-test finding F8: "You lock" above what the wallet can lock says what the wallet holds, in
+// the unit the field takes, and the most a proposal can lock: `creationMaxCollateral`, the rule
+// that keeps "Lock collateral and send" disabled. A wallet of 202,140 sats in five coins, after a
+// split, can lock 198,140 of them.
+describe('walletCollateralError', () => {
+  const WALLET = { holds: 202_140n, canLock: 198_140n }
+  const FORM: ProposalForm = { principal: '1', days: '1', collateral: '1', aprPercent: '5' }
+  const typing = (collateral: string, input = LBTC) => typedIn({ ...FORM, collateral }, input)
+
+  it('names what the wallet holds and can lock, in tL-BTC', () => {
+    expect(walletCollateralError(typing('1'), null, WALLET, FMT)).toBe(
+      'Your wallet holds 0.0020214 tL-BTC in confirmed coins. You can lock up to 0.0019814 ' +
+        'tL-BTC: a proposal needs the rest for its tokens and its fee.',
+    )
+    expect(walletCollateralError(typing('0.00198141'), null, WALLET, FMT)).not.toBeNull()
+    expect(walletCollateralError(typing('0.0019814'), null, WALLET, FMT)).toBeNull()
+  })
+
+  it('names them in sats, when the field takes sats', () => {
+    expect(walletCollateralError(typing('100,000,000', SATS), null, WALLET, SATS_FMT)).toBe(
+      'Your wallet holds 202,140 tLsats in confirmed coins. You can lock up to 198,140 tLsats: ' +
+        'a proposal needs the rest for its tokens and its fee.',
+    )
+    expect(walletCollateralError(typing('198141', SATS), null, WALLET, SATS_FMT)).not.toBeNull()
+    expect(walletCollateralError(typing('198,140', SATS), null, WALLET, SATS_FMT)).toBeNull()
+  })
+
+  it('says when the coins cannot lock any collateral', () => {
+    const dust = { holds: 3n, canLock: 0n }
+    expect(walletCollateralError(typing('0.00000001'), null, dust, FMT)).toBe(
+      'Your wallet holds 0.00000003 tL-BTC in confirmed coins: a proposal needs all of it for ' +
+        'its tokens and its fee.',
+    )
+    expect(walletCollateralError(typing('1', SATS), null, dust, SATS_FMT)).toBe(
+      'Your wallet holds 3 tLsats in confirmed coins: a proposal needs all of it for its tokens ' +
+        'and its fee.',
+    )
+  })
+
+  // With fewer coins than a proposal spends, the coin notice says why sending waits, and the rule
+  // gives no most: the field says only what is certain, that the wallet holds less.
+  it('names only what the wallet holds while it has too few coins', () => {
+    const few = { holds: 202_140n, canLock: null }
+    expect(walletCollateralError(typing('1'), null, few, FMT)).toBe(
+      'Your wallet holds 0.0020214 tL-BTC in confirmed coins.',
+    )
+    expect(walletCollateralError(typing('202141', SATS), null, few, SATS_FMT)).toBe(
+      'Your wallet holds 202,140 tLsats in confirmed coins.',
+    )
+    expect(walletCollateralError(typing('0.0020214'), null, few, FMT)).toBeNull()
+  })
+
+  it("says nothing without the wallet's coins, an amount, or over the field's own error", () => {
+    expect(walletCollateralError(typing('1'), null, null, FMT)).toBeNull()
+    expect(walletCollateralError(typing(''), null, WALLET, FMT)).toBeNull()
+    expect(walletCollateralError(typing('1x'), null, WALLET, FMT)).toBeNull()
+    expect(walletCollateralError(typing('1', SATS), null, WALLET, SATS_FMT)).toBeNull()
+    const own = { collateral: 'The lender needs at least 1 tL-BTC for this principal.' }
+    expect(walletCollateralError(typing('1'), own, WALLET, FMT)).toBeNull()
+    expect(
+      walletCollateralError(typing('1'), { principal: 'Enter an amount.' }, WALLET, FMT),
+    ).not.toBeNull()
   })
 })

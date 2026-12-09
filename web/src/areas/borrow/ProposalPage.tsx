@@ -15,7 +15,7 @@ import { useKeyedModal } from '@/hooks/useKeyedModal'
 import { type PolicyAssetUtxo, usePolicyAssetUtxos } from '@/hooks/usePolicyAssetUtxos'
 import { type PairTermsInput, proposalExpiry } from '@/privateLending/lenderTerms'
 import { type CoinNotice, proposeCoinNotice, splitOffer } from '@/privateLending/splitCoins'
-import { pickCreationCoins } from '@/privateLending/wallet'
+import { creationCoinsProblem, creationMaxCollateral } from '@/privateLending/wallet'
 import type { PrivateLendingWasm } from '@/privateLending/wasm'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 
@@ -30,6 +30,7 @@ import {
   proposalOfForm,
   roundedUpApr,
   summaryFigures,
+  walletCollateralError,
 } from './proposalForm'
 import { type OpenedEntry, type ProposeEntry, proposeEntry } from './proposeEntry'
 import { draftLender, proposeSend } from './proposeSend'
@@ -39,22 +40,7 @@ import { useProposalFormState } from './useProposalFormState'
 
 const NO_COIN_NOTICE: CoinNotice = { kind: 'none' }
 
-/**
- * Why the wallet's coins cannot pay `collateral` and the fee, or null when they can. Asked only
- * with enough coins for a proposal: `proposeCoinNotice` speaks for fewer.
- */
-function creationCoinsProblem(
-  coins: PolicyAssetUtxo[],
-  collateral: bigint,
-  feeRate: number,
-): string | null {
-  try {
-    pickCreationCoins(coins, coin => coin.value, collateral, feeRate)
-    return null
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
+const coinValue = (coin: PolicyAssetUtxo) => coin.value
 
 interface ProposalFormPageProps {
   wasm: PrivateLendingWasm
@@ -117,7 +103,23 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
   const coinProblem =
     coinsLoading || coinNotice.kind !== 'none'
       ? null
-      : creationCoinsProblem(coins, proposal?.collateral ?? 1n, feeRate)
+      : creationCoinsProblem(coins, coinValue, proposal?.collateral ?? 1n, feeRate)
+  // "You lock" above what the coins can lock says so, by the same rule; with too few coins, only
+  // that the wallet holds less. While a split is on its way the confirmed coins are about to
+  // change, and its notice speaks.
+  const collateralError = walletCollateralError(
+    state,
+    errors,
+    coinsLoading || coinNotice.kind === 'splitting'
+      ? null
+      : {
+          holds: coins.reduce((sum, coin) => sum + coin.value, 0n),
+          canLock: creationMaxCollateral(coins, coinValue, feeRate),
+        },
+    fmt,
+  )
+  // The same rule's notice, unless "You lock" already says it, with the figures.
+  const shownCoinProblem = collateralError === null ? coinProblem : null
   const canSplit = privateTxsLoaded && splitOffer(privateTxs).kind !== 'wait'
   // A signed creation that was not broadcast must be sent or discarded first: a new build could
   // spend the same coins.
@@ -188,7 +190,7 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
         form={form}
         collateralInput={state.collateralInput}
         hints={proposalHints(wasm, pair, PAIR, form.principal, fmt)}
-        errors={errors}
+        errors={collateralError === null ? errors : { ...errors, collateral: collateralError }}
         onFieldChange={(field, value) =>
           setState(state => editProposalForm(wasm, pair, PAIR, state, field, value))
         }
@@ -210,7 +212,7 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
           onDialogChange(true)
           split.open(true)
         }}
-        coinProblem={coinProblem}
+        coinProblem={shownCoinProblem}
         hasUnsentCreation={hasUnsentCreation}
         blocked={blocked}
         onSend={send}
