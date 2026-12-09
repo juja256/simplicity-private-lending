@@ -20,7 +20,7 @@ import {
 } from '@/test/privateChain'
 
 import { principalClaimTxid } from './candidate'
-import { type ChainReader, esploraChainReader, SETTLED_DEPTH, walkOffer } from './chainWalk'
+import { type ChainReader, chainReader, SETTLED_DEPTH, walkOffer } from './chainWalk'
 import { pinnedAuthCovenant } from './finalize'
 import type { VerifiedOffer } from './verify'
 
@@ -248,7 +248,7 @@ describe('walkOffer', () => {
   }, 120_000)
 })
 
-describe('esploraChainReader', () => {
+describe('chainReader', () => {
   /** Outspends of a two-output transaction, both spent by `spender` at `height`. */
   function spentAt(height: number): EsploraOutspend[] {
     return [0, 1].map(vin => ({
@@ -261,7 +261,7 @@ describe('esploraChainReader', () => {
 
   function reader(height: number) {
     const calls: string[] = []
-    const chain = esploraChainReader(
+    const chain = chainReader(
       {
         fetchTx: async () => {
           throw new Error('not read')

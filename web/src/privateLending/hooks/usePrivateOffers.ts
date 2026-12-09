@@ -14,10 +14,10 @@ import { fetchPrivateCandidate, type PrivateCandidateDetails } from '@/api/index
 import { privateQueryKeys } from '@/api/indexer/queryKeys'
 import { openIdbBackend } from '@/lib/sync-kv/idbBackend'
 import { PersistentKv } from '@/lib/sync-kv/persistentKv'
-import type { OfferTracking } from '@/privateLending/candidate'
 import type { PrivateFlowDeps } from '@/privateLending/deps'
 import { openedOffersOf } from '@/privateLending/offerCache'
-import { compareItems } from '@/privateLending/offerView'
+import type { PrivateOfferItem, PrivateOfferTerms } from '@/privateLending/offerItem'
+import { compareItems } from '@/privateLending/offerOrder'
 import {
   loadVerifiedOffer,
   type OfferRole,
@@ -34,47 +34,7 @@ import type { LendingKey } from '@/wasm/private-lending/private_lending_wasm'
 import { privateOfferTermsQueryKey } from './queryKeys'
 import { PRIVATE_API_BASE_URL, usePrivateFlowDeps } from './usePrivateFlowDeps'
 
-/** An offer's terms for display, opened through the gate in this session and never stored. */
-export interface PrivateOfferTerms {
-  /** x-only keys, hex, and their `lk1` texts. */
-  borrowerPublicKey: string
-  borrowerKeyText: string
-  lenderPublicKey: string
-  lenderKeyText: string
-  collateralAsset: string
-  collateralAmount: bigint
-  principalAsset: string
-  principalAmount: bigint
-  repaymentAmount: bigint
-  /** `repaymentAmount − principalAmount`, the only interest to show (never the rate in bps). */
-  interest: bigint
-  /** The loan's expiry, a block height. */
-  loanExpirationTime: number
-  borrowerNft: string
-  lenderNft: string
-  /** The borrower's message to the lender, part of the signed terms; undefined for none. */
-  message?: string
-}
-
-export interface PrivateOfferItem {
-  /** The creation txid. */
-  txid: string
-  role: OfferRole
-  result: 'verified' | 'invalid'
-  /** Why an invalid offer is invalid: a wasm or gate code. Invalid offers get no actions. */
-  code?: string
-  /**
-   * The offer's tracking (status, outpoints), for display: the indexer's candidate for a lender's
-   * offer, the chain walk for a borrower's (`walkOffer`). Untrusted, and null if the indexer does
-   * not know the offer, or the chain does not show its creation confirmed.
-   */
-  candidate: OfferTracking | null
-  /**
-   * The terms of a verified offer, or null for an invalid one, or if opening it again failed
-   * (then it gets no actions either).
-   */
-  terms: PrivateOfferTerms | null
-}
+export type { PrivateOfferItem, PrivateOfferTerms } from '@/privateLending/offerItem'
 
 export interface PrivateOffers {
   /** Offers addressed to the wallet's key as lender: the inbox. */

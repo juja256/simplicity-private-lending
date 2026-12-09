@@ -1,6 +1,13 @@
 // Esplora access for the e2e run.
 import { Transaction } from 'lwk_wasm'
 
+import {
+  type EsploraOutspend,
+  esploraOutspendListSchema,
+  type TxStatus,
+  txStatusSchema,
+} from '@/api/esplora/schemas'
+
 import { getRecord, saveRecord } from './state'
 
 const POLL_MS = 10_000
@@ -37,6 +44,10 @@ export interface Chain {
   fetchTimelock(txid: string): Promise<TxTimelock>
   /** The transaction's weight, as esplora reports it. */
   fetchWeight(txid: string): Promise<number>
+  /** The spend of each output, as the borrower's chain walk reads it (`chainReader`). */
+  fetchOutspends(txid: string): Promise<EsploraOutspend[]>
+  /** The confirmation status, as the borrower's chain walk reads it (`chainReader`). */
+  fetchStatus(txid: string): Promise<TxStatus>
   broadcast(hex: string): Promise<string>
   tipHeight(): Promise<number>
   waitForConfirmation(txid: string): Promise<void>
@@ -81,6 +92,14 @@ export function createChain(esploraApi: string): Chain {
     async fetchWeight(txid) {
       const tx = (await (await get(esploraApi, `/tx/${txid}`)).json()) as { weight: number }
       return tx.weight
+    },
+    async fetchOutspends(txid) {
+      return esploraOutspendListSchema.parse(
+        await (await get(esploraApi, `/tx/${txid}/outspends`)).json(),
+      )
+    },
+    async fetchStatus(txid) {
+      return txStatusSchema.parse(await (await get(esploraApi, `/tx/${txid}/status`)).json())
     },
     async broadcast(hex) {
       const response = await fetch(`${esploraApi}/tx`, { method: 'POST', body: hex })

@@ -10,8 +10,7 @@
 // to hand a builder, and the builder checks each one on chain.
 import type { Script, Transaction, TxOut } from 'lwk_wasm'
 
-import { fetchTxOutspends, fetchTxStatus } from '@/api/esplora/methods'
-import type { EsploraOutspend } from '@/api/esplora/schemas'
+import type { EsploraOutspend, TxStatus } from '@/api/esplora/schemas'
 import type { PrivateOfferStatus, PrivateUtxo, PrivateUtxoType } from '@/api/indexer/private'
 import {
   ACCEPTANCE_OUTPUT,
@@ -50,17 +49,21 @@ export const SETTLED_DEPTH = 2
 /** Outspends whose every output is spent at least `SETTLED_DEPTH` blocks below the tip. */
 const settledOutspends = new Map<string, EsploraOutspend[]>()
 
+/** The Esplora reads a `chainReader` makes beside `deps`: the app's in `./esploraChain`. */
+export interface ChainFetchers {
+  outspends(txid: string): Promise<EsploraOutspend[]>
+  status(txid: string): Promise<TxStatus>
+}
+
 /**
- * The chain as Esplora serves it. A transaction whose every output is spent at least
- * `SETTLED_DEPTH` blocks below the tip keeps its outspends for the session: a long loan's older
- * steps are read once. The tip is read once per reader.
+ * The chain as Esplora serves it through `fetchers`. A transaction whose every output is spent at
+ * least `SETTLED_DEPTH` blocks below the tip keeps its outspends for the session: a long loan's
+ * older steps are read once. The tip is read once per reader. Free of the app's environment, so
+ * the Node e2e harness walks offers with its own fetchers.
  */
-export function esploraChainReader(
+export function chainReader(
   deps: Pick<PrivateFlowDeps, 'fetchTx' | 'fetchTipHeight'>,
-  fetchers: { outspends: typeof fetchTxOutspends; status: typeof fetchTxStatus } = {
-    outspends: fetchTxOutspends,
-    status: fetchTxStatus,
-  },
+  fetchers: ChainFetchers,
 ): ChainReader {
   let tip: Promise<number> | undefined
   const tipHeight = () => (tip ??= deps.fetchTipHeight())

@@ -18,7 +18,8 @@ For the browser workflow, see the [user guide](./guide.md).
 
 The borrower addresses an offer to an x-only lending public key. The parties derive the secrets
 needed to open the confidential offer and verify its commitments locally. The indexer supplies
-public candidates and transaction data, rather than plaintext loan terms.
+the lender with public candidates and transaction data, rather than plaintext loan terms. The
+borrower does not need it: see [What the borrower reads](#what-the-borrower-reads).
 
 People exchange a lending key as its `lk1…` text: bech32m (BIP350) with the human-readable part
 `lk` over the 32-byte x-only key, 61 characters in lower case, the same on every network. Decoding
@@ -244,10 +245,11 @@ while it runs, and the liquidation uses its result.
 
 ## Verification before action
 
-The browser treats indexer state as discovery data, not authority to spend. The implementation
-has several checks between discovery and signing:
+The browser treats indexer and esplora state as discovery data, not authority to spend. The
+implementation has several checks between discovery and signing:
 
-1. Scan public candidates with the lending key and fetch likely matching creation transactions.
+1. Find the offers: the lender scans public candidates with its lending key and fetches the likely
+   matching creation transactions; the borrower lists the creations its wallet made.
 2. Verify the fetched transaction ID, open the terms, and check signatures, commitments, creation
    layout and role tokens through the Rust/WASM verifier.
 3. Reconstruct the expected pending-offer and lender-token-lock scripts and compare them with
@@ -267,8 +269,32 @@ count a shorter term and a higher APR, and could show a proposal outside the len
 within them. Until esplora reports the creation confirmed, the proposal's term, APR and check
 against the terms are not shown, and it cannot be reviewed.
 
-A dishonest or unavailable indexer can still hide data, delay discovery, or prevent progress.
+A dishonest or unavailable indexer can still hide data from a lender, delay its discovery, or
+prevent its progress. A dishonest or unavailable esplora can do the same to either party.
 Verification protects the transaction path; it does not guarantee availability or fresh UI counts.
+
+## What the borrower reads
+
+The borrower acts on its loans with no indexer: only its wallet and the esplora its wallet already
+uses. The lender's inbox and the lender directory still read the indexer.
+
+- **Finding its offers.** Every creation a borrower made spends its coins and pays output 0, the
+  borrower token, to its own wallet. The app lists the wallet's confirmed transactions that do,
+  recognises its own creations from the transaction alone (the offer's nonce is the borrower's
+  ephemeral key, derived from the wallet's lending key), and opens each through the same verifier
+  as above, from the wallet's own copy of the transaction. Nothing is fetched. A fresh browser finds
+  the same offers again from the seed: the wallet's history is the record, and the browser keeps
+  only each offer's verification result.
+- **Following each offer.** From its creation, the app walks the offer on chain along esplora's
+  outspends, and classifies each spend by the offer's own scripts and role tokens: an acceptance,
+  a cancellation, each installment, the repayment or a liquidation. It counts a spend once the
+  spender is confirmed, as the indexer does, and builds the same view of the offer's outputs that
+  the indexer serves the lender. A spend at least two blocks below the tip is not read again.
+- **Staying current.** The borrower's views refresh on each new chain tip from esplora, polled
+  every 30 seconds, whether or not an indexer reports blocks.
+
+The walk is as untrusted as the indexer: it only decides what to show and which outputs to hand a
+transaction builder, and every builder checks each output on chain before it signs.
 
 ## Directory signatures
 

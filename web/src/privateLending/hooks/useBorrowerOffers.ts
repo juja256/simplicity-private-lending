@@ -7,7 +7,7 @@
 // with the session (`removePrivateSessionQueries`).
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { esploraChainReader } from '@/privateLending/chainWalk'
+import { esploraChainReader } from '@/privateLending/esploraChain'
 import { openedOffersOf } from '@/privateLending/offerCache'
 import { borrowerScanStoreKey, kvBorrowerStore } from '@/privateLending/scanStore'
 import { borrowerOffers } from '@/privateLending/walletOffers'

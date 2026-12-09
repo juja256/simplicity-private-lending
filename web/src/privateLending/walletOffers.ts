@@ -9,14 +9,14 @@
 // from the wallet's history. Each offer's state is then walked on the chain (`./chainWalk`).
 import type { Wollet } from 'lwk_wasm'
 
-import type { PrivateOfferItem, PrivateOfferTerms } from '@/privateLending/hooks/usePrivateOffers'
 import { CREATION_OUTPUT } from '@/simplicity/private-lending/layout'
 import type { LendingKey } from '@/wasm/private-lending/private_lending_wasm'
 
 import { type ChainReader, walkOffer } from './chainWalk'
 import type { PrivateFlowDeps } from './deps'
 import type { OpenedOfferCache } from './offerCache'
-import { compareItems } from './offerView'
+import type { PrivateOfferItem, PrivateOfferTerms } from './offerItem'
+import { compareItems } from './offerOrder'
 import {
   INDETERMINATE_CODES,
   openInRoles,

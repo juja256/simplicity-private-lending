@@ -41,7 +41,9 @@ While a transaction you sent waits for its confirmation, **Confirming** shows un
 The app spends confirmed coins only, so until then a payment, an acceptance or a proposal that
 needs those coins waits. The balance refreshes every minute and when the tab regains focus, and,
 while a transaction you sent waits, as soon as the indexer reports a new block. Your cards refresh
-with it: once the indexer lists your transaction confirmed, its card offers the next action.
+with it: once the chain shows your transaction confirmed, its card offers the next action. As a
+borrower, **My loans** reads your proposals from your wallet and the chain, and refreshes on each
+new block, with or without the indexer.
 
 Once a wallet is connected, the wallet button opens a menu with a **Balance unit** setting:
 **tL-BTC** or **tLsats** (Lsats on Liquid). Both areas write every collateral amount in that unit,
@@ -117,8 +119,8 @@ The borrower app does not list your own key.
    terms; see [Propose](#propose). You may add a private message to the lender; see [Private
    messages](#private-messages).
 4. Select **Lock collateral and send**, check the proposal in the dialog of the same name, and
-   approve signing. Wait for confirmation and indexer discovery. The proposal then appears under
-   **My loans**, waiting for the lender.
+   approve signing. Wait for confirmation. The proposal then appears under **My loans**, waiting
+   for the lender, once your wallet lists the transaction.
 5. Once the lender accepts, select **Receive \<amount>** on the loan, such as "Receive 20,000 TEST".
    Acceptance locks the principal for you; it does not immediately turn it into an ordinary wallet
    balance.
@@ -266,7 +268,7 @@ proposals waiting for a lender.
   taken.
 - A repaid, cancelled or liquidated loan says what became of it in one line, such as "You cancelled
   it. Your 0.085 tL-BTC came back to you."
-- A proposal this browser signed shows as **Your new proposal** until the indexer lists it:
+- A proposal this browser signed shows as **Your new proposal** until your wallet lists it:
   **Not sent**, **Sending** or **Sent**.
 
 A loan with messages also has **Messages (n)**; see [Private messages](#private-messages).
@@ -515,11 +517,11 @@ finish before attempting another action.
 
 | Symptom | What to check |
 | --- | --- |
-| Balances appear but proposals do not | Confirm the network and the wallet's lending key, the lender's key, creation confirmation, and indexer progress. Separate profiles must use the intended distinct wallets. |
+| Balances appear but proposals do not | Confirm the network and the wallet's lending key, the lender's key and the creation's confirmation; as a lender, also the indexer's progress. Separate profiles must use the intended distinct wallets. |
 | A lender is missing from Choose a lender | The lender has not published terms for this pair, or its entry did not verify. The line under Directory counts hidden lenders. |
 | Loading fails or requests are rate-limited | Let the upstream limit recover, then retry the scan. Repeated refreshes can add requests. Check the local indexer/API if running locally. Do not propose again just because a proposal is missing from the list. |
 | Lock collateral and send is disabled | From the directory, paste the lender's key or tick Send to the directory's key anyway. Bring every field within the lender's terms, wait for funding confirmation, and check the number of separate confirmed coins and the most **You lock** says your wallet can lock; with too few coins, select Split coins. Refresh wallet balances after new funding. |
-| A transaction remains processing | Check its transaction ID and allow the indexer to catch up. Keep the saved record until the outcome is known. |
+| A transaction remains processing | Check its transaction ID and wait for its confirmation; as a lender, allow the indexer to catch up. Keep the saved record until the outcome is known. |
 | A proposal fails verification | Do not accept or sign it. A directory match or displayed amount does not override verification failure. |
 | Jade is absent from the device chooser | Check the USB data cable, power, browser support, and whether another app holds the device connection. |
 

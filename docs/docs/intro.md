@@ -49,9 +49,11 @@ contract output, and a role token in your own wallet is what lets you act on the
 [Protocol and privacy](./private-loans/protocol.md) explains the role tokens and every state
 transition.
 
-An indexer watches the chain and lists candidate offers for the app. It only reads public data:
-it cannot open the terms or move funds, and every change still requires a transaction signed by
-you. The app verifies every offer itself before it lets you act on it.
+An indexer watches the chain and lists candidate offers for lenders, and the directory of
+lenders. It only reads public data: it cannot open the terms or move funds, and every change still
+requires a transaction signed by you. A borrower does not need it: the app finds a borrower's
+loans in its own wallet and follows them on chain. The app verifies every offer itself before it
+lets you act on it.
 
 ## Liquidation follows the expiry height, not the price
 

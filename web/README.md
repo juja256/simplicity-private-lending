@@ -141,11 +141,16 @@ are relied on (C2). Needs the wasm module built first.
 ## Private lending e2e on Liquid testnet
 
 ```bash
-pnpm e2e:private [stage...]
+pnpm e2e:private [--borrower-without-indexer] [stage...]
 ```
 
 Runs the private lending flows end to end with two seed wallets, a borrower and a lender, and
 broadcasts real Liquid testnet transactions. It never touches mainnet.
+
+The borrower reads its loans as the app does, from its wallet and the chain; only the lender's
+steps and the `scan` and `directory` stages read the indexer. `--borrower-without-indexer` gives
+the borrower's steps an indexer URL that refuses connections, so any borrower read that still
+went through the indexer fails the run.
 
 ### Setup
 

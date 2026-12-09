@@ -1,7 +1,12 @@
 // Testnet end-to-end run of the private lending flows.
-//   npx pnpm@10.33.0 e2e:private [stage...]
+//   npx pnpm@10.33.0 e2e:private [--borrower-without-indexer] [stage...]
 // Stages run in the order given; with none, every real stage runs (see `web/README.md`). Seed
 // phrases come from `.env.e2e.local` and are never printed.
+//
+// The borrower reads its offers as the app does, from its wallet and the chain, never from the
+// indexer; only the lender's steps and the `scan` and `directory` stages read the indexer. With
+// `--borrower-without-indexer`, the borrower's steps get an indexer URL that refuses connections,
+// so a borrower read that still went through the indexer fails the run.
 //
 // Resuming: every transaction is finalized and saved to `.e2e-private/state.json` (status
 // `built`) BEFORE it is broadcast, then marked `broadcast` and `confirmed`. A re-run
@@ -38,6 +43,7 @@ import {
   WALLET_OVERHEAD_WEIGHT_UNITS,
 } from '@/lwk/weights'
 import { AddressCursor, GAP_LIMIT } from '@/privateLending/addressCursor'
+import type { OfferTracking } from '@/privateLending/candidate'
 import {
   borrowerNftOutpoint as candidateBorrowerNftOutpoint,
   repaymentBorrowerNftOutpoint,
@@ -45,6 +51,7 @@ import {
   unspentUtxo,
   utxoOutpoint,
 } from '@/privateLending/candidate'
+import { type ChainReader, chainReader, walkOffer } from '@/privateLending/chainWalk'
 import { releaseForPayment } from '@/privateLending/collateralFigures'
 import type { PrivateFlowDeps } from '@/privateLending/deps'
 import {
@@ -103,6 +110,7 @@ import {
   syncOffers,
 } from '@/privateLending/scan'
 import { openAndVerifyOffer, PrivateOfferError, type VerifiedOffer } from '@/privateLending/verify'
+import { syncBorrowerOffers, walletCreations } from '@/privateLending/walletOffers'
 import { walletIdentityScript } from '@/providers/wallet/identity'
 import {
   ASSET_AUTH_BURN_MAX_WEIGHT_TO_SATISFY,
@@ -164,8 +172,58 @@ import { flowDeps, initRuntime, type SeedWallet, seedWallet } from './e2e/wallet
 interface Context {
   chain: ReturnType<typeof createChain>
   wallets: Record<Wallet, SeedWallet>
-  /** The indexer API that `scan` and `directory` read. */
+  /** The indexer API that the lender's steps, `scan` and `directory` read. */
   apiUrl: string
+  /**
+   * The indexer API the borrower's steps get: `apiUrl`, or with `--borrower-without-indexer` one
+   * that refuses connections (`REFUSING_API_URL`).
+   */
+  borrowerApiUrl: string
+}
+
+/** An API URL nothing listens on: every request to it fails to connect. */
+const REFUSING_API_URL = 'http://127.0.0.1:1'
+
+/** The chain as `role`'s app walks it: `chainReader` over the run's Esplora. */
+function e2eChainReader(ctx: Context, role: Wallet): ChainReader {
+  return chainReader(flowDeps(ctx.wallets[role], ctx.chain), {
+    outspends: txid => ctx.chain.fetchOutspends(txid),
+    status: txid => ctx.chain.fetchStatus(txid),
+  })
+}
+
+/**
+ * The offer `creationTxid` as `role`'s app tracks it: the lender's candidate from the indexer, the
+ * borrower's offer loaded as the app loads it (from Esplora, with `borrowerApiUrl`, which it must
+ * not read) and walked on the chain (`walkOffer`). Throws while the chain shows the creation
+ * unconfirmed.
+ */
+async function readTracking(
+  ctx: Context,
+  role: Wallet,
+  creationTxid: string,
+): Promise<OfferTracking> {
+  if (role === 'lender') return fetchPrivateCandidate(creationTxid, ctx.apiUrl)
+  const wallet = ctx.wallets.borrower
+  const offer = await loadVerifiedOffer(
+    flowDeps(wallet, ctx.chain),
+    wallet.lendingKey,
+    creationTxid,
+    'borrower',
+    ctx.borrowerApiUrl,
+  )
+  try {
+    const tracking = await walkOffer(offer, e2eChainReader(ctx, 'borrower'))
+    if (tracking === null) throw new Error(`the chain shows ${creationTxid} unconfirmed`)
+    return tracking
+  } finally {
+    offer.opened.free()
+  }
+}
+
+/** Where `role`'s app reads an offer's tracking, for the run's output. */
+function trackingSource(ctx: Context, role: Wallet): string {
+  return role === 'lender' ? `indexer ${ctx.apiUrl}` : 'chain walk'
 }
 
 const NAMES: Wallet[] = ['borrower', 'lender']
@@ -1684,12 +1742,12 @@ interface IndexedLoan {
 }
 
 /**
- * The `create` loan as the app finds it: the unspent active offer of its candidate on the local
- * testnet indexer, and the carries it lists unspent. Polls for up to 5 minutes until the indexer
- * lists the loan output of the records, every confirmed installment as an `installment` UTXO and
- * the records' carries as its unspent `carry` UTXOs, then returns them.
+ * The `create` loan as `role`'s app finds it (`readTracking`): the unspent active offer of its
+ * tracking, and the carries it shows unspent. Polls for up to 5 minutes until the tracking shows
+ * the loan output of the records, every confirmed installment as an `installment` UTXO and the
+ * records' carries as its unspent `carry` UTXOs, then returns them.
  */
-async function indexedLoan(ctx: Context): Promise<IndexedLoan> {
+async function trackedLoan(ctx: Context, role: Wallet): Promise<IndexedLoan> {
   const creationTxid = requireConfirmed('create')
   const expected = recordedLoanOutpoint()
   const confirmed = confirmedInstallments()
@@ -1698,9 +1756,9 @@ async function indexedLoan(ctx: Context): Promise<IndexedLoan> {
   let seen = 'nothing'
   for (let attempt = 0; attempt < 30; attempt += 1) {
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 10_000))
-    let candidate: PrivateCandidateDetails
+    let candidate: OfferTracking
     try {
-      candidate = await fetchPrivateCandidate(creationTxid, ctx.apiUrl)
+      candidate = await readTracking(ctx, role, creationTxid)
     } catch (error) {
       seen = indexerErrorMessage(error) ?? (error instanceof Error ? error.message : String(error))
       continue
@@ -1720,13 +1778,14 @@ async function indexedLoan(ctx: Context): Promise<IndexedLoan> {
       isDeepStrictEqual(listed, installments) &&
       isDeepStrictEqual([...carries].sort(), expectedCarries)
     ) {
-      out(`indexer ${ctx.apiUrl}: ${seen}`)
+      out(`${trackingSource(ctx, role)}: ${seen}`)
       return { loanOutpoint: expected, carries }
     }
   }
   throw new Error(
-    `the indexer at ${ctx.apiUrl} lists ${seen}, not the loan at ${expected} with installments ` +
-      `[${installments.join(', ')}] and carries [${expectedCarries.join(', ')}]: let it catch up`,
+    `the ${trackingSource(ctx, role)} shows ${seen}, not the loan at ${expected} with ` +
+      `installments [${installments.join(', ')}] and carries [${expectedCarries.join(', ')}]: ` +
+      'let it catch up',
   )
 }
 
@@ -2497,7 +2556,7 @@ async function claimFirstInstallment(ctx: Context): Promise<void> {
   let before: bigint | undefined
   if (!getRecord(INSTALLMENT_CLAIM_RECORD)) {
     requireStageNeed(ctx, INSTALLMENT_CLAIM_RECORD)
-    const { loanOutpoint } = await indexedLoan(ctx)
+    const { loanOutpoint } = await trackedLoan(ctx, 'lender')
     const loan = await loadE2eLoan(ctx, offer, 'lender', loanOutpoint)
     const unspent = await indexedUnspentInstallments(ctx)
     if (!unspent.includes(installment)) {
@@ -2555,7 +2614,7 @@ async function repayPartialStage(ctx: Context): Promise<void> {
     let before: bigint | undefined
     if (!getRecord(stage)) {
       requireStageNeed(ctx, stage)
-      const { loanOutpoint, carries } = await indexedLoan(ctx)
+      const { loanOutpoint, carries } = await trackedLoan(ctx, 'borrower')
       const loan = await loadE2eLoan(ctx, offer, 'borrower', loanOutpoint)
       before = confirmedBalance(borrower, TESTNET_ASSETS.principal)
       hex = (await buildSignedInstallment(ctx, offer, loan, carries)).hex
@@ -2583,7 +2642,7 @@ async function repayPartialDryStage(ctx: Context): Promise<void> {
   requireStageNeed(ctx, 'repay-partial-1')
   requireConfirmed('claim-principal')
   const offer = await loadCreatedOffer(ctx, 'borrower')
-  const { loanOutpoint, carries } = await indexedLoan(ctx)
+  const { loanOutpoint, carries } = await trackedLoan(ctx, 'borrower')
   const loan = await loadE2eLoan(ctx, offer, 'borrower', loanOutpoint)
   const { txid } = await buildSignedInstallment(ctx, offer, loan, carries)
   out(`\nrepay-partial-dry: ok (${txid} finalized, not saved or broadcast)`)
@@ -2802,7 +2861,7 @@ async function repayStage(ctx: Context): Promise<void> {
   let before: bigint | undefined
   if (!getRecord('repay')) {
     requireStageNeed(ctx, 'repay')
-    const { loanOutpoint, carries } = await indexedLoan(ctx)
+    const { loanOutpoint, carries } = await trackedLoan(ctx, 'borrower')
     const loan = await loadE2eLoan(ctx, offer, 'borrower', loanOutpoint)
     describeRest(offer, loan)
     before = confirmedBalance(borrower, TESTNET_ASSETS.principal)
@@ -2922,7 +2981,7 @@ async function repayDryStage(ctx: Context): Promise<void> {
   requireStageNeed(ctx, 'repay')
   requireConfirmed('claim-principal')
   const offer = await loadCreatedOffer(ctx, 'borrower')
-  const { loanOutpoint, carries } = await indexedLoan(ctx)
+  const { loanOutpoint, carries } = await trackedLoan(ctx, 'borrower')
   const loan = await loadE2eLoan(ctx, offer, 'borrower', loanOutpoint)
   describeRest(offer, loan)
   const { txid } = await buildSignedRepayment(ctx, offer, loan, carries)
@@ -2952,22 +3011,22 @@ function stopAtBuild(deps: PrivateFlowDeps): PrivateFlowDeps {
 }
 
 /**
- * The `create` offer's candidate on the local testnet indexer once it has indexed the repayment's
- * block: its principal spent by the claim `claimTxid`, and its loan and its carries spent by the
- * repayment `repayTxid`. Polls for up to 5 minutes, as the other stages do.
+ * The `create` offer's tracking as the borrower's app reads it (`readTracking`) once it shows the
+ * repayment's block: its principal spent by the claim `claimTxid`, and its loan and its carries
+ * spent by the repayment `repayTxid`. Polls for up to 5 minutes, as the other stages do.
  */
-async function indexedRepayment(
+async function trackedRepayment(
   ctx: Context,
   creationTxid: string,
   claimTxid: string,
   repayTxid: string,
-): Promise<PrivateCandidateDetails> {
+): Promise<OfferTracking> {
   let seen = 'nothing'
   for (let attempt = 0; attempt < 30; attempt += 1) {
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 10_000))
-    let candidate: PrivateCandidateDetails
+    let candidate: OfferTracking
     try {
-      candidate = await fetchPrivateCandidate(creationTxid, ctx.apiUrl)
+      candidate = await readTracking(ctx, 'borrower', creationTxid)
     } catch (error) {
       seen = indexerErrorMessage(error) ?? (error instanceof Error ? error.message : String(error))
       continue
@@ -2981,13 +3040,13 @@ async function indexedRepayment(
       `the principal spent by [${principal.join(', ')}], the loan ${repaid ? '' : 'not '}spent ` +
       `by the repayment, ${carries} carries spent by it`
     if (isDeepStrictEqual(principal, [claimTxid]) && repaid && carries > 0) {
-      out(`indexer ${ctx.apiUrl}: ${seen}`)
+      out(`${trackingSource(ctx, 'borrower')}: ${seen}`)
       return candidate
     }
   }
   throw new Error(
-    `the indexer at ${ctx.apiUrl} lists ${seen}, not ${creationTxid}'s principal spent by the ` +
-      `claim ${claimTxid} and its loan and carries by the repayment ${repayTxid}: let it catch up`,
+    `the chain walk shows ${seen}, not ${creationTxid}'s principal spent by the claim ` +
+      `${claimTxid} and its loan and carries by the repayment ${repayTxid}: let it catch up`,
   )
 }
 
@@ -3027,15 +3086,16 @@ async function repayHostileDryStage(ctx: Context): Promise<void> {
   )
   const owed = loan.state.remaining
   if (owed === undefined) throw new Error('the borrower cannot read what the loan owed')
-  const honest = await indexedRepayment(ctx, creationTxid, claimTxid, repayTxid)
+  const honest = await trackedRepayment(ctx, creationTxid, claimTxid, repayTxid)
   const principal = honest.utxos.find(utxo => utxo.utxo_type === 'principal')
-  if (principal === undefined) throw new Error(`the indexer lists no principal of ${creationTxid}`)
+  if (principal === undefined)
+    throw new Error(`the chain walk shows no principal of ${creationTxid}`)
 
   /**
    * The candidate as an active loan, its active offer and the carries the repayment swept
    * unspent, with `principals` in its place.
    */
-  const activeWith = (principals: PrivateUtxo[]): PrivateCandidateDetails => ({
+  const activeWith = (principals: PrivateUtxo[]): OfferTracking => ({
     ...honest,
     status: 'active',
     utxos: [
@@ -3052,7 +3112,7 @@ async function repayHostileDryStage(ctx: Context): Promise<void> {
   // the carries the loan held before its repayment, as the wrapped candidate lists them
   const carries = unspentCarries(activeWith([]))
   if (carries.length === 0) {
-    throw new Error(`the indexer at ${ctx.apiUrl} lists no carry as spent by the repayment`)
+    throw new Error('the chain walk shows no carry as spent by the repayment')
   }
   out(`the wrapped candidate's carries: ${carries.join(', ')}`)
 
@@ -3073,7 +3133,7 @@ async function repayHostileDryStage(ctx: Context): Promise<void> {
       () => new Error('the builder returned a PSET despite stopAtBuild'),
       (error: unknown) => error,
     )
-  const repayInputs = (candidate: PrivateCandidateDetails) => {
+  const repayInputs = (candidate: OfferTracking) => {
     if (unspentUtxo(candidate, 'active_offer') === undefined) {
       throw new Error('the wrapped candidate lists no unspent active offer')
     }
@@ -4178,10 +4238,10 @@ function assertScanOffers(
 }
 
 /**
- * One wallet's scan through the proxy: a first sync from an empty store, which must follow the
- * sync recipe, fetch only the transactions of candidates that pass a cheap check, and find
- * exactly the e2e offers; then a re-sync from the stored state, which must start right after the
- * stored height and keep the same offers.
+ * The lender's scan through the proxy: a first sync from an empty store, which must follow the
+ * sync recipe, fetch only the transactions of candidates that pass the view tag, and find exactly
+ * the e2e offers; then a re-sync from the stored state, which must start right after the stored
+ * height and keep the same offers.
  */
 async function scanAs(
   ctx: Context,
@@ -4272,6 +4332,109 @@ async function scanAs(
   )
 }
 
+/** A UTXO of a tracking, as far as a chain indexed to `height` shows it. */
+function utxoAt(utxo: PrivateUtxo, height: number): string {
+  const spent = utxo.spent_at_height !== null && utxo.spent_at_height <= height
+  return (
+    `${utxo.utxo_type} ${utxo.txid}:${utxo.vout} at ${utxo.created_at_height}` +
+    (spent ? ` spent by ${utxo.spent_txid} at ${utxo.spent_at_height}` : '')
+  )
+}
+
+/**
+ * The borrower's scan of its own wallet, as the app's My loans runs it (`walletCreations`,
+ * `syncBorrowerOffers`), with no indexer: a first sync from an empty store must find every e2e
+ * offer verified as borrower and fetch nothing; a re-sync opens nothing again. Each e2e offer then
+ * walks on the chain to what the indexer lists for it, up to the block it indexed. The wallet may
+ * hold older runs' offers too: they must be the borrower's.
+ */
+async function walletScan(
+  ctx: Context,
+  creations: Creation[],
+  lastIndexed: number | null,
+): Promise<void> {
+  const wallet = ctx.wallets.borrower
+  const key = wallet.lendingKey
+  const base = flowDeps(wallet, ctx.chain)
+  let opens = 0
+  const deps: PrivateFlowDeps = {
+    ...base,
+    wasm: {
+      ...wasm,
+      openCreationAsBorrower: (...args: Parameters<typeof wasm.openCreationAsBorrower>) => {
+        opens += 1
+        return wasm.openCreationAsBorrower(...args)
+      },
+    },
+    fetchTx: async txid => {
+      throw new Error(`the borrower's wallet scan fetched ${txid}`)
+    },
+  }
+  out(`borrower (${key.keyText()}), from its wallet`)
+
+  await wallet.sync()
+  const found = walletCreations(wallet.wollet)
+  const store = memoryScanStore()
+  const first = await syncBorrowerOffers(deps, key, found, store)
+  const listed = Object.entries(first.offers)
+  const foreign = listed.filter(([, result]) => result.role !== 'borrower')
+  if (foreign.length > 0) {
+    throw new Error(`the borrower's wallet scan listed ${JSON.stringify(foreign)}`)
+  }
+  for (const creation of creations) {
+    const result = first.offers[creation.txid]
+    if (result?.result !== 'verified') {
+      throw new Error(
+        `the borrower's wallet scan: ${creation.stage} is ${describeResult(result)}, not verified`,
+      )
+    }
+  }
+  const openedFirst = opens
+  out(
+    `  first sync: ${found.length} confirmed transactions pay output 0 to the wallet; ` +
+      `${listed.length} offers (${openedFirst} opened, nothing fetched), the e2e ones verified`,
+  )
+
+  const second = await syncBorrowerOffers(deps, key, found, store)
+  if (!isDeepStrictEqual(second.offers, first.offers) || opens !== openedFirst) {
+    throw new Error(
+      `the borrower's re-sync opened ${opens - openedFirst} offers again and found ` +
+        JSON.stringify(second.offers),
+    )
+  }
+  out('  re-sync: the same offers, none opened again')
+
+  for (const creation of creations) {
+    const walked = await readTracking(ctx, 'borrower', creation.txid)
+    // The indexer is read here by the run, to check the walk, never by the borrower's app.
+    let agrees = 'nothing indexed to compare'
+    if (lastIndexed !== null) {
+      const indexed = await fetchPrivateCandidate(creation.txid, ctx.apiUrl)
+      const shown = (tracking: OfferTracking) =>
+        tracking.utxos
+          .filter(utxo => utxo.created_at_height <= lastIndexed)
+          .map(utxo => utxoAt(utxo, lastIndexed))
+          .sort()
+      if (!isDeepStrictEqual(shown(walked), shown(indexed))) {
+        throw new Error(
+          `${creation.stage}: the chain walk shows ${JSON.stringify(shown(walked))}, the indexer ` +
+            `${JSON.stringify(shown(indexed))} (up to block ${lastIndexed})`,
+        )
+      }
+      if (walked.updated_at_height <= lastIndexed && walked.status !== indexed.status) {
+        throw new Error(
+          `${creation.stage}: the chain walk says ${walked.status}, the indexer ${indexed.status}`,
+        )
+      }
+      agrees = `as the indexer lists it up to block ${lastIndexed}`
+    }
+    out(
+      `    ${creation.stage.padEnd(16)} ${creation.txid} ${walked.status}, ` +
+        `${walked.utxos.length} UTXOs, ${agrees}`,
+    )
+  }
+}
+
 /**
  * A fresh random key, which no offer is addressed to: its scan must find nothing, and fetch the
  * transaction only of candidates that pass a cheap check (one in 256 passes the view tag).
@@ -4308,7 +4471,7 @@ async function strangerScan(
  * transaction, which is addressed to the same keys. The first offer must come out invalid
  * (`creation-tx-mismatch`), never verified, and `loadVerifiedOffer` must refuse it. That result
  * says nothing final about the offer, so the next sync, against the honest indexer, checks it
- * again by txid and must find it verified.
+ * again by txid and must find it verified. Only the lender reads the indexer.
  */
 async function hostileScan(
   ctx: Context,
@@ -4319,7 +4482,7 @@ async function hostileScan(
   const others = [served, ...rest]
   out(`hostile indexer: ${victim.stage}'s candidate comes with ${served.stage}'s transaction`)
   try {
-    for (const name of NAMES) {
+    for (const name of ['lender'] as const) {
       const wallet = ctx.wallets[name]
       const deps = flowDeps(wallet, ctx.chain)
       const store = memoryScanStore()
@@ -4708,8 +4871,9 @@ async function directoryStage(ctx: Context): Promise<void> {
 }
 
 /**
- * Both wallets scan the local indexer (`web/README.md`, "Local testnet indexer") for the e2e
- * offers, and a hostile indexer cannot get an offer verified. Nothing is broadcast.
+ * The lender scans the local indexer (`web/README.md`, "Local testnet indexer") for the e2e
+ * offers, and a hostile indexer cannot get an offer verified; the borrower finds them in its
+ * wallet and walks them on the chain, as the indexer tracks them. Nothing is broadcast.
  */
 async function scanStage(ctx: Context): Promise<void> {
   const creations: Creation[] = SCANNED_CREATIONS.map(stage => {
@@ -4740,7 +4904,8 @@ async function scanStage(ctx: Context): Promise<void> {
 
   const proxy = await startIndexerProxy(ctx.apiUrl)
   try {
-    for (const name of NAMES) await scanAs(ctx, proxy, name, creations, candidates.length)
+    await scanAs(ctx, proxy, 'lender', creations, candidates.length)
+    await walletScan(ctx, creations, lastIndexed)
     await strangerScan(ctx, proxy, candidates.length)
     await hostileScan(ctx, proxy, creations)
     await localFaultScan(ctx)
@@ -4783,8 +4948,19 @@ const DEFAULT_STAGES = Object.keys(STAGES).filter(
   name => !name.endsWith('-dry') && !(ON_REQUEST_STAGES as readonly string[]).includes(name),
 )
 
+/** The run's flags. */
+const FLAGS = ['--borrower-without-indexer'] as const
+
 async function main(): Promise<void> {
-  const requested = process.argv.slice(2)
+  const args = process.argv.slice(2)
+  const flags = args.filter(arg => arg.startsWith('--'))
+  for (const flag of flags) {
+    if (!(FLAGS as readonly string[]).includes(flag)) {
+      throw new Error(`unknown flag "${flag}"; known: ${FLAGS.join(', ')}`)
+    }
+  }
+  const withoutIndexer = flags.includes('--borrower-without-indexer')
+  const requested = args.filter(arg => !arg.startsWith('--'))
   const names = requested.length > 0 ? requested : DEFAULT_STAGES
   for (const name of names) {
     if (!STAGES[name]) {
@@ -4800,6 +4976,15 @@ async function main(): Promise<void> {
       lender: seedWallet(env, env.lenderMnemonic, runAddresses('lender')),
     },
     apiUrl: env.apiUrl,
+    borrowerApiUrl: withoutIndexer ? REFUSING_API_URL : env.apiUrl,
+  }
+  if (withoutIndexer) {
+    const refused = await fetch(`${REFUSING_API_URL}/private/candidates`).then(
+      () => false,
+      () => true,
+    )
+    if (!refused) throw new Error(`${REFUSING_API_URL} answered: pick an address that refuses`)
+    out(`borrower: no indexer (${REFUSING_API_URL} refuses connections)`)
   }
   await ctx.wallets.borrower.sync()
   await ctx.wallets.lender.sync()
