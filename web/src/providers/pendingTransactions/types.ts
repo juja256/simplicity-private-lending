@@ -13,6 +13,7 @@ export type PrivateTxKind =
   | 'private_claim_installments'
   | 'private_claim_repayment'
   | 'private_liquidate_offer'
+  | 'private_split_coins'
 
 /**
  * The term a borrower chose for a creation, saved with it: every broadcast of the creation, a
