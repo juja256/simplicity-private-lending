@@ -4,9 +4,12 @@
 // key a listed name with terms, `?entry-without-terms` one without, and `?unverified` an entry that
 // does not verify. `?blank` opens either form empty, with no proposal to sum up. `?few` shows
 // either form for a wallet with 2 coins, with "Split coins", and `?splitting` while a split
-// confirms; both keep "Lock collateral and send" disabled, as the page does. The hints, the
-// errors, the summary and what everyone else sees come from the page's rules (`proposalHints`,
-// `proposalOfForm`, `summaryFigures`, `outsiderFigures`) on the real wasm, as the page makes them,
+// confirms; both keep "Lock collateral and send" disabled, as the page does. On path 2 without
+// terms, `?rounds-up` proposes 0.00002 USDt for 7 days at 5 %, whose interest rounds up to 5.21 %,
+// and `?rounds-up-far` 0.00001 USDt for 1 day at 5 %, to 36.5 %, with the warning: testnet's 2 TEST
+// and 1 TEST at 3 decimals (battle-test finding F2). The hints, the errors, the summary and what
+// everyone else sees come from the page's rules (`proposalHints`, `proposalOfForm`,
+// `summaryFigures`, `roundedUpApr`, `outsiderFigures`) on the real wasm, as the page makes them,
 // with the collateral typed and written in the Balance unit the wallet menu chose.
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -18,6 +21,7 @@ import {
   outsiderFigures,
   proposalHints,
   proposalOfForm,
+  roundedUpApr,
   summaryFigures,
 } from '@/areas/borrow/proposalForm'
 import { proposeSend } from '@/areas/borrow/proposeSend'
@@ -50,6 +54,12 @@ const TIP = FIXTURE_REVIEW.tipHeight
 const NOW = FIXTURE_DIRECTORY.now
 /** Acme Capital's terms (path 1), and Northwind Bank's, the key's with `?entry` (path 2). */
 const [ACME_TERMS, NORTHWIND_TERMS] = FIXTURE_DIRECTORY.lenders.map(lender => lender.terms)
+/**
+ * Path 2's figures whose interest rounds up to a higher APR (`?rounds-up`, `?rounds-up-far`):
+ * 2,000 and 1,000 base units, as testnet's 2 TEST and 1 TEST, for 7 days and for 1 day at 5 %.
+ */
+const ROUNDS_UP = { principal: '0.00002', days: '7', collateral: 100_000n, aprPercent: '5' }
+const ROUNDS_UP_FAR = { principal: '0.00001', days: '1', collateral: 100_000n, aprPercent: '5' }
 
 /** What the key check shows for `input`, as `useKeyCheck` would, without the wasm. */
 function fixtureKeyView(input: KeyCheckInput): KeyCheckView {
@@ -123,6 +133,7 @@ function useFixtureForm(
           ? null
           : {
               ...summaryFigures(proposal, PAIR, fmt),
+              roundedApr: roundedUpApr(wasm, proposal, fmt),
               repayBy: formatDay(
                 dateAfterBlocks(new Date(NOW), proposalExpiry(TIP, proposal.days) - TIP),
               ),
@@ -225,7 +236,11 @@ function PastedProposal({ wasm }: { wasm: PrivateLendingWasm }) {
     hasProposal,
     fewCoins,
     view: form,
-  } = useFixtureForm(wasm, entry?.hasTerms ? NORTHWIND_TERMS : null, pasted.form)
+  } = useFixtureForm(
+    wasm,
+    entry?.hasTerms ? NORTHWIND_TERMS : null,
+    params.has('rounds-up-far') ? ROUNDS_UP_FAR : params.has('rounds-up') ? ROUNDS_UP : pasted.form,
+  )
 
   return (
     <ProposeView

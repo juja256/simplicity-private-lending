@@ -56,6 +56,11 @@ export interface ProposeSummary {
   interest: string
   collateral: string
   repayBy: string
+  /**
+   * The APR the amounts make, when the interest rounded up makes it read otherwise than the APR
+   * typed (`roundedUpApr`); null when they read the same.
+   */
+  roundedApr: { apr: string; step: string; warning: boolean } | null
 }
 
 export interface ProposeViewProps {
@@ -117,6 +122,28 @@ function Columns({ main, aside }: { main: ReactNode; aside: ReactNode }) {
 /** An amount and its unit, kept on one line. */
 function Amount({ children }: { children: ReactNode }) {
   return <span className='whitespace-nowrap tabular-nums'>{children}</span>
+}
+
+/**
+ * The summary's sentence on the interest. When it rounds up to a higher APR than the one typed,
+ * it says which, in the warning box when that is 1.5 times the APR typed or more.
+ */
+function InterestSentence({ summary }: { summary: ProposeSummary }) {
+  const rounded = summary.roundedApr
+  if (rounded === null) {
+    return (
+      <>
+        That&apos;s <Amount>{summary.interest}</Amount> of interest.
+      </>
+    )
+  }
+  return (
+    <>
+      That&apos;s <Amount>{summary.interest}</Amount> of interest:{' '}
+      <span className='whitespace-nowrap'>{rounded.apr}</span> a year, because interest rounds up to{' '}
+      <Amount>{rounded.step}</Amount>.
+    </>
+  )
 }
 
 /** Path 2's key: the one the borrower came with, and what the directory says of it, if anything. */
@@ -363,10 +390,21 @@ export default function ProposeView({
                     You repay <Amount>{summary.repayment}</Amount> by{' '}
                     <span className='whitespace-nowrap'>{summary.repayBy}</span>.
                   </p>
+                  {summary.roundedApr?.warning === true && (
+                    <Notice>
+                      <p>
+                        <InterestSentence summary={summary} />
+                      </p>
+                    </Notice>
+                  )}
                   <p className='text-ink-body'>
-                    That&apos;s <Amount>{summary.interest}</Amount> of interest. Pay it in
-                    installments or all at once; each installment gives back its share of your{' '}
-                    <Amount>{summary.collateral}</Amount>. If you haven&apos;t repaid by then,{' '}
+                    {summary.roundedApr?.warning !== true && (
+                      <>
+                        <InterestSentence summary={summary} />{' '}
+                      </>
+                    )}
+                    Pay it in installments or all at once; each installment gives back its share of
+                    your <Amount>{summary.collateral}</Amount>. If you haven&apos;t repaid by then,{' '}
                     {name} keeps what&apos;s left of it.
                   </p>
                 </>

@@ -28,6 +28,7 @@ import {
   outsiderFigures,
   proposalHints,
   proposalOfForm,
+  roundedUpApr,
   summaryFigures,
 } from './proposalForm'
 import { type OpenedEntry, type ProposeEntry, proposeEntry } from './proposeEntry'
@@ -196,7 +197,11 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
         summary={
           proposal === null || repayBy === null
             ? null
-            : { ...summaryFigures(proposal, PAIR, fmt), repayBy: formatDay(repayBy) }
+            : {
+                ...summaryFigures(proposal, PAIR, fmt),
+                roundedApr: roundedUpApr(wasm, proposal, fmt),
+                repayBy: formatDay(repayBy),
+              }
         }
         outsider={outsiderFigures(proposal, state, PAIR, fmt)}
         coinNotice={coinNotice}

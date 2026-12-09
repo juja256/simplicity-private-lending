@@ -28,6 +28,7 @@ import {
   type ProposalFormState,
   proposalHints,
   proposalOfForm,
+  roundedUpApr,
   summaryFigures,
   switchCollateralUnit,
   timeAgo,
@@ -722,5 +723,71 @@ describe('switchCollateralUnit', () => {
     expect(edit(refusedTwice, 'principal', '3950').form.collateral).toBe('7900000')
     const blank = switchCollateralUnit(edit(opened(SATS), 'collateral', ''), LBTC)
     expect(edit(blank, 'principal', '3950').form.collateral).toBe('0.079')
+  })
+})
+
+// Battle-test finding F2: interest rounds up to the principal's smallest unit, so the amounts can
+// make a higher APR than the one typed, and every screen after sending shows that one. Testnet's
+// TEST counts 3 decimals: its smallest unit is 0.001 TEST.
+describe('roundedUpApr', () => {
+  const TEST_3: TermsPair = {
+    principal: { id: 'a0'.repeat(32), decimals: 3, symbol: 'TEST' },
+    collateral: PAIR_INFO.collateral,
+  }
+  const FMT_3: AmountFormat = {
+    ...FMT,
+    principal: units => `${formatPrincipalUnits(units, 3)} TEST`,
+  }
+  /** `principal` base units over `days` at `aprBps`, repaid as the form repays it. */
+  const at = (principal: bigint, days: number, aprBps: number) => ({
+    principal,
+    days,
+    aprBps,
+    repayment: repaymentAt(wasm, principal, aprBps, days),
+  })
+
+  it('names the APR of 2 TEST for 7 days at 5 %: 5.21 %, the interest rounded up', () => {
+    const proposal = at(2_000n, 7, 500)
+    expect(summaryFigures({ ...proposal, collateral: 1n }, TEST_3, FMT_3).interest).toBe(
+      '0.002 TEST',
+    )
+    expect(roundedUpApr(wasm, proposal, FMT_3)).toEqual({
+      apr: '5.21 %',
+      step: '0.001 TEST',
+      warning: false,
+    })
+  })
+
+  it('warns at 36.5 % for 1 TEST for 1 day at 5 %, as the form makes it', () => {
+    const form = { principal: '1', days: '1', collateral: '0.001', aprPercent: '5' }
+    const { proposal } = proposalOfForm(wasm, null, TEST_3, typedIn(form), FMT_3)
+    expect(proposal?.repayment).toBe(1_001n)
+    expect(proposal && roundedUpApr(wasm, proposal, FMT_3)).toEqual({
+      apr: '36.5 %',
+      step: '0.001 TEST',
+      warning: true,
+    })
+  })
+
+  it('says nothing when the amounts make the APR typed', () => {
+    // 4.93150… TEST of interest rounds up to 4.932 TEST, still 6 % a year.
+    expect(roundedUpApr(wasm, at(1_000_000n, 30, 600), FMT_3)).toBeNull()
+    // The canvas's 5,000 USDt for 90 days at 7 %, at 8 decimals.
+    expect(roundedUpApr(wasm, at(500_000_000_000n, 90, 700), FMT)).toBeNull()
+    expect(roundedUpApr(wasm, at(1_000n, 7, 0), FMT_3)).toBeNull()
+  })
+
+  it('warns from 1.5 times the APR typed', () => {
+    // 1 TEST for 4 days: 0.001 TEST of interest is 9.12 % a year, 1.5 times 6.08 %.
+    expect(roundedUpApr(wasm, at(1_000n, 4, 608), FMT_3)).toEqual({
+      apr: '9.12 %',
+      step: '0.001 TEST',
+      warning: true,
+    })
+    expect(roundedUpApr(wasm, at(1_000n, 4, 609), FMT_3)).toEqual({
+      apr: '9.12 %',
+      step: '0.001 TEST',
+      warning: false,
+    })
   })
 })

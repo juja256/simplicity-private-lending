@@ -9,6 +9,7 @@ import type { AmountFormat } from '@/areas/amountFormat'
 import type { CollateralInput } from '@/areas/collateralInput'
 import type { PairAsset } from '@/constants/resolve-network-config'
 import {
+  BLOCKS_PER_DAY,
   formatAprBps,
   MAX_TERM_DAYS,
   type PairTermsInput,
@@ -415,6 +416,31 @@ export function summaryFigures(
     interest: coins(proposal.repayment - proposal.principal),
     collateral: fmt.collateral(proposal.collateral),
   }
+}
+
+/**
+ * The APR the proposal's amounts make, when it reads otherwise than the APR typed: the interest
+ * rounds up to the principal's smallest unit (`step`), so the amounts can make a higher rate, and
+ * every screen after sending shows that one. It is counted as the borrower's cards and the
+ * lender's Proposals and Review count it, `aprBps` over the term's blocks, rounded down, and both
+ * are written by `formatAprBps`. `warning`: it is at least 1.5 times the APR typed. Null when the
+ * two read the same, or the rate cannot be counted.
+ */
+export function roundedUpApr(
+  wasm: Pick<PrivateLendingWasm, 'aprBps'>,
+  proposal: Pick<ProposalAmounts, 'principal' | 'repayment' | 'days' | 'aprBps'>,
+  fmt: Pick<AmountFormat, 'principal'>,
+): { apr: string; step: string; warning: boolean } | null {
+  let made: bigint
+  try {
+    made = wasm.aprBps(proposal.principal, proposal.repayment, proposal.days * BLOCKS_PER_DAY)
+  } catch {
+    // A `bad-input` error of a display rule: the summary leaves the rate out.
+    return null
+  }
+  const apr = formatAprBps(Number(made))
+  if (apr === formatAprBps(proposal.aprBps)) return null
+  return { apr, step: fmt.principal(1n), warning: 2n * made >= 3n * BigInt(proposal.aprBps) }
 }
 
 /**
