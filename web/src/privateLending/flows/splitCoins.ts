@@ -83,7 +83,7 @@ export async function buildSplitCoins(
   // Taken after the fetch, so that a failed one hands out no address.
   const addresses = deps.addresses.nextChange(deps.wollet, SPLIT_SMALL_COINS + 1)
   if (!addresses.every(address => address.isBlinded())) {
-    throw new Error('The split needs confidential addresses of your wallet')
+    throw new Error('The split needs confidential addresses of your wallet.')
   }
   const smallCoinAddresses = addresses.slice(0, SPLIT_SMALL_COINS)
   const changeAddress = addresses[SPLIT_SMALL_COINS]

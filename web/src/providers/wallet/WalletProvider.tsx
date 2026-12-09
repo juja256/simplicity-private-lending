@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Address,
   AssetId,
+  type AssetIds,
   type Pset,
   Registry,
   type Transaction,
@@ -37,7 +38,7 @@ import { useLwk } from '@/providers/lwk/useLwk'
 import { ErrorHandler } from '@/utils/errorHandler'
 import type { LendingKey } from '@/wasm/private-lending/private_lending_wasm'
 
-import { registryAssetsToFetch } from './assetRegistry'
+import { assetIdsFromValues, keepFetchedRegistry, registryAssetsToFetch } from './assetRegistry'
 import { walletIdentityScript } from './identity'
 import {
   type CachePolicy,
@@ -57,6 +58,20 @@ const APP_ASSET_IDS = [
 ]
 const BALANCE_POLL_INTERVAL_MS = 60_000
 const MIN_SYNC_GAP_MS = 15_000
+
+/** Whether `registry` has the metadata of `assetId`, a hex id. */
+function registryHas(registry: Registry) {
+  return (assetId: string): boolean => {
+    const asset = new AssetId(assetId)
+    try {
+      const data = registry.get(asset)
+      data?.free()
+      return data !== undefined
+    } finally {
+      asset.free()
+    }
+  }
+}
 
 /** The wallet state's balances, from what a scan or a broadcast left in the wallet. */
 function balanceFields({
@@ -90,7 +105,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   // Invalidates stale connect() attempts and prevents duplicate disconnect handling.
   const connectionChangeCounterRef = useRef(0)
   // Registry metadata cache for signPset, keyed by the app assets it was fetched for
-  // (`registryAssetsToFetch`), '' for LWK's built-in registry.
+  // (`registryAssetsToFetch`), '' for LWK's built-in registry. A fetched registry that missed one of
+  // them is not kept, so the next signing asks again.
   const registryRef = useRef<{ key: string; registry: Registry } | null>(null)
   // Throttle state shared by the poll, the focus/visibility handlers and manual syncs.
   const lastSyncAtRef = useRef(0)
@@ -529,50 +545,55 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
    * Embed ELIP-0100 asset metadata (contract + issuance prevout) into the PSET, for the app's
    * assets the signer shows. LWK's built-in registry serves, with no request, unless an app asset
    * the wallet owns needs the registry (`registryAssetsToFetch`, such as TEST for Jade on testnet).
-   * Then a registry is fetched for the wallet's assets and kept until that list changes: LWK takes
-   * only the wallet's whole list, whose NFTs and carries the registry answers 404, so it is asked
-   * once per session rather than at every signing.
+   * Then a registry is fetched for the wallet's assets: LWK takes only the wallet's whole list,
+   * whose NFTs and carries the registry answers 404. It is kept until that list changes if it has
+   * every asset it was fetched for (`keepFetchedRegistry`), so it is asked once per session; after
+   * a failed request it serves this signing only, and the next signing asks again.
    */
   const withAssetContracts = useCallback(
     async (pset: Pset, session: WalletSession): Promise<Pset> => {
+      const keepRegistry = (kept: { key: string; registry: Registry } | null) => {
+        registryRef.current?.registry.free()
+        registryRef.current = kept
+      }
+      let owned: AssetIds | undefined
+      let builtIn: Registry | undefined
+      let keptBuiltIn = false
       try {
-        const owned = session.wollet.assetsOwned()
-        const builtIn = Registry.defaultHardcodedForNetwork(lwkNetwork)
-        let keptBuiltIn = false
+        owned = session.wollet.assetsOwned()
+        builtIn = Registry.defaultHardcodedForNetwork(lwkNetwork)
+        const toFetch = registryAssetsToFetch({
+          signerType: session.signerType,
+          appAssets: APP_ASSET_IDS,
+          owned: assetIdsFromValues(owned.values()),
+          isBuiltIn: registryHas(builtIn),
+        })
+        const key = toFetch.join(',')
+        if (registryRef.current?.key === key) return registryRef.current.registry.addContracts(pset)
+        if (toFetch.length === 0) {
+          keepRegistry({ key, registry: builtIn })
+          keptBuiltIn = true
+          return builtIn.addContracts(pset)
+        }
+        const fetched = await Registry.defaultForNetwork(lwkNetwork, owned)
+        let keptFetched = false
         try {
-          // `values()` serializes the set: the ids as hex strings.
-          const ownedIds = (owned.values() as unknown[]).filter(
-            (id): id is string => typeof id === 'string',
-          )
-          const isBuiltIn = (assetId: string) => {
-            const asset = new AssetId(assetId)
-            const data = builtIn.get(asset)
-            asset.free()
-            data?.free()
-            return data !== undefined
+          if (keepFetchedRegistry({ toFetch, has: registryHas(fetched) })) {
+            keepRegistry({ key, registry: fetched })
+            keptFetched = true
+          } else {
+            keepRegistry(null)
           }
-          const toFetch = registryAssetsToFetch({
-            signerType: session.signerType,
-            appAssets: APP_ASSET_IDS,
-            owned: ownedIds,
-            isBuiltIn,
-          })
-          const key = toFetch.join(',')
-          if (registryRef.current?.key !== key) {
-            const registry =
-              toFetch.length === 0 ? builtIn : await Registry.defaultForNetwork(lwkNetwork, owned)
-            keptBuiltIn = registry === builtIn
-            registryRef.current?.registry.free()
-            registryRef.current = { key, registry }
-          }
-          return registryRef.current.registry.addContracts(pset)
+          return fetched.addContracts(pset)
         } finally {
-          if (!keptBuiltIn) builtIn.free()
-          owned.free()
+          if (!keptFetched) fetched.free()
         }
       } catch (error) {
         console.warn('Signing without asset metadata (registry unavailable):', error)
         return pset
+      } finally {
+        if (!keptBuiltIn) builtIn?.free()
+        owned?.free()
       }
     },
     [lwkNetwork],
