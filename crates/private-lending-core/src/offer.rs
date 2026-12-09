@@ -326,6 +326,25 @@ pub(crate) fn open_as_lender(
     open(found, lender.x_only_public_key(), secrets)
 }
 
+/// Whether `borrower` created the offer `found`: output 3's nonce is the borrower's ephemeral
+/// public key for this creation transaction. A cheap check from the transaction alone, before
+/// opening, for a borrower that finds its offers among its wallet's transactions.
+pub fn is_own_offer(borrower: &LendingKey, found: &FoundOffer) -> bool {
+    let ephemeral_pk =
+        PublicKey::from_secret_key(SECP256K1, &borrower_ephemeral_key(borrower, found));
+    found.offer.nonce == Nonce::Confidential(ephemeral_pk)
+}
+
+/// The ephemeral key `borrower` would have given the offer `found`.
+fn borrower_ephemeral_key(borrower: &LendingKey, found: &FoundOffer) -> SecretKey {
+    ephemeral_key(
+        borrower,
+        &found.first_input,
+        found.borrower_nft,
+        found.lender_nft,
+    )
+}
+
 /// Opens `found` with the borrower's key: the offer's ephemeral key and the lender's key,
 /// decrypted from the marker, give the shared secret. Both depend on the first input and the
 /// NFTs that `found` read from the creation transaction.
@@ -338,16 +357,10 @@ pub(crate) fn open_as_borrower(
     borrower: &LendingKey,
     found: &FoundOffer,
 ) -> Result<OpenedOffer, OpenError> {
-    let ephemeral_sk = ephemeral_key(
-        borrower,
-        &found.first_input,
-        found.borrower_nft,
-        found.lender_nft,
-    );
-    let ephemeral_pk = PublicKey::from_secret_key(SECP256K1, &ephemeral_sk);
-    if found.offer.nonce != Nonce::Confidential(ephemeral_pk) {
+    if !is_own_offer(borrower, found) {
         return Err(OpenError::NotMine);
     }
+    let ephemeral_sk = borrower_ephemeral_key(borrower, found);
     let lender = found
         .marker
         .decrypt_lender_key(
@@ -567,6 +580,20 @@ mod tests {
             borrower_nft: new.signed_terms.terms.borrower_nft,
             lender_nft: new.signed_terms.terms.lender_nft,
         }
+    }
+
+    /// The cheap check agrees with opening: true for the offer's borrower, who opens it, and false
+    /// for another key, which `open_as_borrower` refuses as not its own.
+    #[test]
+    fn is_own_offer_agrees_with_opening() {
+        let new = sample_offer();
+        let found = found(&new, blinded_offer_output(&new));
+        let stranger = LendingKey::from_master_blinding_key(&[9; 32]);
+
+        assert!(is_own_offer(&BORROWER, &found));
+        assert!(open_as_borrower(&BORROWER, &found).is_ok());
+        assert!(!is_own_offer(&stranger, &found));
+        assert_eq!(open_as_borrower(&stranger, &found), Err(OpenError::NotMine));
     }
 
     /// An output of the offer's collateral nonce and terms whose commitments and range proof hold

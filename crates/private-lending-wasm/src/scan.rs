@@ -3,7 +3,7 @@
 use elements::AssetId;
 use elements::OutPoint;
 use elements::secp256k1_zkp::{PublicKey, SECP256K1};
-use private_lending_core::{OfferSecrets, ephemeral_key};
+use private_lending_core::{OfferSecrets, ephemeral_key, find_offer, is_own_offer};
 use wasm_bindgen::prelude::*;
 
 use crate::error::{bad_input, decode_hex_array};
@@ -56,6 +56,18 @@ pub fn is_own_candidate(
     Ok(ephemeral.public_key(SECP256K1) == nonce)
 }
 
+/// Whether the creation transaction `creation_tx_hex` is one of `borrower`'s offers, read from
+/// the transaction alone: it carries a private lending marker, and its offer's nonce is the
+/// borrower's ephemeral key for it. False for any other transaction; the offer is not opened or
+/// checked (`openCreationAsBorrower` does both). `bad-input` for hex that is not a transaction.
+#[wasm_bindgen(js_name = isOwnCreation)]
+pub fn is_own_creation(borrower: &LendingKey, creation_tx_hex: &str) -> Result<bool, String> {
+    let tx = crate::open::parse_tx(creation_tx_hex)?;
+
+    Ok(find_offer(&tx, crate::program_id())
+        .is_some_and(|found| is_own_offer(borrower.inner(), &found)))
+}
+
 /// The program id of private lending offers: the first 4 bytes of the SHA-256 of the program
 /// source, 8 hex characters. It is the first field of the marker.
 #[wasm_bindgen(js_name = privateLendingProgramId)]
@@ -69,7 +81,6 @@ mod tests {
     use elements::encode::deserialize;
     use lending_contracts::programs::private_lending::PrivateLendingOffer;
     use lending_contracts::programs::program::SimplexProgram;
-    use private_lending_core::find_offer;
 
     fn fixture() -> serde_json::Value {
         let path = concat!(
@@ -107,6 +118,33 @@ mod tests {
         assert!(
             !is_own_candidate(&other, &first_input, &borrower_nft, &lender_nft, &nonce).unwrap()
         );
+    }
+
+    /// The borrower recognises its own creation from the transaction alone: the fixture's
+    /// creation for its borrower, nothing for the lender or another key, and nothing for a
+    /// transaction without a marker.
+    #[test]
+    fn own_creation_is_recognised_from_the_transaction() {
+        let fixture = fixture();
+        let creation = fixture["creation_tx"].as_str().unwrap();
+        let acceptance = fixture["loan"]["acceptance_tx"].as_str().unwrap();
+        let borrower = key_of(&fixture, "borrower_master_blinding_key");
+        let lender = key_of(&fixture, "lender_master_blinding_key");
+        let other =
+            LendingKey::from_master_blinding_key(&crate::error::encode_hex(&[3; 32])).unwrap();
+
+        assert!(is_own_creation(&borrower, creation).unwrap());
+        assert!(!is_own_creation(&lender, creation).unwrap());
+        assert!(!is_own_creation(&other, creation).unwrap());
+        assert!(!is_own_creation(&borrower, acceptance).unwrap());
+    }
+
+    #[test]
+    fn malformed_hex_is_bad_input() {
+        let borrower = key_of(&fixture(), "borrower_master_blinding_key");
+
+        let error = is_own_creation(&borrower, "zz").unwrap_err();
+        assert!(error.starts_with("bad-input:"), "{error}");
     }
 
     #[test]

@@ -58,7 +58,7 @@ pub use message::{
     MAX_CREATION_MESSAGE_BYTES, MAX_SIGNED_MESSAGE_BYTES, MESSAGE_ROOM, Message, MessageError,
     MessageKind, MessagePhase, SignedMessage,
 };
-pub use offer::{NewOffer, OfferError, OfferPinned, OpenError, OpenedOffer};
+pub use offer::{NewOffer, OfferError, OfferPinned, OpenError, OpenedOffer, is_own_offer};
 pub use pinned::PinnedOutput;
 pub use release::{
     BlinderTree, CARRY_SUPPLY, LEAF_IV, MAX_COLLATERAL, MAX_REPAYMENT, MAX_STEPS, NODE_IV,
