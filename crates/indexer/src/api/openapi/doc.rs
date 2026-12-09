@@ -4,8 +4,8 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
 use crate::api::directory::dto::{
-    DeleteDirectoryEntry, DirectoryChallenge, DirectoryEntry, DirectoryList, LenderTermsDto,
-    PairTermsDto, PutDirectoryEntry,
+    DeleteDirectoryEntry, DirectoryChallenge, DirectoryEntry, DirectoryList, DirectoryLookup,
+    LenderTermsDto, PairTermsDto, PutDirectoryEntry,
 };
 use crate::api::directory::handlers as directory_handlers;
 use crate::api::events::handlers as event_handlers;
@@ -37,6 +37,7 @@ use super::schemas::{ErrorBody, ErrorResponse};
         directory_handlers::issue_challenge,
         directory_handlers::list_entries,
         directory_handlers::get_entry,
+        directory_handlers::lookup_entry,
         directory_handlers::put_entry,
         directory_handlers::delete_entry,
         event_handlers::subscribe_events,
@@ -50,6 +51,7 @@ use super::schemas::{ErrorBody, ErrorResponse};
         DirectoryChallenge,
         DirectoryEntry,
         DirectoryList,
+        DirectoryLookup,
         LenderTermsDto,
         PairTermsDto,
         PutDirectoryEntry,
@@ -95,13 +97,14 @@ mod tests {
         assert!(paths.contains_key("/private/candidates/{creation_txid}/tx"));
         assert!(paths.contains_key("/private/directory"));
         assert!(paths.contains_key("/private/directory/{pubkey}"));
+        assert!(paths.contains_key("/private/directory/lookup/{pubkey}"));
         assert!(paths.contains_key("/private/directory/challenges"));
         assert!(paths.contains_key("/health"));
         assert!(paths.contains_key("/ready"));
         assert!(paths.contains_key("/events"));
         assert_eq!(
             paths.len(),
-            9,
+            10,
             "only the private, event and health paths are listed"
         );
     }

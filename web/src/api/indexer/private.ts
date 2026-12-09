@@ -275,6 +275,22 @@ export async function fetchDirectoryEntry(
   })
 }
 
+const directoryLookupSchema = zod.object({ entry: directoryEntrySchema.nullable() })
+
+/**
+ * One directory entry, with or without terms, or null if the key has none: `200` either way
+ * (`/private/directory/lookup/{pubkey}`). An indexer older than this route answers `404`.
+ */
+export async function fetchDirectoryLookup(
+  pubkey: string,
+  baseUrl: string,
+  options: RequestParams = {},
+): Promise<DirectoryEntry | null> {
+  const url = buildUrl(baseUrl, `/private/directory/lookup/${encodeURIComponent(pubkey)}`)
+  const { entry } = await requestJson(url, directoryLookupSchema, { signal: options.signal })
+  return entry
+}
+
 /** A single-use challenge for one directory write, valid for 300 seconds. */
 export async function requestDirectoryChallenge(baseUrl: string): Promise<DirectoryChallenge> {
   return postJson(

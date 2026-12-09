@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Address,
+  AssetId,
   type Pset,
   Registry,
   type Transaction,
@@ -36,6 +37,7 @@ import { useLwk } from '@/providers/lwk/useLwk'
 import { ErrorHandler } from '@/utils/errorHandler'
 import type { LendingKey } from '@/wasm/private-lending/private_lending_wasm'
 
+import { registryAssetsToFetch } from './assetRegistry'
 import { walletIdentityScript } from './identity'
 import {
   type CachePolicy,
@@ -87,7 +89,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const pendingBroadcastsRef = useRef<Map<string, Transaction>>(new Map())
   // Invalidates stale connect() attempts and prevents duplicate disconnect handling.
   const connectionChangeCounterRef = useRef(0)
-  // Registry metadata cache for signPset, keyed by the owned-asset set that seeded it.
+  // Registry metadata cache for signPset, keyed by the app assets it was fetched for
+  // (`registryAssetsToFetch`), '' for LWK's built-in registry.
   const registryRef = useRef<{ key: string; registry: Registry } | null>(null)
   // Throttle state shared by the poll, the focus/visibility handlers and manual syncs.
   const lastSyncAtRef = useRef(0)
@@ -523,20 +526,50 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   /**
-   * Embed ELIP-0100 asset metadata (contract + issuance prevout) into the PSET
-   * for every registry-registered asset the wallet owns.
+   * Embed ELIP-0100 asset metadata (contract + issuance prevout) into the PSET, for the app's
+   * assets the signer shows. LWK's built-in registry serves, with no request, unless an app asset
+   * the wallet owns needs the registry (`registryAssetsToFetch`, such as TEST for Jade on testnet).
+   * Then a registry is fetched for the wallet's assets and kept until that list changes: LWK takes
+   * only the wallet's whole list, whose NFTs and carries the registry answers 404, so it is asked
+   * once per session rather than at every signing.
    */
   const withAssetContracts = useCallback(
-    async (pset: Pset, wollet: Wollet): Promise<Pset> => {
+    async (pset: Pset, session: WalletSession): Promise<Pset> => {
       try {
-        const owned = wollet.assetsOwned()
-        const key = owned.toString()
-        if (registryRef.current?.key !== key) {
-          const registry = await Registry.defaultForNetwork(lwkNetwork, owned)
-          registryRef.current?.registry.free()
-          registryRef.current = { key, registry }
+        const owned = session.wollet.assetsOwned()
+        const builtIn = Registry.defaultHardcodedForNetwork(lwkNetwork)
+        let keptBuiltIn = false
+        try {
+          // `values()` serializes the set: the ids as hex strings.
+          const ownedIds = (owned.values() as unknown[]).filter(
+            (id): id is string => typeof id === 'string',
+          )
+          const isBuiltIn = (assetId: string) => {
+            const asset = new AssetId(assetId)
+            const data = builtIn.get(asset)
+            asset.free()
+            data?.free()
+            return data !== undefined
+          }
+          const toFetch = registryAssetsToFetch({
+            signerType: session.signerType,
+            appAssets: APP_ASSET_IDS,
+            owned: ownedIds,
+            isBuiltIn,
+          })
+          const key = toFetch.join(',')
+          if (registryRef.current?.key !== key) {
+            const registry =
+              toFetch.length === 0 ? builtIn : await Registry.defaultForNetwork(lwkNetwork, owned)
+            keptBuiltIn = registry === builtIn
+            registryRef.current?.registry.free()
+            registryRef.current = { key, registry }
+          }
+          return registryRef.current.registry.addContracts(pset)
+        } finally {
+          if (!keptBuiltIn) builtIn.free()
+          owned.free()
         }
-        return registryRef.current.registry.addContracts(pset)
       } catch (error) {
         console.warn('Signing without asset metadata (registry unavailable):', error)
         return pset
@@ -550,9 +583,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const session = sessionRef.current
       if (!session) throw new Error('WalletProvider: not connected')
 
-      const request = await session.connector.signPset(
-        await withAssetContracts(pset, session.wollet),
-      )
+      const request = await session.connector.signPset(await withAssetContracts(pset, session))
       if (!request.id) return request.result
 
       pendingCancelRef.current = request.cancel ?? null

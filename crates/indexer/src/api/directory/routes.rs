@@ -17,6 +17,10 @@ pub fn routes() -> Router<Arc<AppState>> {
             post(handlers::issue_challenge),
         )
         .route(
+            "/private/directory/lookup/{pubkey}",
+            get(handlers::lookup_entry),
+        )
+        .route(
             "/private/directory/{pubkey}",
             get(handlers::get_entry)
                 .put(handlers::put_entry)

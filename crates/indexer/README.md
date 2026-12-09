@@ -306,6 +306,7 @@ The directory is a public list of x-only lending keys with display names and the
 | `POST` | `/private/directory/challenges` | Issues a challenge: `{ challenge, expires_at }`. |
 | `GET` | `/private/directory` | Entries with terms, ordered by `(display_name, pubkey)`. `limit` (default 50, max 100; a larger value returns `400`), `offset` (default 0). Returns `{ items, total, limit, offset }`, where `total` counts entries with terms. |
 | `GET` | `/private/directory/{pubkey}` | One entry, with or without terms, or `404`. |
+| `GET` | `/private/directory/lookup/{pubkey}` | The same entry as `{ entry }`, or `{ entry: null }` when the key has none: `200` either way (`400` for a malformed key). The app reads the wallet's own entry here, so a lender without one makes no request that answers `404`. |
 | `PUT` | `/private/directory/{pubkey}` | Creates or replaces the entry's name and terms. Body: `{ display_name, challenge, terms, signature }`; `terms` is required. Returns the entry. |
 | `DELETE` | `/private/directory/{pubkey}` | Removes the entry. Body: `{ challenge, signature }`. Returns `204`, or `404` if there is no entry. |
 

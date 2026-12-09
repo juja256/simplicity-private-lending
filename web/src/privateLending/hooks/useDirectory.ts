@@ -11,11 +11,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 
-import { ApiError } from '@/api/errors'
 import {
   type DirectoryEntry,
   fetchDirectory,
   fetchDirectoryEntry,
+  fetchDirectoryLookup,
   indexerErrorMessage,
 } from '@/api/indexer/private'
 import { privateDirectoryQueryKeys } from '@/api/indexer/queryKeys'
@@ -26,6 +26,7 @@ import {
   removeFromDirectory,
 } from '@/privateLending/directory'
 import type { LenderTermsInput } from '@/privateLending/lenderTerms'
+import { readOwnEntry } from '@/privateLending/ownEntry'
 import { getPrivateLendingWasm } from '@/privateLending/wasm'
 import { useWallet } from '@/providers/wallet/useWallet'
 import { normalizeHex } from '@/utils/hex'
@@ -52,7 +53,7 @@ export interface VerifiedLender {
   terms: LenderTermsInput
 }
 
-/** The wallet's own entry, read by its key: both null when the indexer has none (a `404`). */
+/** The wallet's own entry, read by its key: both null when the indexer has none. */
 export interface OwnEntry {
   entry: DirectoryEntry | null
   check: EntryCheck | null
@@ -85,15 +86,13 @@ async function fetchCheckedDirectory(signal: AbortSignal): Promise<CheckedEntry[
   return entries.map(entry => ({ entry, check: checkDirectoryEntry(wasm, entry) }))
 }
 
-/** The entry of `pubkey` with its check, or `NO_OWN_ENTRY` when the indexer answers `404`. */
+/** The entry of `pubkey` with its check, or `NO_OWN_ENTRY` when the indexer has none. */
 async function fetchCheckedEntry(pubkey: string, signal: AbortSignal): Promise<OwnEntry> {
-  const [entry, wasm] = await Promise.all([
-    fetchDirectoryEntry(pubkey, PRIVATE_API_BASE_URL, { signal }).catch((error: unknown) => {
-      if (error instanceof ApiError && error.status === 404) return null
-      throw error
-    }),
-    getPrivateLendingWasm(),
-  ])
+  const reads = {
+    lookup: (key: string) => fetchDirectoryLookup(key, PRIVATE_API_BASE_URL, { signal }),
+    byKey: (key: string) => fetchDirectoryEntry(key, PRIVATE_API_BASE_URL, { signal }),
+  }
+  const [entry, wasm] = await Promise.all([readOwnEntry(reads, pubkey), getPrivateLendingWasm()])
   return entry === null ? NO_OWN_ENTRY : { entry, check: checkDirectoryEntry(wasm, entry) }
 }
 

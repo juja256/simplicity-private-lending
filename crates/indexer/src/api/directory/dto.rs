@@ -143,6 +143,12 @@ pub struct DirectoryEntry {
     pub updated_at: i64,
 }
 
+/// What a lookup by key answers: the entry, or `null` when the key has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct DirectoryLookup {
+    pub entry: Option<DirectoryEntry>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct DirectoryList {
     pub items: Vec<DirectoryEntry>,

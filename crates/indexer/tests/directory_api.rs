@@ -219,6 +219,46 @@ async fn directory_entry_round_trip() -> anyhow::Result<()> {
 
 #[tokio::test]
 #[serial]
+async fn lookup_answers_ok_with_the_entry_or_none() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let (base, _server) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+    let key = lending_key(5);
+    let pk = pubkey_hex(&key);
+    let url = format!("{base}/private/directory/{pk}");
+    let lookup = format!("{base}/private/directory/lookup/{pk}");
+
+    let response = http.get(&lookup).send().await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response_json(response).await?, json!({ "entry": null }));
+
+    let c = issue_challenge(&http, &base).await?;
+    let response = send_json(&http, Method::PUT, url.clone(), put_body(&key, &c, "Acme")).await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let created = response_json(response).await?;
+    let response = http.get(&lookup).send().await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response_json(response).await?, json!({ "entry": created }));
+
+    let c = issue_challenge(&http, &base).await?;
+    let response = send_json(&http, Method::DELETE, url, delete_body(&key, &c)).await?;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let response = http.get(&lookup).send().await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response_json(response).await?, json!({ "entry": null }));
+
+    for bad_pk in ["zz".to_string(), "ff".repeat(32)] {
+        let response = http
+            .get(format!("{base}/private/directory/lookup/{bad_pk}"))
+            .send()
+            .await?;
+        assert_error(response, StatusCode::BAD_REQUEST, "bad_request", None).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
 async fn bad_signature_is_rejected_and_keeps_the_challenge() -> anyhow::Result<()> {
     let pool = test_pool().await?;
     let (base, _server) = start_api(pool).await?;
@@ -685,6 +725,9 @@ async fn entry_without_terms_is_unlisted_until_a_put_with_terms() -> anyhow::Res
     assert_eq!(old["display_name"], "Old Acme");
     assert_eq!(old["terms"], Value::Null);
     assert_eq!(old["terms_published_at"], Value::Null);
+    let lookup = format!("{base}/private/directory/lookup/{}", pubkey_hex(&key));
+    let looked_up = response_json(http.get(&lookup).send().await?).await?;
+    assert_eq!(looked_up, json!({ "entry": old.clone() }));
 
     let c = issue_challenge(&http, &base).await?;
     let response = send_json(&http, Method::PUT, url.clone(), put_body(&key, &c, "Acme")).await?;

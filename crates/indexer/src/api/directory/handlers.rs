@@ -16,7 +16,8 @@ use crate::api::{ApiError, AppState};
 
 use super::db::EntryPut;
 use super::dto::{
-    DeleteDirectoryEntry, DirectoryChallenge, DirectoryEntry, DirectoryList, PutDirectoryEntry,
+    DeleteDirectoryEntry, DirectoryChallenge, DirectoryEntry, DirectoryList, DirectoryLookup,
+    PutDirectoryEntry,
 };
 
 const DEFAULT_DIRECTORY_LIMIT: u64 = 50;
@@ -162,6 +163,28 @@ pub async fn get_entry(
         .await?
         .map(Json)
         .ok_or_else(|| ApiError::NotFound(pubkey))
+}
+
+#[utoipa::path(
+    get,
+    path = "/private/directory/lookup/{pubkey}",
+    tag = "directory",
+    operation_id = "lookup_directory_entry",
+    params(("pubkey" = String, Path, description = "X-only lending key, 32 bytes, hex")),
+    responses(
+        (status = 200, description = "The directory entry, with or without terms, or `null` when the key has none", body = DirectoryLookup),
+        (status = 400, description = "Malformed pubkey", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(name = "Looking up directory entry", skip(state))]
+pub async fn lookup_entry(
+    State(state): State<Arc<AppState>>,
+    Path(pubkey): Path<String>,
+) -> Result<Json<DirectoryLookup>, ApiError> {
+    let (_, bytes) = parse_pubkey(&pubkey)?;
+    let entry = super::db::fetch_entry(&state.db, &bytes).await?;
+    Ok(Json(DirectoryLookup { entry }))
 }
 
 #[utoipa::path(
