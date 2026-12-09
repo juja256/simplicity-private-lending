@@ -519,6 +519,7 @@ finish before attempting another action.
 | --- | --- |
 | Balances appear but proposals do not | Confirm the network and the wallet's lending key, the lender's key and the creation's confirmation; as a lender, also the indexer's progress. Separate profiles must use the intended distinct wallets. |
 | A lender is missing from Choose a lender | The lender has not published terms for this pair, or its entry did not verify. The line under Directory counts hidden lenders. |
+| Choose a lender says the directory failed to load | Paste the key your lender gave you and select Continue: proposing to a pasted key needs no directory. The form then has no published terms to check against, so use the figures you agreed. |
 | Loading fails or requests are rate-limited | Let the upstream limit recover, then retry the scan. Repeated refreshes can add requests. Check the local indexer/API if running locally. Do not propose again just because a proposal is missing from the list. |
 | Lock collateral and send is disabled | From the directory, paste the lender's key or tick Send to the directory's key anyway. Bring every field within the lender's terms, wait for funding confirmation, and check the number of separate confirmed coins and the most **You lock** says your wallet can lock; with too few coins, select Split coins. Refresh wallet balances after new funding. |
 | A transaction remains processing | Check its transaction ID and wait for its confirmation; as a lender, allow the indexer to catch up. Keep the saved record until the outcome is known. |

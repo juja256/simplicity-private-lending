@@ -180,6 +180,7 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
           ? {}
           : { entry: { name: target.entry.name, hasTerms: target.entry.pair !== undefined } }),
         ...(target.entry.unverified ? { unverified: true } : {}),
+        ...(target.entry.directoryUnavailable ? { directoryUnavailable: true } : {}),
       }
 
   return (

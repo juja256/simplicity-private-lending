@@ -41,13 +41,15 @@ export type ProposeLender =
   | { path: 'directory'; name: string; keyText: string; keyCheck: ReactNode; keyTick: boolean }
   /**
    * Path 2: the route's key, with its verified directory entry if it has one, and whether that
-   * entry published terms for the pair; or `unverified` when its entry does not verify.
+   * entry published terms for the pair; or `unverified` when its entry does not verify; or
+   * `directoryUnavailable` when the directory failed to load, so what it holds is unknown.
    */
   | {
       path: 'pasted'
       keyText: string
       entry?: { name: string; hasTerms: boolean }
       unverified?: boolean
+      directoryUnavailable?: boolean
     }
 
 /** The summary's figures (`summaryFigures`) and the date to repay by. */
@@ -151,11 +153,13 @@ function PastedKeyPanel({
   keyText,
   entry,
   unverified,
+  directoryUnavailable,
   pair,
 }: {
   keyText: string
   entry?: { name: string; hasTerms: boolean }
   unverified: boolean
+  directoryUnavailable: boolean
   pair: TermsPair
 }) {
   const headingId = useId()
@@ -173,7 +177,12 @@ function PastedKeyPanel({
         <CheckIcon className='size-4 shrink-0' />A valid lending key
       </p>
       <p className='text-muted text-sm wrap-break-word'>
-        {entry === undefined ? (
+        {directoryUnavailable ? (
+          <>
+            The directory could not be loaded, so its name and terms for this key are unknown.
+            That&apos;s fine if your lender gave you the key directly.
+          </>
+        ) : entry === undefined ? (
           unverified ? (
             <>Its entry in the directory doesn&apos;t verify, so no name or terms are used.</>
           ) : (
@@ -257,11 +266,13 @@ export default function ProposeView({
   // Without terms, what the lender's console will mark the proposal: it depends on what the
   // directory holds of the key.
   const badgeWithoutTerms = consoleBadgeWithoutTerms(
-    lender.path === 'pasted' && lender.entry === undefined
-      ? lender.unverified
-        ? 'unverified'
-        : 'unlisted'
-      : 'listed',
+    lender.path === 'pasted' && lender.directoryUnavailable === true
+      ? 'unknown'
+      : lender.path === 'pasted' && lender.entry === undefined
+        ? lender.unverified
+          ? 'unverified'
+          : 'unlisted'
+        : 'listed',
   )
   const { principal } = pair
 
@@ -318,6 +329,7 @@ export default function ProposeView({
                 keyText={lender.keyText}
                 entry={lender.entry}
                 unverified={lender.unverified === true}
+                directoryUnavailable={lender.directoryUnavailable === true}
                 pair={pair}
               />
             )}
@@ -356,8 +368,11 @@ export default function ProposeView({
               {!hasTerms && (
                 <Notice>
                   <strong>No terms to check against.</strong> Use the figures you agreed with your
-                  lender. Their console will mark this proposal &quot;{badgeWithoutTerms}&quot;, and
-                  they decide on it by hand.
+                  lender.{' '}
+                  {badgeWithoutTerms === null
+                    ? 'Their console marks this proposal by what their directory entry holds'
+                    : `Their console will mark this proposal "${badgeWithoutTerms}"`}
+                  , and they decide on it by hand.
                 </Notice>
               )}
 

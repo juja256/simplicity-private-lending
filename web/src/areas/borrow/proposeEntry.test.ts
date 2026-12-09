@@ -49,13 +49,42 @@ describe('proposeEntry', () => {
       const at = { ...base, param: ACME.keyText, fromDirectory }
       expect(proposeEntry({ ...at, codec: undefined })).toEqual({ kind: 'loading' })
       expect(proposeEntry({ ...at, pending: { kind: 'loading' } })).toEqual({ kind: 'loading' })
-      const failed = {
-        kind: 'directory-error' as const,
-        error: new Error('The indexer did not answer.'),
-        retry: () => undefined,
-      }
-      expect(proposeEntry({ ...at, pending: failed })).toEqual({ kind: 'pending', pending: failed })
     }
+    const failed = {
+      kind: 'directory-error' as const,
+      error: new Error('The indexer did not answer.'),
+      retry: () => undefined,
+    }
+    expect(
+      proposeEntry({ ...base, param: ACME.keyText, fromDirectory: true, pending: failed }),
+    ).toEqual({ kind: 'pending', pending: failed })
+  })
+
+  // Spec 6.3: a borrower who pastes a key needs no directory at all.
+  it('opens path 2 for a pasted key when the directory failed, its listing unknown', () => {
+    const failed = {
+      kind: 'directory-error' as const,
+      error: new Error('The indexer did not answer.'),
+      retry: () => undefined,
+    }
+    const pasted = { ...base, param: OTHER.keyText, fromDirectory: false, pending: failed }
+    expect(proposeEntry(pasted)).toEqual({
+      kind: 'pasted',
+      pubkey: OTHER.pubkey,
+      keyText: OTHER.keyText,
+      directoryUnavailable: true,
+    })
+    // Not even a listed lender's terms or name: the directory that failed told nothing.
+    expect(
+      proposeEntry({ ...pasted, param: ACME.keyText, entryOf: () => ({ name: 'Acme Capital' }) }),
+    ).toEqual({
+      kind: 'pasted',
+      pubkey: ACME.pubkey,
+      keyText: ACME.keyText,
+      directoryUnavailable: true,
+    })
+    expect(proposeEntry({ ...pasted, param: OWN.keyText })).toMatchObject({ kind: 'redirect' })
+    expect(proposeEntry({ ...pasted, ownKey: undefined })).toEqual({ kind: 'loading' })
   })
 
   // The wasm that failed to load is both the missing codec and the pending error: the error shows.
@@ -214,6 +243,10 @@ describe('consoleBadgeWithoutTerms', () => {
     const badges = termsBadges(checkAgainstTerms(wasm, own, proposal, PAIR_INFO), false, undefined)
     return badges === 'loading' ? badges : badges.map(({ text }) => text)
   }
+
+  it('names no badge while what the directory holds of the key is unknown', () => {
+    expect(consoleBadgeWithoutTerms('unknown')).toBeNull()
+  })
 
   it("names the badge the lender's console gives a key with no entry", () => {
     expect(badge(null)).toEqual([consoleBadgeWithoutTerms('unlisted')])
