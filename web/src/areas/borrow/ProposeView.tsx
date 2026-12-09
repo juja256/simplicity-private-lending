@@ -22,6 +22,8 @@ import { RoutePath } from '@/constants/routes'
 import { shortKeyText } from '@/privateLending/keyText'
 import type { TermsPair } from '@/privateLending/lenderTerms'
 import type { ProposalForm, ProposalFormErrors } from '@/privateLending/proposalCheck'
+import type { CoinNotice } from '@/privateLending/splitCoins'
+import { CREATION_MIN_COINS } from '@/privateLending/wallet'
 
 import BorrowerTitle from './BorrowerTitle'
 import { consoleBadgeWithoutTerms } from './proposeEntry'
@@ -72,6 +74,13 @@ export interface ProposeViewProps {
   summary: ProposeSummary | null
   /** The principal and the collateral, blurred in What everyone else sees. */
   outsider: { principal: string; collateral: string }
+  /**
+   * Too few coins for a proposal, with "Split coins", or a split on its way (`proposeCoinNotice`).
+   */
+  coinNotice: CoinNotice
+  /** "Split coins" opens its dialog (`splitOffer`); else it is disabled. */
+  canSplit: boolean
+  onSplitCoins: () => void
   /** Why the wallet's coins cannot pay the collateral and the fee, or null. */
   coinProblem: string | null
   /** A signed creation that was not broadcast waits in My loans. */
@@ -203,6 +212,9 @@ export default function ProposeView({
   onMessageChange,
   summary,
   outsider,
+  coinNotice,
+  canSplit,
+  onSplitCoins,
   coinProblem,
   hasUnsentCreation,
   blocked,
@@ -369,6 +381,31 @@ export default function ProposeView({
               ]}
             />
 
+            {coinNotice.kind === 'few' && (
+              <Notice className='flex flex-col gap-2'>
+                <p>
+                  A proposal needs {CREATION_MIN_COINS} confirmed{' '}
+                  <Amount>{pair.collateral.symbol}</Amount> coins, and your wallet has{' '}
+                  {coinNotice.have}.
+                </p>
+                <UiButton
+                  className='self-start'
+                  variant='secondary'
+                  isDisabled={!canSplit}
+                  onPress={onSplitCoins}
+                >
+                  Split coins
+                </UiButton>
+              </Notice>
+            )}
+            {coinNotice.kind === 'splitting' && (
+              <Notice>
+                <p role='status'>
+                  Splitting your coins. The form unlocks when the transaction confirms, in about a
+                  minute.
+                </p>
+              </Notice>
+            )}
             {coinProblem && <Notice>{coinProblem}</Notice>}
             {hasUnsentCreation && (
               <Notice>

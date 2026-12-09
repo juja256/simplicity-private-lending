@@ -11,6 +11,14 @@ export interface PrivateTxShellProps extends PrivateTxCoreProps {
   onClose: () => void
   /** Called on closing after a broadcast went through. */
   onSuccess?: () => void
+  /** Under the transaction's status once its broadcast went through, such as what happens next. */
+  doneNote?: ReactNode
+  /**
+   * False while there is nothing to confirm, such as a split the wallet's coins cannot make: the
+   * form then offers no button, and its children say why. A saved transaction is still offered to
+   * broadcast again.
+   */
+  canConfirm?: boolean
 }
 
 /**
@@ -25,9 +33,12 @@ export default function PrivateTxShell({
   chip,
   onClose,
   onSuccess,
+  doneNote,
+  canConfirm = true,
   ...core
 }: PrivateTxShellProps) {
   const { action, unsent, discard, discardError, reset } = usePrivateTxAction(core)
+  const offered = canConfirm || unsent !== null || action?.status !== 'idle' ? action : undefined
 
   const close = () => {
     reset()
@@ -39,9 +50,10 @@ export default function PrivateTxShell({
       isOpen={isOpen}
       title={title}
       chip={chip}
-      action={action}
+      action={offered}
       onClose={close}
       onSuccess={onSuccess}
+      doneNote={doneNote}
     >
       <div className='flex flex-col gap-4'>
         {core.children}

@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
 import { estimateFeeBudgetSats } from '@/lwk/weights'
+import { fixtureFormat } from '@/pages/Components/lender/fixtures'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 
 import {
   coinNotice,
   planSplit,
+  proposeCoinNotice,
   SPLIT_EXTRA_WEIGHT_UNITS,
   SPLIT_SMALL_COIN_SATS,
   SPLIT_SMALL_COINS,
   SPLIT_WALLET_LAG_MS,
   splitAllowed,
+  splitCanStart,
+  splitOffer,
+  splitSummaryRows,
+  unsentSplit,
 } from './splitCoins'
 
 /** Testnet's usual fee rate, sat/kvb. */
@@ -203,5 +209,135 @@ describe('coinNotice', () => {
   it('reads the clock when not given one', () => {
     const split = record({ confirmationStatus: 'confirmed', updatedAt: Date.now() })
     expect(coinNotice(2, [split])).toStrictEqual({ kind: 'splitting' })
+  })
+})
+
+describe('splitSummaryRows', () => {
+  const fmt = fixtureFormat('lbtc')
+  /** An amount as the rows write it: its number and its unit kept on one line. */
+  const whole = (amount: string) => amount.replaceAll(' ', '\u00a0')
+
+  it('shows the coins now and after, and the fee at most, as the plan bounds them', () => {
+    const plan = planSplit([200_000n], v => v, FEE_RATE)
+    if (!plan.ok) throw new Error('no plan')
+    const rows = splitSummaryRows({ ...plan, feeReserveSats: 300n }, 1, fmt)
+    expect(rows).toEqual([
+      {
+        label: 'Coins',
+        value: `1 now, 5 after: 4 of 0.00002\u00a0L-BTC and 1 of at least ${whole(fmt.collateral(plan.remainderSats))}`,
+      },
+      { label: 'Fee', value: `At most ${whole(fmt.collateral(300n))}` },
+    ])
+  })
+
+  it('writes the amounts in the Balance unit', () => {
+    const plan = planSplit([200_000n], v => v, FEE_RATE)
+    if (!plan.ok) throw new Error('no plan')
+    const [coins, fee] = splitSummaryRows(plan, 1, fixtureFormat('sats'))
+    expect(coins.value).toMatch(
+      /^1 now, 5 after: 4 of 2,000\u00a0tLsats and 1 of at least [\d,]+\u00a0tLsats$/,
+    )
+    expect(fee.value).toMatch(/^At most [\d,]+\u00a0tLsats$/)
+  })
+})
+
+describe('splitCanStart', () => {
+  const confirmedAgo = (ms: number) =>
+    record({ confirmationStatus: 'confirmed', confirmations: 1, updatedAt: NOW - ms })
+
+  it('starts a split with nothing saved', () => {
+    expect(splitCanStart([], NOW)).toBe(true)
+  })
+
+  it('waits while a split is saved and not confirmed, sent or not', () => {
+    for (const broadcastStatus of ['built', 'broadcast'] as const) {
+      expect(splitCanStart([record({ broadcastStatus })], NOW)).toBe(false)
+    }
+  })
+
+  it('waits while an unsent proposal holds the coins', () => {
+    expect(
+      splitCanStart([record({ kind: 'private_create_offer', broadcastStatus: 'built' })], NOW),
+    ).toBe(false)
+  })
+
+  it('waits while the wallet may still count the coins a confirmed split spent', () => {
+    for (const confirmationStatus of ['confirmed', 'finalized'] as const) {
+      const split = record({ confirmationStatus, updatedAt: NOW - 60_000 })
+      expect(splitCanStart([split], NOW)).toBe(false)
+    }
+    expect(splitCanStart([confirmedAgo(SPLIT_WALLET_LAG_MS - 1)], NOW)).toBe(false)
+    expect(splitCanStart([confirmedAgo(SPLIT_WALLET_LAG_MS)], NOW)).toBe(true)
+  })
+
+  it('lets go of a split whose tracking gave up', () => {
+    expect(splitCanStart([record({ confirmationStatus: 'failed' })], NOW)).toBe(true)
+  })
+
+  it('reads the clock when not given one', () => {
+    const split = record({ confirmationStatus: 'confirmed', updatedAt: Date.now() })
+    expect(splitCanStart([split])).toBe(false)
+  })
+})
+
+describe('unsentSplit', () => {
+  it('finds the split no broadcast accepted, its tracking given up or not', () => {
+    const unsent = record({ broadcastStatus: 'built' })
+    expect(unsentSplit([unsent])).toBe(unsent)
+    const failed = record({ broadcastStatus: 'built', confirmationStatus: 'failed' })
+    expect(unsentSplit([failed])).toBe(failed)
+  })
+
+  it('finds no sent split, and no other kind', () => {
+    expect(unsentSplit([record({ broadcastStatus: 'broadcast' })])).toBeUndefined()
+    expect(
+      unsentSplit([record({ kind: 'private_create_offer', broadcastStatus: 'built' })]),
+    ).toBeUndefined()
+  })
+})
+
+describe('splitOffer', () => {
+  const unsent = record({ broadcastStatus: 'built' })
+  const unsentProposal = record({ kind: 'private_create_offer', broadcastStatus: 'built' })
+
+  it('offers a new split when one may start', () => {
+    expect(splitOffer([], NOW)).toStrictEqual({ kind: 'new' })
+  })
+
+  // Review focus 1: never a second split; the dialog offers the saved one again.
+  it('offers the saved split that no broadcast accepted, never a second one', () => {
+    expect(splitOffer([unsent], NOW)).toStrictEqual({ kind: 'unsent', record: unsent })
+    const failed = { ...unsent, confirmationStatus: 'failed' as const }
+    expect(splitOffer([failed], NOW)).toStrictEqual({ kind: 'unsent', record: failed })
+  })
+
+  it('waits while a sent split waits to confirm, or for the wallet to count its coins', () => {
+    expect(splitOffer([record({})], NOW)).toStrictEqual({ kind: 'wait', reason: 'split' })
+    const confirmed = record({ confirmationStatus: 'confirmed', updatedAt: NOW - 60_000 })
+    expect(splitOffer([confirmed], NOW)).toStrictEqual({ kind: 'wait', reason: 'split' })
+  })
+
+  // Review focus 2: an unsent proposal holds the coins, a saved split's included.
+  it('waits while an unsent proposal holds the coins', () => {
+    expect(splitOffer([unsentProposal], NOW)).toStrictEqual({ kind: 'wait', reason: 'proposal' })
+    expect(splitOffer([unsent, unsentProposal], NOW)).toStrictEqual({
+      kind: 'wait',
+      reason: 'proposal',
+    })
+  })
+})
+
+describe('proposeCoinNotice', () => {
+  it('reads as coinNotice', () => {
+    expect(proposeCoinNotice(3, [record({})], NOW)).toStrictEqual({ kind: 'none' })
+    expect(proposeCoinNotice(2, [], NOW)).toStrictEqual({ kind: 'few', have: 2 })
+    expect(proposeCoinNotice(2, [record({})], NOW)).toStrictEqual({ kind: 'splitting' })
+  })
+
+  it('does not wait on a split no broadcast accepted: its button opens it again', () => {
+    expect(proposeCoinNotice(1, [record({ broadcastStatus: 'built' })], NOW)).toStrictEqual({
+      kind: 'few',
+      have: 1,
+    })
   })
 })

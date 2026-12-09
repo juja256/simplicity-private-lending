@@ -3,8 +3,11 @@ import { useId, useState } from 'react'
 
 import CopyButton from '@/components/CopyButton'
 import { ConnectWalletModal } from '@/components/modals/ConnectWalletModal'
+import SplitCoinsDialog from '@/components/modals/private/SplitCoinsDialog'
 import { UiButton } from '@/components/ui/UiButton'
+import WalletCoins from '@/components/WalletCoins'
 import { NETWORK_CONFIG } from '@/constants/network-config'
+import { useKeyedModal } from '@/hooks/useKeyedModal'
 import type { PolicyAssetDenomination } from '@/providers/assetDenomination/constants'
 import { useAssetDenomination } from '@/providers/assetDenomination/useAssetDenomination'
 import { useLwk } from '@/providers/lwk/useLwk'
@@ -42,6 +45,7 @@ export function WalletButton({ isDisabled, showSigner }: WalletButtonProps = {})
     disconnect,
     reconnecting,
     pendingRequest,
+    privateCapable,
   } = useWallet()
   const { network, isMainnet } = useLwk()
   const [disconnecting, setDisconnecting] = useState(false)
@@ -52,6 +56,8 @@ export function WalletButton({ isDisabled, showSigner }: WalletButtonProps = {})
   const { txRunning } = useTxProgress()
   const disconnectState = disconnectOffer({ txRunning })
   const disconnectReasonId = useId()
+  // Opened from the menu's "Coins", outside the menu, which closes as it opens.
+  const split = useKeyedModal<true>()
 
   const handleDisconnect = async () => {
     setDisconnecting(true)
@@ -85,67 +91,80 @@ export function WalletButton({ isDisabled, showSigner }: WalletButtonProps = {})
 
   if (receiveAddress) {
     return (
-      <Dropdown.Root isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
-        <Dropdown.Trigger className={buttonVariants({ variant: 'secondary' })}>
-          {showSigner && signerType ? SIGNER_NAME[signerType] : truncateAddress(receiveAddress)}
-        </Dropdown.Trigger>
-        <Dropdown.Popover placement='bottom end' className='p-4'>
-          <div className='flex flex-col gap-3'>
-            {!isMainnet && (
-              <Chip color='warning' variant='soft' size='sm' className='self-start'>
-                {NETWORK_LABEL[network as 'liquidtestnet' | 'regtest']}
-              </Chip>
-            )}
-            <div className='bg-surface-secondary flex items-center justify-between gap-2 rounded-lg p-1 px-2'>
-              <span className='font-mono text-xs'>{truncateAddress(receiveAddress)}</span>
-              <CopyButton value={receiveAddress} aria-label='Copy address' />
-            </div>
-            <div className='flex flex-col gap-1.5'>
-              <span className='text-muted text-[11px] font-semibold tracking-wide'>
-                Balance unit
-              </span>
-              <Tabs.Root
-                aria-label='Balance unit'
-                selectedKey={denomination}
-                onSelectionChange={key => setDenomination(key as PolicyAssetDenomination)}
-                variant='secondary'
+      <>
+        <Dropdown.Root isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
+          <Dropdown.Trigger className={buttonVariants({ variant: 'secondary' })}>
+            {showSigner && signerType ? SIGNER_NAME[signerType] : truncateAddress(receiveAddress)}
+          </Dropdown.Trigger>
+          <Dropdown.Popover placement='bottom end' className='p-4'>
+            <div className='flex flex-col gap-3'>
+              {!isMainnet && (
+                <Chip color='warning' variant='soft' size='sm' className='self-start'>
+                  {NETWORK_LABEL[network as 'liquidtestnet' | 'regtest']}
+                </Chip>
+              )}
+              <div className='bg-surface-secondary flex items-center justify-between gap-2 rounded-lg p-1 px-2'>
+                <span className='font-mono text-xs'>{truncateAddress(receiveAddress)}</span>
+                <CopyButton value={receiveAddress} aria-label='Copy address' />
+              </div>
+              <div className='flex flex-col gap-1.5'>
+                <span className='text-muted text-[11px] font-semibold tracking-wide'>
+                  Balance unit
+                </span>
+                <Tabs.Root
+                  aria-label='Balance unit'
+                  selectedKey={denomination}
+                  onSelectionChange={key => setDenomination(key as PolicyAssetDenomination)}
+                  variant='secondary'
+                >
+                  <Tabs.List className='bg-surface-secondary grid w-full grid-cols-2 rounded-xl p-1'>
+                    <Tabs.Tab
+                      id='lbtc'
+                      className='text-muted hover:text-foreground data-[selected]:bg-surface data-[selected]:text-foreground data-[selected]:shadow-sm justify-center rounded-lg px-3 py-2 text-sm font-semibold transition'
+                    >
+                      {NETWORK_CONFIG.collateralAsset.symbol}
+                    </Tabs.Tab>
+                    <Tabs.Tab
+                      id='sats'
+                      className='text-muted hover:text-foreground data-[selected]:bg-surface data-[selected]:text-foreground data-[selected]:shadow-sm justify-center rounded-lg px-3 py-2 text-sm font-semibold transition'
+                    >
+                      {NETWORK_CONFIG.policyAssetSatsUnit}
+                    </Tabs.Tab>
+                  </Tabs.List>
+                </Tabs.Root>
+              </div>
+              {privateCapable && (
+                <WalletCoins
+                  onSplit={() => {
+                    setIsMenuOpen(false)
+                    split.open(true)
+                  }}
+                />
+              )}
+              <UiButton
+                variant='danger'
+                fullWidth
+                className='rounded-lg'
+                isPending={disconnecting}
+                isDisabled={disconnectState.isDisabled}
+                aria-describedby={disconnectState.reason ? disconnectReasonId : undefined}
+                loadingText='Disconnecting…'
+                onPress={handleDisconnect}
               >
-                <Tabs.List className='bg-surface-secondary grid w-full grid-cols-2 rounded-xl p-1'>
-                  <Tabs.Tab
-                    id='lbtc'
-                    className='text-muted hover:text-foreground data-[selected]:bg-surface data-[selected]:text-foreground data-[selected]:shadow-sm justify-center rounded-lg px-3 py-2 text-sm font-semibold transition'
-                  >
-                    {NETWORK_CONFIG.collateralAsset.symbol}
-                  </Tabs.Tab>
-                  <Tabs.Tab
-                    id='sats'
-                    className='text-muted hover:text-foreground data-[selected]:bg-surface data-[selected]:text-foreground data-[selected]:shadow-sm justify-center rounded-lg px-3 py-2 text-sm font-semibold transition'
-                  >
-                    {NETWORK_CONFIG.policyAssetSatsUnit}
-                  </Tabs.Tab>
-                </Tabs.List>
-              </Tabs.Root>
+                Disconnect
+              </UiButton>
+              {disconnectState.reason && (
+                <p id={disconnectReasonId} className='text-muted text-xs'>
+                  {disconnectState.reason}
+                </p>
+              )}
             </div>
-            <UiButton
-              variant='danger'
-              fullWidth
-              className='rounded-lg'
-              isPending={disconnecting}
-              isDisabled={disconnectState.isDisabled}
-              aria-describedby={disconnectState.reason ? disconnectReasonId : undefined}
-              loadingText='Disconnecting…'
-              onPress={handleDisconnect}
-            >
-              Disconnect
-            </UiButton>
-            {disconnectState.reason && (
-              <p id={disconnectReasonId} className='text-muted text-xs'>
-                {disconnectState.reason}
-              </p>
-            )}
-          </div>
-        </Dropdown.Popover>
-      </Dropdown.Root>
+          </Dropdown.Popover>
+        </Dropdown.Root>
+        {privateCapable && split.modal !== null && (
+          <SplitCoinsDialog key={split.modal.key} isOpen={split.isOpen} onClose={split.close} />
+        )}
+      </>
     )
   }
 

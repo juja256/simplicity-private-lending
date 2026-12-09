@@ -60,6 +60,21 @@ function usableFeeRate(estimate: unknown): number {
 }
 
 /**
+ * The fee rate the next build pays, in sat/kvb, as `usePrivateFlowDeps` reads it (the same query
+ * and `usableFeeRate`), or 0 until esplora answers: a plan shown from it is the one a build within
+ * `FEE_RATE_STALE_MS` makes.
+ */
+export function usePrivateFeeRate(enabled: boolean): number {
+  const { data } = useQuery({
+    queryKey: esploraQueryKeys.feeRate,
+    queryFn: () => fetchFeeRateSatPerKvb(),
+    staleTime: FEE_RATE_STALE_MS,
+    enabled,
+  })
+  return data === undefined ? 0 : usableFeeRate(data)
+}
+
+/**
  * A function that assembles fresh `PrivateFlowDeps` for one build or scan: the connected wallet's
  * `Wollet` and coins, esplora's transactions (checked against the requested txid), its tip height
  * and its fee rate in sat/kvb (`usableFeeRate`; a failed fee query also gives the fallback),

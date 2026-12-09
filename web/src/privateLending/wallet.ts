@@ -97,8 +97,7 @@ export function pickCreationCoins<T>(
     throw new Error(
       `A proposal needs at least ${CREATION_MIN_COINS} confirmed ${symbol} coins: two issue ` +
         `its tokens, one for you and one for the lender, and the others pay the collateral and ` +
-        `the fee. Your wallet has ${sorted.length}. Send part of your balance to your own ` +
-        `address to split it.`,
+        `the fee. Your wallet has ${sorted.length}. Split your coins first.`,
     )
   }
   const picked: typeof sorted = []

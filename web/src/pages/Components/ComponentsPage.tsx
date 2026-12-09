@@ -2,8 +2,9 @@
 // with `scripts/screens.ts`. Registered only in development (App.tsx), so builds hold neither the
 // page nor its path.
 import { type ReactNode, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
+import { useAmountFormat } from '@/areas/amountFormat'
 import Logo from '@/components/brand/Logo'
 import LogoLockup from '@/components/brand/LogoLockup'
 import DetailsPanel from '@/components/DetailsPanel'
@@ -12,6 +13,7 @@ import CheckIcon from '@/components/icons/CheckIcon'
 import KeyCheck from '@/components/KeyCheck'
 import LendingKey from '@/components/LendingKey'
 import PrivateTxShell from '@/components/modals/private/PrivateTxShell'
+import { SplitCoinsView, type SplitShownPlan } from '@/components/modals/private/SplitCoinsDialog'
 import { OfferStatusChip } from '@/components/OfferStatusChip'
 import OutsiderView from '@/components/OutsiderView'
 import PrivacyTag from '@/components/PrivacyTag'
@@ -22,6 +24,7 @@ import { getStandardTransactionSteps } from '@/components/TransactionStepper/tra
 import PrivateTxPanel from '@/components/tx/PrivateTxPanel'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
+import { WalletCoinsRow } from '@/components/WalletCoins'
 import { disconnectOffer } from '@/components/walletMenu'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useKeyCheck } from '@/hooks/useKeyCheck'
@@ -30,8 +33,10 @@ import {
   type PairTermsInput,
   unitsFromDecimal,
 } from '@/privateLending/lenderTerms'
+import { planSplit, type SplitOffer } from '@/privateLending/splitCoins'
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
 import { AppProviders } from '@/providers/AppProviders'
+import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { useTxProgress } from '@/providers/txProgress/useTxProgress'
 import { delay } from '@/utils/async'
 import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
@@ -235,6 +240,106 @@ function DialogDemo() {
   )
 }
 
+/** Testnet's usual fee rate, sat/kvb. */
+const SPLIT_FEE_RATE = 100
+
+/** The split dialog's states on fixed coins: `?split=<state>` opens one as the page loads. */
+const SPLIT_DEMOS = {
+  ok: { label: 'Split coins', live: splitOf([200_000n]) },
+  'no-coins': { label: 'No coins', live: splitOf([]) },
+  'too-small': { label: 'Too small', live: splitOf([9_000n]) },
+  unsent: { label: 'Saved, not sent', live: splitOf([200_000n]) },
+} as const
+
+type SplitDemoState = keyof typeof SPLIT_DEMOS
+
+function splitOf(coins: bigint[]): SplitShownPlan {
+  return { plan: planSplit(coins, value => value, SPLIT_FEE_RATE), coinsNow: coins.length }
+}
+
+function isSplitDemoState(value: string | null): value is SplitDemoState {
+  return value !== null && value in SPLIT_DEMOS
+}
+
+/** A split saved but not broadcast, for `unsent`: "Broadcast again" finds no such record here. */
+const UNSENT_SPLIT: PrivateTxRecord = {
+  txid: FAKE_TXID,
+  kind: 'private_split_coins',
+  walletScriptPubkey: '',
+  offerTxid: FAKE_TXID,
+  txHex: '',
+  broadcastStatus: 'built',
+  confirmationStatus: 'processing',
+  confirmations: null,
+  createdAt: 0,
+  updatedAt: 0,
+  errorMessage: 'the network did not answer',
+}
+
+/** The menu's "Coins" with a split on offer, waiting for one, and held by an unsent proposal. */
+const COINS_ROWS: { coins: number; offer: SplitOffer }[] = [
+  { coins: 2, offer: { kind: 'new' } },
+  { coins: 6, offer: { kind: 'wait', reason: 'split' } },
+  { coins: 1, offer: { kind: 'wait', reason: 'proposal' } },
+]
+
+/**
+ * The "Split coins" dialog on fixed coins and a fake run, in each of its states, and the wallet
+ * menu's "Coins" (the menu itself needs a connected wallet), at the menu's widths.
+ */
+function SplitDemo() {
+  const execute = useFakeExecute()
+  const fmt = useAmountFormat()
+  const [params] = useSearchParams()
+  const initial = params.get('split')
+  const [open, setOpen] = useState<{ state: SplitDemoState; round: number } | null>(
+    isSplitDemoState(initial) ? { state: initial, round: 0 } : null,
+  )
+
+  return (
+    <div className='flex w-full flex-col gap-4'>
+      <div className='flex flex-wrap gap-3'>
+        {(Object.keys(SPLIT_DEMOS) as SplitDemoState[]).map(state => (
+          <UiButton
+            key={state}
+            variant='secondary'
+            onPress={() => setOpen(current => ({ state, round: (current?.round ?? 0) + 1 }))}
+          >
+            {SPLIT_DEMOS[state].label}
+          </UiButton>
+        ))}
+      </div>
+      <div className='flex flex-wrap items-start gap-4'>
+        {COINS_ROWS.map(({ coins, offer }) => (
+          <div
+            key={coins}
+            className='bg-overlay shadow-panel max-w-[48svw] rounded-2xl p-4 md:min-w-55'
+          >
+            <WalletCoinsRow
+              coins={coins}
+              offer={offer}
+              onSplit={() =>
+                setOpen(current => ({ state: 'ok', round: (current?.round ?? 0) + 1 }))
+              }
+            />
+          </div>
+        ))}
+      </div>
+      {open !== null && (
+        <SplitCoinsView
+          key={open.round}
+          isOpen
+          onClose={() => setOpen(null)}
+          live={SPLIT_DEMOS[open.state].live}
+          unsentTx={open.state === 'unsent' ? UNSENT_SPLIT : undefined}
+          execute={() => execute()}
+          fmt={fmt}
+        />
+      )}
+    </div>
+  )
+}
+
 const VARIANTS = [
   { variant: 'primary', label: 'Primary' },
   { variant: 'secondary', label: 'Secondary' },
@@ -373,6 +478,9 @@ export default function ComponentsPage() {
           </Section>
           <Section title='Dialog'>
             <DialogDemo />
+          </Section>
+          <Section title='Split coins'>
+            <SplitDemo />
           </Section>
         </div>
       </AppProviders>

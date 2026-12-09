@@ -17,6 +17,11 @@ export interface ProposeSendInput {
   /** 0 while the chain tip is unknown. */
   tipHeight: number
   coinsLoading: boolean
+  /**
+   * The wallet holds fewer coins than a proposal spends, or waits for a split to give it more
+   * (`proposeCoinNotice`): the notice says which.
+   */
+  fewCoins: boolean
   /** Why the wallet's coins cannot pay the collateral and the fee, or null. */
   coinProblem: string | null
   /** A signed creation was not broadcast: a new one could spend the same coins. */
@@ -28,7 +33,7 @@ function blockAfterKey(input: ProposeSendInput): ProposeBlock | null {
   if (!input.hasProposal) return 'form'
   if (input.tipHeight <= 0) return 'tip'
   if (input.coinsLoading) return 'coins-loading'
-  if (input.coinProblem !== null) return 'coins'
+  if (input.fewCoins || input.coinProblem !== null) return 'coins'
   if (input.hasUnsentCreation) return 'unsent'
   return null
 }

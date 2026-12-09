@@ -30,6 +30,8 @@ interface OfferActionShellProps {
   action?: OfferAction
   onClose: () => void
   onSuccess?: () => void
+  /** Under the transaction's status once its broadcast went through, such as what happens next. */
+  doneNote?: ReactNode
   children: ReactNode
 }
 
@@ -66,6 +68,7 @@ export default function OfferActionShell({
   action,
   onClose,
   onSuccess,
+  doneNote,
   children,
 }: OfferActionShellProps) {
   const liveView = deriveView(action)
@@ -112,7 +115,9 @@ export default function OfferActionShell({
       }
       // Beside the title, outside the dialog's name: the dialog is named by its action.
       titleAside={
-        view.isTxActive ? undefined : <span className='animate-modal-view-in flex'>{chip}</span>
+        view.isTxActive || !chip ? undefined : (
+          <span className='animate-modal-view-in flex'>{chip}</span>
+        )
       }
       footer={
         view.isTxActive ? (
@@ -138,13 +143,20 @@ export default function OfferActionShell({
     >
       <div key={view.isTxActive ? 'tx' : 'form'} className='animate-modal-view-in block'>
         {view.isTxActive ? (
-          <TransactionBody
-            status={view.status}
-            summary={view.summary}
-            txid={view.txid}
-            txStatus={txStatus}
-            confirmations={confirmations}
-          />
+          <div className='flex flex-col gap-4'>
+            <TransactionBody
+              status={view.status}
+              summary={view.summary}
+              txid={view.txid}
+              txStatus={txStatus}
+              confirmations={confirmations}
+            />
+            {view.status === 'success' && doneNote && (
+              <p role='status' className='text-ink-body text-sm'>
+                {doneNote}
+              </p>
+            )}
+          </div>
         ) : (
           children
         )}

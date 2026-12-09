@@ -7,12 +7,14 @@ import KeyCheck from '@/components/KeyCheck'
 import CreatePrivateOfferModal, {
   type PrivateOfferDraft,
 } from '@/components/modals/private/CreatePrivateOfferModal'
+import SplitCoinsDialog from '@/components/modals/private/SplitCoinsDialog'
 import { borrowLenderPath, isFromDirectory, RoutePath } from '@/constants/routes'
 import { useFeeRateSatPerKvb } from '@/hooks/useFeeRate'
 import { useKeyCheck } from '@/hooks/useKeyCheck'
 import { useKeyedModal } from '@/hooks/useKeyedModal'
 import { type PolicyAssetUtxo, usePolicyAssetUtxos } from '@/hooks/usePolicyAssetUtxos'
 import { type PairTermsInput, proposalExpiry } from '@/privateLending/lenderTerms'
+import { type CoinNotice, proposeCoinNotice, splitOffer } from '@/privateLending/splitCoins'
 import { pickCreationCoins } from '@/privateLending/wallet'
 import type { PrivateLendingWasm } from '@/privateLending/wasm'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
@@ -34,7 +36,12 @@ import ProposeView, { type ProposeLender, ProposePending, ProposeSkeleton } from
 import { type Lender, PAIR, useLenders } from './useLenders'
 import { useProposalFormState } from './useProposalFormState'
 
-/** Why the wallet's coins cannot pay `collateral` and the fee, or null when they can. */
+const NO_COIN_NOTICE: CoinNotice = { kind: 'none' }
+
+/**
+ * Why the wallet's coins cannot pay `collateral` and the fee, or null when they can. Asked only
+ * with enough coins for a proposal: `proposeCoinNotice` speaks for fewer.
+ */
 function creationCoinsProblem(
   coins: PolicyAssetUtxo[],
   collateral: bigint,
@@ -62,8 +69,9 @@ interface ProposalFormPageProps {
       }
     | { path: 'pasted'; entry: Extract<ProposeEntry, { kind: 'pasted' }> }
   /**
-   * Called as the creation dialog opens (true) and closes (false): the page keeps the entry the
-   * dialog was opened on meanwhile, so no refetch redirects or unmounts the running creation.
+   * Called as the creation dialog or the split's opens (true) and closes (false): the page keeps
+   * the entry the dialog was opened on meanwhile, so no refetch redirects or unmounts the running
+   * transaction.
    */
   onDialogChange: (open: boolean) => void
 }
@@ -79,8 +87,9 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
   const { data: tipHeight, dataUpdatedAt: tipReadAt } = useBlockHeight()
   const { utxos: coins, isLoading: coinsLoading } = usePolicyAssetUtxos(true)
   const feeRate = useFeeRateSatPerKvb(true)
-  const { privateTxs } = usePendingTransactions()
+  const { privateTxs, privateTxsLoaded } = usePendingTransactions()
   const { modal, isOpen, open, close } = useKeyedModal<PrivateOfferDraft>()
+  const split = useKeyedModal<true>()
   const [openedAt] = useState(() => Date.now())
 
   const directory = target.path === 'directory'
@@ -101,10 +110,14 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
   const { proposal, errors } = proposalOfForm(wasm, pair, PAIR, state, fmt)
   const toSend = proposalOfForm(wasm, pair, PAIR, state, fmt, message).proposal
 
-  // Advisory only: the build syncs the wallet and picks the coins again.
-  const coinProblem = coinsLoading
-    ? null
-    : creationCoinsProblem(coins, proposal?.collateral ?? 1n, feeRate)
+  // Advisory only: the build syncs the wallet and picks the coins again. The coins are read again
+  // whenever the wallet refreshes, so the form unlocks once a split's coins count.
+  const coinNotice = coinsLoading ? NO_COIN_NOTICE : proposeCoinNotice(coins.length, privateTxs)
+  const coinProblem =
+    coinsLoading || coinNotice.kind !== 'none'
+      ? null
+      : creationCoinsProblem(coins, proposal?.collateral ?? 1n, feeRate)
+  const canSplit = privateTxsLoaded && splitOffer(privateTxs).kind !== 'wait'
   // A signed creation that was not broadcast must be sent or discarded first: a new build could
   // spend the same coins.
   const hasUnsentCreation = privateTxs.some(
@@ -118,6 +131,7 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
     hasProposal: toSend !== null,
     tipHeight,
     coinsLoading,
+    fewCoins: coinNotice.kind !== 'none',
     coinProblem,
     hasUnsentCreation,
   })
@@ -185,6 +199,12 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
             : { ...summaryFigures(proposal, PAIR, fmt), repayBy: formatDay(repayBy) }
         }
         outsider={outsiderFigures(proposal, state, PAIR, fmt)}
+        coinNotice={coinNotice}
+        canSplit={canSplit}
+        onSplitCoins={() => {
+          onDialogChange(true)
+          split.open(true)
+        }}
         coinProblem={coinProblem}
         hasUnsentCreation={hasUnsentCreation}
         blocked={blocked}
@@ -201,6 +221,16 @@ function ProposalFormPage({ wasm, target, onDialogChange }: ProposalFormPageProp
             onDialogChange(false)
           }}
           onCreated={() => void navigate(RoutePath.BorrowLoans)}
+        />
+      )}
+      {split.modal !== null && (
+        <SplitCoinsDialog
+          key={split.modal.key}
+          isOpen={split.isOpen}
+          onClose={() => {
+            split.close()
+            onDialogChange(false)
+          }}
         />
       )}
     </>

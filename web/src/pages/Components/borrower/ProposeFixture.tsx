@@ -2,7 +2,9 @@
 // the pasted key matching; `?empty`, `?different` and `?invalid` show the key check's other states.
 // `/dev/borrow/propose-key` is path 2 with a key that is not in the directory; `?entry` gives the
 // key a listed name with terms, `?entry-without-terms` one without, and `?unverified` an entry that
-// does not verify. `?blank` opens either form empty, with no proposal to sum up. The hints, the
+// does not verify. `?blank` opens either form empty, with no proposal to sum up. `?few` shows
+// either form for a wallet with 2 coins, with "Split coins", and `?splitting` while a split
+// confirms; both keep "Lock collateral and send" disabled, as the page does. The hints, the
 // errors, the summary and what everyone else sees come from the page's rules (`proposalHints`,
 // `proposalOfForm`, `summaryFigures`, `outsiderFigures`) on the real wasm, as the page makes them,
 // with the collateral typed and written in the Balance unit the wallet menu chose.
@@ -26,6 +28,7 @@ import KeyCheck from '@/components/KeyCheck'
 import type { KeyCheckEvent, KeyCheckInput, KeyCheckView } from '@/privateLending/keyCheck'
 import { type PairTermsInput, proposalExpiry } from '@/privateLending/lenderTerms'
 import type { ProposalForm } from '@/privateLending/proposalCheck'
+import type { CoinNotice } from '@/privateLending/splitCoins'
 import { getPrivateLendingWasm, type PrivateLendingWasm } from '@/privateLending/wasm'
 
 import {
@@ -85,7 +88,13 @@ function useFixtureForm(
   pair: PairTermsInput | null,
   figures: Omit<ProposalForm, 'collateral'> & { collateral: bigint },
 ) {
-  const blank = useSearchParams()[0].has('blank')
+  const [params] = useSearchParams()
+  const blank = params.has('blank')
+  const coinNotice: CoinNotice = params.has('few')
+    ? { kind: 'few', have: 2 }
+    : params.has('splitting')
+      ? { kind: 'splitting' }
+      : { kind: 'none' }
   const fmt = useFixtureFormat()
   const collateralInput = useFixtureCollateralInput()
   const [state, setState] = useProposalFormState(() => {
@@ -99,6 +108,7 @@ function useFixtureForm(
   const toSend = proposalOfForm(wasm, pair, PAIR, state, fmt, message).proposal
   return {
     hasProposal: toSend !== null,
+    fewCoins: coinNotice.kind !== 'none',
     view: {
       form,
       collateralInput: state.collateralInput,
@@ -118,6 +128,9 @@ function useFixtureForm(
               ),
             },
       outsider: outsiderFigures(proposal, state, PAIR, fmt),
+      coinNotice,
+      canSplit: true,
+      onSplitCoins: () => undefined,
       coinProblem: null,
       hasUnsentCreation: false,
       onSend: () => undefined,
@@ -130,6 +143,7 @@ function fixtureBlock(
   path: 'directory' | 'pasted',
   keySendTo: string | null,
   hasProposal: boolean,
+  fewCoins: boolean,
 ) {
   return proposeSend({
     path,
@@ -138,6 +152,7 @@ function fixtureBlock(
     hasProposal,
     tipHeight: TIP,
     coinsLoading: false,
+    fewCoins,
     coinProblem: null,
     hasUnsentCreation: false,
   }).blocked
@@ -146,7 +161,7 @@ function fixtureBlock(
 /** Path 1: a proposal to Acme Capital, from its directory card. */
 function DirectoryProposal({ wasm }: { wasm: PrivateLendingWasm }) {
   const [params] = useSearchParams()
-  const { hasProposal, view: form } = useFixtureForm(wasm, ACME_TERMS, directory.form)
+  const { hasProposal, fewCoins, view: form } = useFixtureForm(wasm, ACME_TERMS, directory.form)
   const [input, setInput] = useState<KeyCheckInput>(() => ({
     value: params.has('empty')
       ? ''
@@ -187,7 +202,7 @@ function DirectoryProposal({ wasm }: { wasm: PrivateLendingWasm }) {
       }}
       pair={PAIR}
       {...form}
-      blocked={fixtureBlock('directory', view.sendTo, hasProposal)}
+      blocked={fixtureBlock('directory', view.sendTo, hasProposal, fewCoins)}
     />
   )
 }
@@ -206,18 +221,18 @@ function PastedProposal({ wasm }: { wasm: PrivateLendingWasm }) {
     ...(entry === undefined ? {} : { entry }),
     ...(entry === undefined && params.has('unverified') ? { unverified: true } : {}),
   }
-  const { hasProposal, view: form } = useFixtureForm(
-    wasm,
-    entry?.hasTerms ? NORTHWIND_TERMS : null,
-    pasted.form,
-  )
+  const {
+    hasProposal,
+    fewCoins,
+    view: form,
+  } = useFixtureForm(wasm, entry?.hasTerms ? NORTHWIND_TERMS : null, pasted.form)
 
   return (
     <ProposeView
       lender={lender}
       pair={PAIR}
       {...form}
-      blocked={fixtureBlock('pasted', null, hasProposal)}
+      blocked={fixtureBlock('pasted', null, hasProposal, fewCoins)}
     />
   )
 }

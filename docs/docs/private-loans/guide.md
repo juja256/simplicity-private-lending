@@ -98,7 +98,8 @@ The borrower app does not list your own key.
 
 1. Fund the borrower with confirmed testnet L-BTC for collateral and fees. Proposing currently needs
    at least **three confirmed collateral-asset coins (UTXOs)**, as well as enough total value. A
-   single large coin is not sufficient for the two role-token issuances and collateral.
+   single large coin is not sufficient for the two role-token issuances and collateral, but
+   **Split coins** makes enough from it; see [Propose](#propose).
 2. Under **Choose a lender**, select **Borrow from \<name>** on your lender's card, or paste the
    key your lender gave you under "Have a key from your lender?" and select **Continue**; see
    [Choose a lender](#choose-a-lender).
@@ -209,6 +210,16 @@ the proposal; from a key, it reads "Private message to the lender (optional)".
 **Lender key**, which you compare with the lender before you sign, the collateral, what you receive
 and repay, the interest, and the block the term ends at. While sending is blocked, the line under
 the button says what it waits for, such as the lender's key.
+
+*Coins.* A proposal's transaction issues three assets, and Liquid allows one issuance per input,
+so it spends at least three confirmed tL-BTC coins: the two smallest issue the role tokens, and
+the others pay the collateral and the fee. A faucet pays one coin, and the app's transactions
+merge coins, so a wallet can hold too few. Propose then says "A proposal needs 3 confirmed tL-BTC
+coins, and your wallet has 1." with **Split coins**, which opens a dialog of the same name: one
+transaction from your wallet to itself that makes four small coins of 0.00002 tL-BTC and one with
+the rest, at the cost of its fee. Once it is sent, Propose says "Splitting your coins. The form
+unlocks when the transaction confirms, in about a minute.", and the form unlocks by itself. The
+wallet menu shows the count under **Coins**, with the same **Split coins**, to prepare ahead.
 
 ### My loans
 
@@ -478,7 +489,7 @@ finish before attempting another action.
 | Balances appear but proposals do not | Confirm the network and the wallet's lending key, the lender's key, creation confirmation, and indexer progress. Separate profiles must use the intended distinct wallets. |
 | A lender is missing from Choose a lender | The lender has not published terms for this pair, or its entry did not verify. The line under Directory counts hidden lenders. |
 | Loading fails or requests are rate-limited | Let the upstream limit recover, then retry the scan. Repeated refreshes can add requests. Check the local indexer/API if running locally. Do not propose again just because a proposal is missing from the list. |
-| Lock collateral and send is disabled | From the directory, paste the lender's key or tick Send to the directory's key anyway. Bring every field within the lender's terms, wait for funding confirmation, and check the number of separate confirmed coins and the fee reserve. Refresh wallet balances after new funding. |
+| Lock collateral and send is disabled | From the directory, paste the lender's key or tick Send to the directory's key anyway. Bring every field within the lender's terms, wait for funding confirmation, and check the number of separate confirmed coins and the fee reserve; with too few coins, select Split coins. Refresh wallet balances after new funding. |
 | A transaction remains processing | Check its transaction ID and allow the indexer to catch up. Keep the saved record until the outcome is known. |
 | A proposal fails verification | Do not accept or sign it. A directory match or displayed amount does not override verification failure. |
 | Jade is absent from the device chooser | Check the USB data cable, power, browser support, and whether another app holds the device connection. |

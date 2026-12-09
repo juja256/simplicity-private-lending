@@ -11,6 +11,7 @@ const ready = {
   hasProposal: true,
   tipHeight: 100,
   coinsLoading: false,
+  fewCoins: false,
   coinProblem: null,
   hasUnsentCreation: false,
 }
@@ -50,6 +51,7 @@ describe('proposeSend', () => {
       hasProposal: false,
       tipHeight: 0,
       coinsLoading: true,
+      fewCoins: true,
       coinProblem: 'Not enough coins.',
       hasUnsentCreation: true,
     }
@@ -58,10 +60,11 @@ describe('proposeSend', () => {
       { hasProposal: true },
       { tipHeight: 100 },
       { coinsLoading: false },
+      { fewCoins: false },
       { coinProblem: null },
       { hasUnsentCreation: false },
     ]
-    const order = ['form', 'tip', 'coins-loading', 'coins', 'unsent', null]
+    const order = ['form', 'tip', 'coins-loading', 'coins', 'coins', 'unsent', null]
 
     // The key first, with nothing to send to.
     expect(
@@ -85,6 +88,14 @@ describe('proposeSend', () => {
 })
 
 // Review focus 2, its last step: the draft's key is `sendTo`, never a directory entry's.
+describe('proposeSend, the coins', () => {
+  it('blocks on the coins while they are too few, or a split is on its way', () => {
+    expect(
+      proposeSend({ ...ready, fewCoins: true, path: 'pasted', keySendTo: null, entryPubkey: B }),
+    ).toEqual({ sendTo: B, blocked: 'coins' })
+  })
+})
+
 describe('draftLender', () => {
   const keyOf = (seed: string) => {
     const key = wasm.LendingKey.fromMasterBlindingKey(seed.repeat(32))
