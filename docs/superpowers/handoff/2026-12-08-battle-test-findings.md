@@ -6,6 +6,32 @@ to `docs/superpowers/manual/2026-12-08-redesign-battle-test.md`. Most important 
 section. Commit each fix on its own. F1 is a feature with its own design and plan; do it first,
 as it unblocks battle test step D9.
 
+## Status (2026-12-09)
+
+All findings are fixed on `v2/redesign` (one commit each unless noted), with the web suite at 743
+tests, `tsc` and `eslint` clean, and `cargo test -p lending-indexer` passing. F1, F3, F11 and the
+signing change in F7 were each reviewed on their own; the branch had a whole-branch review, whose one
+Important finding (a failed asset-registry fetch kept for the page's life) is fixed in `18beacd`.
+
+| Finding | Commits | Left for a live check |
+| ------- | ------- | --------------------- |
+| F1 Split coins | `8bdb651`, `b7d1bd0`, `5130ca6`, `00b431d`, `f8b0226` | D9: split from Propose's notice, then proposal C; Jade if at hand. Mark fixed with the split's txid. |
+| D1 stamp over LENDING | `f61c52b` | |
+| D2 theme icon centred | `083f642` | |
+| D3 one app width (1,440 px) | `e82e1b8` | The lender's bar is one row from 1,280 px; below that it wraps as designed. |
+| F2 the APR the amounts make | `c84a1a8` | |
+| F3 balances after a send | `a1a8205`, `532a8dc` | After a send: the change counts at once with "Confirming", and the card moves on at the confirming block. |
+| F4 Claim repayment names its amount | `ad6e1c6` | |
+| F5 "Loan" and the collateral held now | `fa8b5c8` | Claim repayment shows 0 held, "The full repayment released all …". |
+| F6 a borrower's directory name | `63e9c1d` | |
+| F7 404s in the console | `b93d76c`, `06f6f41`, `18beacd` | Sign once with a seed wallet: no request to the asset registry. Jade on testnet still makes one batch a session (needs LWK). |
+| F8 what the wallet holds | `1646291` | |
+| F9 "No other lender" | `c6797b2` | |
+| F10 whitespace inside a key | `6a60578` | |
+| F11 names refuse bidi and zero-width characters | `0e567c1` | Needs the API image rebuilt with the web image. |
+| F12 small copy points | `3861d76`, `ed749af` | |
+| F13 overdue borrower card | `a1d2f9a` | |
+
 ## Design (from Yevhen)
 
 ### D1. The CONFIDENTIAL stamp should sit over LENDING, as in logo E
@@ -204,10 +230,30 @@ U+2066–U+2069 and zero-width characters in the name rule, in the app and in th
 - On a phone the lender's "collateral held" figure breaks inside the unit ("0.00002 tL-" / "BTC"):
   keep a unit on one line (`white-space: nowrap` on the unit, or U+2011 in "tL‑BTC").
 
+### F13. A borrower isn't told the term is over until the collateral is gone
+
+**Where:** the borrower's loan card (`web/src/areas/borrow/loanCard.ts`).
+
+**Now (2026-12-09):** loan D passed its expiry block (2,741,116) about 50 minutes before the lender
+liquidated it. All that time the borrower's card read "Repay 1.001 TEST by 9 December 2026.", the
+same as before the term ended: nothing said it was overdue, and on the day itself "by 9 December"
+reads as hours still left.
+
+**Expected:** past the expiry block, the card says the term is over and the lender can take the
+collateral at any time ("Overdue: Battle Test Capital can take the collateral now."). On the last
+day, give the end as a time as well as a date.
+
 ## Questions for Yevhen, not bugs
 
-- A lender can publish a lowest APR of 0 % and of 100,000 %; neither is refused.
-- The landing page's example loan is in USDt while the testnet app lends TEST.
+- A lender can publish a lowest APR of 0 % and of 100,000 %; neither is refused. **Answered
+  (2026-12-09):** no limit; both are fine.
+- The landing page's example loan is in USDt while the testnet app lends TEST. **Answered
+  (2026-12-09):** keep USDt.
+- F11 refuses exactly the listed characters. Still allowed, and invisible: the joiners U+200C and
+  U+200D (Persian and emoji need them), the direction marks U+200E, U+200F and U+061C, U+2061–U+2064
+  and U+00AD. A joiner can still hide a character ("Battle\u200DTest" shows as "BattleTest") and a
+  leading U+200F can swap the order of words ("1 Acme" as "Acme 1"); none can reverse letters, and
+  names are not unique anyway. Refuse the direction marks too?
 
 ## Results
 
@@ -231,9 +277,16 @@ the local API, Esplora and Waterfalls; E7 no app error or React warning (but F7)
 **Blocked:** D9 (proposal C by pasted key with no published terms) by F1. The pasted-key page
 itself renders and explains "No terms published" correctly.
 
-**Still to run:** D10 second half (liquidate loan D after block 2,741,116, then receive its
-principal, deliberately left unreceived); D11; E4 (reload, back and forward, two tabs, reconnect
-during a flow); E5 (needs the API stopped mid-session).
+**D10 second half, 2026-12-09, passed:** at block 2,741,168 the lender's Loan book showed loan D
+"Overdue by 53 min" with "Liquidate"; the liquidation confirmed at 2,741,171; the borrower's card
+then read "Collateral taken: The term ended before the loan was repaid: the lender took the
+collateral." and still offered "Receive 1 TEST", which worked after the liquidation (October R14).
+Both sides agree: the lender's Loan book shows D "Liquidated" and A "Claimed", no active loan; the
+lender's tL-BTC rose by the 0.00002 collateral less a 122-sat fee, the borrower's TEST by 1 (fee
+66 sats). See F13 for what the borrower saw between expiry and liquidation.
+
+**Still to run:** D11; E4 (reload, back and forward, two tabs, reconnect during a flow); E5 (needs
+the API stopped mid-session); D9, now that F1 is built (`f8b0226`, deployed 2026-12-08).
 
 **Transactions** (Liquid testnet):
 
@@ -250,3 +303,5 @@ during a flow); E5 (needs the API stopped mid-session).
 | B cancelled | `a18c0bc595c63d395f5d05d90995e853811a6e74a61068f668289bfd0a8cdf92` | 2,739,612 |
 | D proposed (1 TEST, 1 day) | `fae5aa8db8699e05632b42931ed800e1ac21f078f33e775e8961799552e84680` | 2,739,618 |
 | D accepted, expires at 2,741,116 | `cf3f6cbdd9f2ae86aa4e8eabda23bec934e6bbe769e4d8f92fef17d5a9f4e3dc` | 2,739,619 |
+| D liquidated | `d2378be9da93f7e2232a159b8d22b03996cd7c25e00b29ec0091cda4a143848c` | 2,741,171 |
+| D's principal received after liquidation | `18ba18bca571d302b1ae74cb3f65568f074cf7d0a2e9360932a77b2ea2c855b7` | 2,741,173 |

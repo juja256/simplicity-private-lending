@@ -209,7 +209,11 @@ typed: changing the principal or the term never drops the collateral below it.
 
 On the right, the summary starts "You repay … by …", with the full repayment and the date, then
 says how much of it is interest and what the lender keeps of your collateral if you have not repaid
-by then. **What everyone else sees** shows what the chain shows of the proposal: that a private
+by then. Interest rounds up to the principal's smallest unit, so on a small or short loan the
+amounts can make a higher APR than the one you typed: then the summary says which, such as "That's
+0.001 TEST of interest: 36.5 % a year, because interest rounds up to 0.001 TEST.", in a warning
+when it is half again the APR you typed or more. That is the APR the lender and your loan card will
+show. **What everyone else sees** shows what the chain shows of the proposal: that a private
 loan was created, at its block, but not its principal or its collateral.
 
 Under the fields, **Private message to \<name> (optional)** carries a message to the lender with

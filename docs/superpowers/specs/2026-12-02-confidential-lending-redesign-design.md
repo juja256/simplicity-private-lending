@@ -319,7 +319,8 @@ Lending", the stamp icon, and the logo lockup in place of the inherited image.
 - **Shell.** Phone: the wordmark, then My loans or New loan, and the balance; a "Step n of 3"
   label above each title. Desktop (from about 1024 px): a white top bar like the console's, with
   the steps as tabs (1 Choose a lender, 2 Propose, 3 My loans) and the balance with the wallet
-  type on the right; content up to 1200 px wide.
+  type on the right; content up to 1440 px wide, the app's one width (`max-w-app`, since the
+  battle test's D3).
 - **Choose a lender** (`/borrow`). "Have a key from your lender?" (the paste field and Continue,
   path 2), then the directory (Public) as cards: name, short key, when published, the four terms,
   Borrow from <name>. A count of lenders hidden because their terms don't verify. Desktop: cards
