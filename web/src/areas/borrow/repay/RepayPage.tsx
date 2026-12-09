@@ -183,11 +183,14 @@ function soFarOf(
 function RepayLoan({
   item,
   input,
+  tipReadAt,
   started,
   onStart,
 }: {
   item: OpenedOfferItem
   input: Omit<RepayEntryInput, 'loan'>
+  /** When the tip was read: the due date counts from it. */
+  tipReadAt: number
   started: boolean
   onStart: () => void
 }) {
@@ -198,8 +201,6 @@ function RepayLoan({
   const { lookup } = useDirectory()
   const fmt = useAmountFormat()
   const navigate = useNavigate()
-  // The page's clock, for the due date: read once.
-  const [now] = useState(() => Date.now())
 
   const entry = repayEntry({ ...input, loan: { figures, error: loanError } })
   const pay = entry.kind === 'open' ? entry.pay : heldPay(entry)
@@ -210,7 +211,7 @@ function RepayLoan({
   return (
     <RepayView
       lenderName={lenderName}
-      due={dueLine(blocksLeft, now)}
+      due={dueLine(blocksLeft, tipReadAt)}
       overdue={blocksLeft !== null && blocksLeft <= 0}
       {...soFarOf(item, status, { figures, error: loanError }, fmt)}
       panel={
@@ -248,7 +249,9 @@ function RepayLoan({
  */
 function Repay({ offerTxid }: { offerTxid: string }) {
   const offers = usePrivateOffers()
-  const { data: tipHeight } = useBlockHeight()
+  // The tip, and when it was read: the due date counts from that time, at a block a minute, so it
+  // holds on a page left open while blocks come (F13).
+  const { data: tipHeight, dataUpdatedAt: tipReadAt } = useBlockHeight()
   const { privateTxs, privateTxsLoaded } = usePendingTransactions()
   const navigate = useNavigate()
   // Set as a run starts, never cleared: the page is keyed by the loan.
@@ -288,6 +291,7 @@ function Repay({ offerTxid }: { offerTxid: string }) {
     <RepayLoan
       item={item}
       input={input}
+      tipReadAt={tipReadAt}
       started={held !== null}
       onStart={() => setHeld(current => current ?? item)}
     />

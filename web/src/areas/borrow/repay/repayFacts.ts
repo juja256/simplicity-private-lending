@@ -4,6 +4,7 @@ import type { AmountFormat } from '@/areas/amountFormat'
 import type { FigureView } from '@/areas/viewTypes'
 import type { PairAsset } from '@/constants/resolve-network-config'
 import { releaseForPayment } from '@/privateLending/collateralFigures'
+import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 import { borrowerActions, dueText } from '@/privateLending/offerView'
 import type { RepayPlan } from '@/privateLending/repayPlan'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
@@ -240,14 +241,41 @@ export function shownSavedPayment<R>({
 }
 
 /**
- * When an active loan is due, from the blocks left to its expiry: `"Due in 74 days, by 14 February
- * 2027"`, `"Due now"`, `"Overdue by 2 days"`; null while the tip is unknown.
+ * When a term `blocksLeft` blocks from its expiry ends, counted from `nowMs`, when the tip was read,
+ * at a block a minute (`dateAfterBlocks`): its day, `"14 February 2027"`, and on its last day, with
+ * under a day of blocks left, about what time too, `"about 17:00 on 2 December 2026"`, since "by 2
+ * December" would read as the whole day left (battle-test F13). In `timeZone`, the browser's when
+ * absent.
  */
-export function dueLine(blocksLeft: number | null, nowMs: number): string | null {
-  if (blocksLeft === null) return null
+export function termEnd(blocksLeft: number, nowMs: number, timeZone?: string): string {
+  const end = dateAfterBlocks(new Date(nowMs), blocksLeft)
+  const day = formatDay(end, timeZone)
+  if (blocksLeft >= BLOCKS_PER_DAY) return day
+  const time = end.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone })
+  return `about ${time} on ${day}`
+}
+
+/**
+ * When a loan is due, as its pill says it, from the blocks left to its expiry: `"Due in 74 days"`,
+ * `"Due in 5 h"`, and from the expiry block on, when the lender can take the collateral,
+ * `"Overdue"`, `"Overdue by 53 min"` (`dueText`).
+ */
+export function dueWords(blocksLeft: number): string {
   const text = dueText(blocksLeft)
-  const line = text.charAt(0).toUpperCase() + text.slice(1)
-  return blocksLeft > 0
-    ? `${line}, by ${formatDay(dateAfterBlocks(new Date(nowMs), blocksLeft))}`
-    : line
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/**
+ * When an active loan is due: `dueWords`, with when its term ends (`termEnd`) while it runs: `"Due
+ * in 74 days, by 14 February 2027"`, `"Due in 5 h, by about 17:00 on 2 December 2026"`, `"Overdue
+ * by 2 days"`; null while the tip is unknown.
+ */
+export function dueLine(
+  blocksLeft: number | null,
+  nowMs: number,
+  timeZone?: string,
+): string | null {
+  if (blocksLeft === null) return null
+  const words = dueWords(blocksLeft)
+  return blocksLeft > 0 ? `${words}, by ${termEnd(blocksLeft, nowMs, timeZone)}` : words
 }

@@ -250,10 +250,16 @@ proposals waiting for a lender.
   **Cancel and take collateral back**.
 - An accepted loan is marked **Ready to receive**. Its card says the principal is locked for you in
   the loan, and by when to repay. That date counts from the proposal's creation, since the term
-  does not restart on acceptance. **Receive \<amount>** moves the principal to your wallet.
+  does not restart on acceptance; on the term's last day the card gives about what time too, such
+  as "by about 17:00 on 2 December 2026". **Receive \<amount>** moves the principal to your wallet.
 - An active loan shows what it still owes, a bar of what you have repaid of the whole, the
   collateral its installments released (**Collateral released**) and the collateral it still holds
   (**Still locked**), with **Repay \<amount>**. Its pill says when it is due.
+- From the loan's expiry block on, an accepted or active loan's pill reads **Overdue**, such as
+  "Overdue by 53 min", and its card says the lender can take the collateral, such as "Overdue: Acme
+  Capital can take the collateral now." Until the lender takes it, repaying in full still gives it
+  back. **Receive \<amount>** still moves the principal to your wallet, even once the collateral is
+  taken.
 - A repaid, cancelled or liquidated loan says what became of it in one line, such as "You cancelled
   it. Your 0.085 tL-BTC came back to you."
 - A proposal this browser signed shows as **Your new proposal** until the indexer lists it:

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { getTxExplorerUrl } from '@/api/esplora/utils'
@@ -104,6 +104,7 @@ interface MyLoanCardProps {
   /** The loan as read on chain (`useLoans`). */
   read: LoanRead | undefined
   tipHeight: number
+  /** When the tip was read: the card's dates count from it. */
   nowMs: number
   /** For the APR of the loan line; undefined while it loads. */
   wasm: PrivateLendingWasm | undefined
@@ -222,7 +223,9 @@ function MyLoanCard({
 export default function MyLoansPage() {
   const offers = usePrivateOffers()
   const { lookup } = useDirectory()
-  const { data: tipHeight } = useBlockHeight()
+  // The tip, and when it was read: a card's dates count from that time, at a block a minute, so
+  // they hold on a page left open while blocks come (F13).
+  const { data: tipHeight, dataUpdatedAt: tipReadAt } = useBlockHeight()
   const { privateTxs, discardPrivateTx } = usePendingTransactions()
   const { modal, isOpen, open, close } = useKeyedModal<ModalRequest>()
   const { data: wasm } = useQuery({
@@ -231,9 +234,6 @@ export default function MyLoansPage() {
     staleTime: Infinity,
     gcTime: Infinity,
   })
-  // The page's clock, for when an accepted loan is to be repaid: read once.
-  const [now] = useState(() => Date.now())
-
   const items = useMemo(
     () => [...(offers.data?.borrowing ?? [])].sort((a, b) => compare(a, b, tipHeight)),
     [offers.data, tipHeight],
@@ -338,7 +338,7 @@ export default function MyLoansPage() {
             lenderName={lenderName(item)}
             read={loans.get(item.txid)}
             tipHeight={tipHeight}
-            nowMs={now}
+            nowMs={tipReadAt}
             wasm={wasm}
             privateTxs={privateTxs}
             onOpen={open}

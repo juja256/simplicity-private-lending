@@ -29,8 +29,7 @@ import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { formatBlockSpan, formatDays, formatHeight, formatPrincipalUnits } from '@/utils/format'
 
 import type { ActionVariant, FigureView, PillView } from '../viewTypes'
-import { dateAfterBlocks, formatDay } from './proposalForm'
-import { dueLine } from './repay/repayFacts'
+import { dueWords, termEnd } from './repay/repayFacts'
 
 /**
  * A card's title, which the view writes: "Waiting for <name>", "<name> accepted", "<name>", each
@@ -40,6 +39,17 @@ import { dueLine } from './repay/repayFacts'
 export type CardTitle =
   | { kind: 'waiting' | 'accepted' | 'named'; name?: string }
   | { kind: 'unopened' }
+
+/**
+ * A line of a card: text, or a sentence around the lender's directory name, which the view sets in
+ * `<bdi>`: the name is its owner's choice.
+ */
+export type CardLine = string | { before: string; name: string; after: string }
+
+/** A card's line as one string: as it reads, and its key in the list. */
+export function cardLineText(line: CardLine): string {
+  return typeof line === 'string' ? line : `${line.before}${line.name}${line.after}`
+}
 
 /** A loan's card, as text. */
 export interface LoanCardView {
@@ -52,7 +62,7 @@ export interface LoanCardView {
   pill?: PillView
   /** "5,000 TEST against 0.085 tL-BTC, at 7 % for 90 days.": the loan, named so in every state. */
   loanLine?: string
-  lines: string[]
+  lines: CardLine[]
   /** An active loan read: what it still owes, what it repaid of the whole, and that as 0 to 1. */
   owed?: { owed: string; repaid: string; ratio: number }
   /** An active loan's collateral, released and still locked. */
@@ -88,7 +98,10 @@ export interface LoanCardSource {
   lenderKey?: string
   /** The chain tip, or 0 while unknown. */
   tipHeight: number
+  /** When the tip was read: the card's dates count from it, at a block a minute. */
   nowMs: number
+  /** The time zone the card's dates are written in; the browser's when absent. */
+  timeZone?: string
   /** `blockedNote`: why an item that did not open gets no action. */
   blockedNote?: string | null
 }
@@ -118,11 +131,31 @@ function loanLine(
   return `${against}${at}${term}.`
 }
 
-/** When an active loan is due, in `dueLine`'s words without the date; none without the tip. */
-function duePill(blocksLeft: number | null, nowMs: number): PillView | undefined {
-  const line = dueLine(blocksLeft, nowMs)
-  if (blocksLeft === null || line === null) return undefined
-  return { tone: blocksLeft > 0 ? 'neutral' : 'warning', text: line.replace(/, by .*$/, '') }
+/**
+ * When a loan is due, as Repay's header says it without the date (`dueWords`): neutral while its
+ * term runs, a warning from the expiry block on.
+ */
+function duePill(blocksLeft: number): PillView {
+  return { tone: blocksLeft > 0 ? 'neutral' : 'warning', text: dueWords(blocksLeft) }
+}
+
+/**
+ * Whether the term is over, `blocksLeft` from its expiry (null while the tip is unknown): from the
+ * expiry block on, as the repay form refuses an installment (`borrowerTermEnded`). The liquidation
+ * is locked to the expiry height, so the next block can hold it, though the lender's console
+ * offers it a block later (`isPastExpiry`).
+ */
+function termOver(blocksLeft: number | null): blocksLeft is number {
+  return blocksLeft !== null && blocksLeft <= 0
+}
+
+/**
+ * What an overdue loan's card says (battle-test F13): "Overdue: Acme Capital can take the
+ * collateral now.", "the lender" without a name. That the lender can, not that it will (spec 5.5).
+ */
+function overdueLine(name: string | undefined): CardLine {
+  const after = ' can take the collateral now.'
+  return name === undefined ? `Overdue: the lender${after}` : { before: 'Overdue: ', name, after }
 }
 
 function titleOf(status: BorrowerStatus, name: string | undefined): CardTitle {
@@ -152,7 +185,7 @@ function stateOf(
   pair: TermsPair,
   fmt: AmountFormat,
 ): Pick<LoanCardView, 'pill' | 'lines'> {
-  const { tipHeight, createdAt, nowMs } = source
+  const { tipHeight, createdAt, nowMs, timeZone, name } = source
   const tipKnown = tipHeight > 0
   const cameBack = terms && `Your ${fmt.collateral(terms.collateral)} came back to you.`
   switch (status.kind) {
@@ -166,31 +199,39 @@ function stateOf(
     case 'notAccepted':
       return { pill: { tone: 'warning', text: 'Not accepted in time' }, lines: [] }
     case 'accepted': {
-      const pill: PillView = { tone: 'good', text: 'Ready to receive' }
-      if (terms === undefined) return { pill, lines: [] }
-      // The term runs from the creation, not from the acceptance.
-      const by = tipKnown
-        ? formatDay(dateAfterBlocks(new Date(nowMs), terms.expiry - tipHeight))
-        : `block ${formatHeight(terms.expiry)}`
+      const ready: PillView = { tone: 'good', text: 'Ready to receive' }
+      if (terms === undefined) return { pill: ready, lines: [] }
+      const locked =
+        `Your ${principalCoins(terms.principal, pair.principal)} is locked for you in the loan. ` +
+        'Receive it to move it to your wallet.'
+      // The term runs from the creation, not from the acceptance. Once it is over, the principal
+      // is still to receive, but the collateral can be taken: the pill says so first.
+      const blocksLeft = tipKnown ? terms.expiry - tipHeight : null
+      if (termOver(blocksLeft)) {
+        return { pill: duePill(blocksLeft), lines: [locked, overdueLine(name)] }
+      }
+      const by =
+        blocksLeft === null
+          ? `block ${formatHeight(terms.expiry)}`
+          : termEnd(blocksLeft, nowMs, timeZone)
       return {
-        pill,
-        lines: [
-          `Your ${principalCoins(terms.principal, pair.principal)} is locked for you in the loan. ` +
-            'Receive it to move it to your wallet.',
-          `Repay ${principalCoins(terms.repayment, pair.principal)} by ${by}.`,
-        ],
+        pill: ready,
+        lines: [locked, `Repay ${principalCoins(terms.repayment, pair.principal)} by ${by}.`],
       }
     }
     case 'active': {
-      const pill = duePill(status.blocksLeft, nowMs)
+      // No pill while the tip is unknown: nothing is said due.
+      const pill = status.blocksLeft === null ? undefined : duePill(status.blocksLeft)
       return {
         ...(pill === undefined ? {} : { pill }),
-        lines:
-          source.loan !== undefined
+        lines: [
+          ...(termOver(status.blocksLeft) ? [overdueLine(name)] : []),
+          ...(source.loan !== undefined
             ? []
             : source.loanError === undefined
               ? ['Reading what this loan still owes…']
-              : [`What this loan still owes could not be read: ${source.loanError}`],
+              : [`What this loan still owes could not be read: ${source.loanError}`]),
+        ],
       }
     }
     case 'repaid':

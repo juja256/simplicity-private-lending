@@ -22,7 +22,7 @@ import { ErrorHandler } from '@/utils/errorHandler'
 
 import type { ActionView, PillView } from '../viewTypes'
 import BorrowerTitle from './BorrowerTitle'
-import type { CardTitle, LoanCardView } from './loanCard'
+import { type CardLine, cardLineText, type CardTitle, type LoanCardView } from './loanCard'
 
 const CARD = 'bg-surface flex min-w-0 flex-col gap-3 rounded-3xl p-5 sm:p-6'
 /** One column on a phone, two from 1024 px. */
@@ -53,6 +53,18 @@ function TitleText({ title }: { title: CardTitle }) {
     case 'unopened':
       return 'Your proposal'
   }
+}
+
+/** A card's line, a name in it in `<bdi>`, as `CardLine` says. */
+function LineText({ line }: { line: CardLine }) {
+  if (typeof line === 'string') return <UnitText>{line}</UnitText>
+  return (
+    <>
+      {line.before}
+      <bdi className='wrap-anywhere'>{line.name}</bdi>
+      {line.after}
+    </>
+  )
 }
 
 /** The card's title and its pill, on one line while they fit. */
@@ -156,8 +168,8 @@ export function LoanCard({ card, action, note, isProcessing, messages }: LoanCar
         </p>
       )}
       {lines.map(line => (
-        <p key={line} className='text-ink-body'>
-          <UnitText>{line}</UnitText>
+        <p key={cardLineText(line)} className='text-ink-body'>
+          <LineText line={line} />
         </p>
       ))}
       {owed && <Owed owed={owed} />}

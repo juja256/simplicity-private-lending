@@ -1,8 +1,10 @@
 // My loans on the canvas's four cards, after a new proposal that was not sent: `/dev/borrow/loans`,
 // with `?saved` for the active loan with a saved payment to broadcast again, `?unread` for the
 // active loan before its read, `?loading` before the scan answers, `?failed` for a scan that failed
-// with nothing loaded and `?empty` for a borrower without loans. The cards come from the page's
-// rules (`loanCard`, `loanTotals`); the actions are static.
+// with nothing loaded and `?empty` for a borrower without loans. `?lastday` moves the accepted and
+// the active loans' expiry to 5 h from the tip, `?overdue` past it: the accepted loan by 53 min,
+// the active one by 2 days. The cards come from the page's rules (`loanCard`, `loanTotals`); the
+// actions are static.
 import { useSearchParams } from 'react-router-dom'
 
 import { getTxExplorerUrl } from '@/api/esplora/utils'
@@ -18,10 +20,24 @@ import { borrowerActions, type BorrowerStatus } from '@/privateLending/offerView
 import { FIXTURE_PAIR as PAIR, useFixtureFormat } from '../lender/fixtures'
 import { FIXTURE_MY_LOANS as LOANS } from './fixtures'
 
-const { tipHeight, now, accepted, active, waiting, repaid } = LOANS
+const { tipHeight, now, waiting, repaid } = LOANS
 const REPAY_PATH = '/dev/borrow/repay'
 const NOT_READ: CollateralLeft = { kind: 'unread' }
 const noop = () => undefined
+
+/** Where `?lastday` and `?overdue` move a loan's expiry, in blocks from the tip. */
+type TermBlocks = Record<'lastDay' | 'overdue', number>
+
+/** `loan` with its expiry where `term` moves it, or as the canvas has it. */
+function withTerm<L extends { terms: { expiry: number } }>(
+  loan: L,
+  term: keyof TermBlocks | null,
+  blocks: TermBlocks,
+): L {
+  return term === null
+    ? loan
+    : { ...loan, terms: { ...loan.terms, expiry: tipHeight + blocks[term] } }
+}
 
 /** An action's button, as the page draws a dialog's action. */
 function button(label: string, variant: ActionView['variant']): ActionView {
@@ -31,10 +47,10 @@ function button(label: string, variant: ActionView['variant']): ActionView {
 /** The active loan, as read: Repay's figures. */
 const ACTIVE_LOAN: LoanFigures = {
   loanOutpoint: `${'cd'.repeat(32)}:0`,
-  installments: [{ outpoint: `${'ef'.repeat(32)}:2`, amount: active.paid }],
-  paid: active.paid,
-  remaining: active.owed,
-  collateral: active.held,
+  installments: [{ outpoint: `${'ef'.repeat(32)}:2`, amount: LOANS.active.paid }],
+  paid: LOANS.active.paid,
+  remaining: LOANS.active.owed,
+  collateral: LOANS.active.held,
 }
 
 const NEW_PROPOSAL_TXID = 'ab'.repeat(32)
@@ -79,7 +95,10 @@ export default function LoansFixture() {
   const empty = params.has('empty')
   const saved = params.has('saved')
   const unread = params.has('unread')
+  const term = params.has('overdue') ? 'overdue' : params.has('lastday') ? 'lastDay' : null
   const fmt = useFixtureFormat()
+  const accepted = withTerm(LOANS.accepted, term, { lastDay: 300, overdue: -53 })
+  const active = withTerm(LOANS.active, term, { lastDay: 300, overdue: -2 * BLOCKS_PER_DAY })
 
   const activeLoan = unread ? undefined : ACTIVE_LOAN
   const activeStatus: BorrowerStatus = {

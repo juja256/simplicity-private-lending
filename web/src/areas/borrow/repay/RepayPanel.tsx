@@ -408,7 +408,7 @@ export default function RepayPanel({
             ) : (
               isExpired && (
                 <Notice>
-                  The term ended at block {formatHeight(expiry)}. The lender may take your
+                  The term ended at block {formatHeight(expiry)}. The lender can take your
                   collateral at any time; until then you can still repay in full.
                 </Notice>
               )

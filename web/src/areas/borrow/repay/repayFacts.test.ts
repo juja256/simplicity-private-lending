@@ -14,6 +14,7 @@ import {
   repaySummary,
   savedPaymentFacts,
   shownSavedPayment,
+  termEnd,
 } from './repayFacts'
 
 const fmt: AmountFormat = {
@@ -213,12 +214,39 @@ describe('savedPaymentFacts', () => {
   })
 })
 
+describe('termEnd', () => {
+  const now = Date.UTC(2026, 11, 2, 12)
+
+  it('gives the day the term ends, at a block a minute from when the tip was read', () => {
+    expect(termEnd(74 * 1440, now, 'UTC')).toBe('14 February 2027')
+    expect(termEnd(1440, now, 'UTC')).toBe('3 December 2026')
+  })
+
+  // F13: on the last day, "by 2 December" reads as the whole day left.
+  it('gives about what time too on its last day, under a day of blocks left', () => {
+    expect(termEnd(1439, now, 'UTC')).toBe('about 11:59 on 3 December 2026')
+    expect(termEnd(300, now, 'UTC')).toBe('about 17:00 on 2 December 2026')
+    expect(termEnd(1, now, 'UTC')).toBe('about 12:01 on 2 December 2026')
+    // past midnight, in the time zone it is written in
+    expect(termEnd(13 * 60, now, 'UTC')).toBe('about 01:00 on 3 December 2026')
+    expect(termEnd(300, now, 'Asia/Tokyo')).toBe('about 02:00 on 3 December 2026')
+  })
+})
+
 describe('dueLine', () => {
+  const now = Date.UTC(2026, 11, 2, 12)
+
   it('writes when the loan is due', () => {
-    const now = Date.UTC(2026, 11, 2, 12)
-    expect(dueLine(74 * 1440, now)).toBe('Due in 74 days, by 14 February 2027')
-    expect(dueLine(-2 * 1440, now)).toBe('Overdue by 2 days')
-    expect(dueLine(0, now)).toBe('Due now')
+    expect(dueLine(74 * 1440, now, 'UTC')).toBe('Due in 74 days, by 14 February 2027')
+    expect(dueLine(300, now, 'UTC')).toBe('Due in 5 h, by about 17:00 on 2 December 2026')
+    expect(dueLine(1, now, 'UTC')).toBe('Due in 1 min, by about 12:01 on 2 December 2026')
     expect(dueLine(null, now)).toBeNull()
+  })
+
+  // From the expiry block on, the lender can take the collateral: no "Due now" at the expiry.
+  it('says overdue from the expiry block on', () => {
+    expect(dueLine(0, now)).toBe('Overdue')
+    expect(dueLine(-53, now)).toBe('Overdue by 53 min')
+    expect(dueLine(-2 * 1440, now)).toBe('Overdue by 2 days')
   })
 })

@@ -288,7 +288,9 @@ describe("the borrower's loans", () => {
       action: 'repay',
       label: 'Repay 1,100 TEST',
     })
-    expect(loanState(item, EXPIRY + 1).note).toContain('may take your collateral')
+    // Past the expiry, still Repay: the card's own line says the term is over (`loanCard`).
+    expect(loanState(item, EXPIRY + 1).button).toMatchObject({ action: 'repay' })
+    expect(loanState(item, EXPIRY + 1).note).toBeUndefined()
   })
 
   it('never repays without evidence that the principal was received', () => {
@@ -336,7 +338,9 @@ describe("the borrower's loans", () => {
   it('writes when a loan is due', () => {
     expect(dueText(12 * 1440)).toBe('due in 12 days')
     expect(dueText(90)).toBe('due in 1 h')
-    expect(dueText(0)).toBe('due now')
+    // From the expiry block on, the lender can take the collateral (`borrowerTermEnded`).
+    expect(dueText(0)).toBe('overdue')
+    expect(dueText(-53)).toBe('overdue by 53 min')
     expect(dueText(-2 * 1440)).toBe('overdue by 2 days')
   })
 })
@@ -401,17 +405,13 @@ describe("the borrower's installments", () => {
     })
   })
 
-  // The note and the repay form share one boundary: from the expiry block on, the form refuses an
-  // installment, and the note says why.
-  it('says the term has ended from the expiry block on, as the form refuses an installment', () => {
+  // F13: the card's own line says when the term is over and the lender can take the collateral
+  // (`loanCard`), so the view adds no note of its own: Repay stays offered, the full repayment
+  // taking the collateral back at any time.
+  it('offers Repay before and after the expiry, with no note of the term', () => {
     const item = own('active', PAID_ONCE)
     const loan = figures([{ outpoint: INSTALLMENT, amount: 30_000n }], 80_000n)
-    const ended = 'The term has ended: the lender may take your collateral at any time.'
-    for (const tip of [EXPIRY, EXPIRY + 1]) {
-      expect(borrowerView(item, tip, loan)).toEqual({ action: 'repay', note: ended })
-    }
-    // before it, and while the tip is unknown, nothing
-    for (const tip of [EXPIRY - 1, 0]) {
+    for (const tip of [EXPIRY - 1, EXPIRY, EXPIRY + 1, 0]) {
       expect(borrowerView(item, tip, loan)).toEqual({ action: 'repay' })
     }
   })

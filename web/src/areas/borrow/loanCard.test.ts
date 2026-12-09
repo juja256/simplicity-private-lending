@@ -24,6 +24,7 @@ import {
   newProposalCard,
   totalsLoanOf,
 } from './loanCard'
+import { dueLine } from './repay/repayFacts'
 
 // The app's pair is `testItems`' assets: its items open, and one of another asset does not.
 vi.mock('@/constants/network-config', () => ({
@@ -68,8 +69,15 @@ const activeLoan: LoanFigures = {
   collateral: 22_587_053n,
 }
 
-/** The card of a loan with `status`, on the canvas's figures, Acme Capital's, at `tip`. */
-function card(status: BorrowerStatus | null, tipHeight = tip) {
+/**
+ * The card of a loan with `status`, on the canvas's figures, Acme Capital's (or the lender's without
+ * a `name`), at `tip`, its dates written in UTC.
+ */
+function card(
+  status: BorrowerStatus | null,
+  tipHeight = tip,
+  { name = 'Acme Capital', loan }: { name?: string | null; loan?: LoanFigures } = {},
+) {
   return loanCard(
     {
       status,
@@ -77,9 +85,11 @@ function card(status: BorrowerStatus | null, tipHeight = tip) {
       createdAt: tip - 10,
       aprBps: 700n,
       termDays: 90,
-      name: 'Acme Capital',
+      ...(name === null ? {} : { name }),
+      ...(loan === undefined ? {} : { loan }),
       tipHeight,
       nowMs: now,
+      timeZone: 'UTC',
       collateral: unread,
     },
     PAIR_INFO,
@@ -211,7 +221,7 @@ describe('loanCard', () => {
     })
     expect(card({ kind: 'active', blocksLeft: 0 }).pill).toEqual({
       tone: 'warning',
-      text: 'Due now',
+      text: 'Overdue',
     })
     // Without the tip, no age and no date: the repayment is due by the expiry block.
     expect(card({ kind: 'waiting' }, 0).lines).toEqual([])
@@ -219,6 +229,107 @@ describe('loanCard', () => {
       'Your 5,000 TEST is locked for you in the loan. Receive it to move it to your wallet.',
       'Repay 5,086.30 TEST by block 206,560.',
     ])
+  })
+
+  // F13: past the expiry block, the card says the term is over and the lender can take the
+  // collateral, on an accepted loan (its principal not received yet) as on an active one; on the
+  // term's last day it gives the end as a time too.
+  describe('by the tip, around the expiry', () => {
+    const { expiry } = terms
+    const locked =
+      'Your 5,000 TEST is locked for you in the loan. Receive it to move it to your wallet.'
+    const overdue = {
+      before: 'Overdue: ',
+      name: 'Acme Capital',
+      after: ' can take the collateral now.',
+    }
+
+    it('dates an accepted loan’s repayment, with about what time on its last day', () => {
+      const ready = { tone: 'good', text: 'Ready to receive' }
+      expect(card({ kind: 'accepted' }, expiry - 1440)).toMatchObject({
+        pill: ready,
+        lines: [locked, 'Repay 5,086.30 TEST by 3 December 2026.'],
+      })
+      expect(card({ kind: 'accepted' }, expiry - 300)).toMatchObject({
+        pill: ready,
+        lines: [locked, 'Repay 5,086.30 TEST by about 17:00 on 2 December 2026.'],
+      })
+      // one block before the expiry
+      expect(card({ kind: 'accepted' }, expiry - 1)).toMatchObject({
+        pill: ready,
+        lines: [locked, 'Repay 5,086.30 TEST by about 12:01 on 2 December 2026.'],
+      })
+      // the tip unknown: by the expiry block
+      expect(card({ kind: 'accepted' }, 0)).toMatchObject({
+        pill: ready,
+        lines: [locked, 'Repay 5,086.30 TEST by block 206,560.'],
+      })
+    })
+
+    it('says an accepted loan is overdue from its expiry block on, still to receive', () => {
+      expect(card({ kind: 'accepted' }, expiry)).toEqual({
+        title: { kind: 'accepted', name: 'Acme Capital' },
+        pill: { tone: 'warning', text: 'Overdue' },
+        loanLine: '5,000 TEST against 0.085 tL-BTC, at 7 % for 90 days.',
+        lines: [locked, overdue],
+      })
+      expect(card({ kind: 'accepted' }, expiry + 53)).toMatchObject({
+        pill: { tone: 'warning', text: 'Overdue by 53 min' },
+        lines: [locked, overdue],
+      })
+      expect(card({ kind: 'accepted' }, expiry + 53, { name: null }).lines).toEqual([
+        locked,
+        'Overdue: the lender can take the collateral now.',
+      ])
+    })
+
+    it('counts down an active loan’s term in its pill, to the minute on its last day', () => {
+      const due = (blocksLeft: number | null) =>
+        card({ kind: 'active', blocksLeft }, blocksLeft === null ? 0 : expiry - blocksLeft, {
+          loan: activeLoan,
+        })
+      expect(due(1440)).toMatchObject({
+        pill: { tone: 'neutral', text: 'Due in 1 day' },
+        lines: [],
+      })
+      expect(due(300)).toMatchObject({ pill: { tone: 'neutral', text: 'Due in 5 h' }, lines: [] })
+      expect(due(1)).toMatchObject({ pill: { tone: 'neutral', text: 'Due in 1 min' }, lines: [] })
+      // the tip unknown: no pill, and nothing said of the term
+      expect(due(null).pill).toBeUndefined()
+      expect(due(null).lines).toEqual([])
+    })
+
+    it('says an active loan is overdue from its expiry block on', () => {
+      const due = (blocksLeft: number, options = {}) =>
+        card({ kind: 'active', blocksLeft }, expiry - blocksLeft, {
+          loan: activeLoan,
+          ...options,
+        })
+      expect(due(0)).toMatchObject({ pill: { tone: 'warning', text: 'Overdue' }, lines: [overdue] })
+      expect(due(-53)).toMatchObject({
+        pill: { tone: 'warning', text: 'Overdue by 53 min' },
+        lines: [overdue],
+      })
+      expect(due(-2 * 1440, { name: null }).lines).toEqual([
+        'Overdue: the lender can take the collateral now.',
+      ])
+      // still read: what it owes, under the line
+      expect(due(-53).owed).toMatchObject({ owed: '12,795.90 TEST still owed' })
+      // before its read, the line first
+      expect(card({ kind: 'active', blocksLeft: -53 }, expiry + 53).lines).toEqual([
+        overdue,
+        'Reading what this loan still owes…',
+      ])
+    })
+
+    // One wording for overdue: the card's pill, accepted or active, is Repay's header.
+    it('writes overdue as Repay does', () => {
+      for (const blocksLeft of [0, -53, -2 * 1440]) {
+        const header = dueLine(blocksLeft, now)
+        expect(card({ kind: 'active', blocksLeft }, expiry - blocksLeft).pill?.text).toBe(header)
+        expect(card({ kind: 'accepted' }, expiry - blocksLeft).pill?.text).toBe(header)
+      }
+    })
   })
 
   it('waits for an active loan’s read, never showing it as owing nothing', () => {
@@ -498,6 +609,33 @@ describe('cardView', () => {
   it('leaves out the note a closed card already says, with its amount', () => {
     expect(cardView(item('repaid', -10, amounts, false, { role: 'borrower' }), TIP)).toEqual({})
     expect(cardView(item('cancelled', 10, amounts, false, { role: 'borrower' }), TIP)).toEqual({})
+  })
+
+  // F13: an overdue accepted loan still offers Receive (October R14), and counts as ready to
+  // receive.
+  it('offers Receive on an accepted loan past its expiry', () => {
+    const base = item('active', -53, amounts, false, { role: 'borrower' })
+    const accepted: OpenedOfferItem = {
+      ...base,
+      candidate: {
+        ...base.candidate,
+        utxos: [
+          {
+            utxo_type: 'principal',
+            txid: base.txid,
+            vout: 1,
+            created_at_height: TIP - 100,
+            spent_txid: null,
+            spent_at_height: null,
+          },
+        ],
+      },
+    }
+    expect(cardView(accepted, TIP)).toEqual({ action: 'claimPrincipal' })
+    expect(totalsLoanOf(accepted, TIP, undefined)).toMatchObject({
+      status: { kind: 'accepted' },
+      receive: true,
+    })
   })
 })
 

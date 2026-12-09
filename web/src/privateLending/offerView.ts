@@ -586,13 +586,9 @@ export function borrowerView(
             'unknown and the app cannot repay it.',
         }
       }
-      // From the expiry block on, as the repay form refuses an installment.
-      return borrowerTermEnded(terms, tipHeight)
-        ? {
-            action: 'repay',
-            note: 'The term has ended: the lender may take your collateral at any time.',
-          }
-        : { action: 'repay' }
+      // Also past the expiry: the full repayment takes the collateral back until the lender
+      // does. The card's own line says the term is over (`loanCard`).
+      return { action: 'repay' }
     case 'liquidated':
       // The lender took the collateral; the principal it paid is still the borrower's.
       return principalUnclaimed
@@ -656,9 +652,12 @@ export function borrowerStatus(
   }
 }
 
-/** When an active loan is due, from the blocks left: `due in 12 days`, `overdue by 2 days`. */
+/**
+ * When an active loan is due, from the blocks left: `due in 12 days`, and from the expiry block on,
+ * when the lender can take the collateral (`borrowerTermEnded`), `overdue`, `overdue by 2 days`.
+ */
 export function dueText(blocksLeft: number): string {
-  if (blocksLeft === 0) return 'due now'
+  if (blocksLeft === 0) return 'overdue'
   return blocksLeft > 0
     ? `due in ${formatBlockSpan(blocksLeft)}`
     : `overdue by ${formatBlockSpan(-blocksLeft)}`
