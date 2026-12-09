@@ -13,7 +13,7 @@ import { usePrivateTransaction } from '@/privateLending/hooks/usePrivateTransact
 import { syncInSession } from '@/privateLending/lendingKeyHolder'
 import { type OpenedOfferItem, PRIVATE_UTXO_LABEL } from '@/privateLending/offerView'
 import type { VerifiedOffer } from '@/privateLending/verify'
-import type { PrivateTxKind } from '@/providers/pendingTransactions/types'
+import type { OfferActionKind } from '@/providers/pendingTransactions/types'
 import { useWallet } from '@/providers/wallet/useWallet'
 
 /** What a build gets, all read at build time. */
@@ -40,7 +40,7 @@ export interface RequiredUtxo {
 
 export interface OfferExecuteInput<T> {
   item: OpenedOfferItem
-  kind: Exclude<PrivateTxKind, 'private_create_offer'>
+  kind: OfferActionKind
   /**
    * The UTXO the action spends: nothing is built unless the indexer lists it unspent now. Or the
    * one a `RequiredUtxo` finds, which must be listed now.

@@ -16,6 +16,12 @@ export type PrivateTxKind =
   | 'private_split_coins'
 
 /**
+ * The kinds that act on an existing offer. A creation is its own offer, and a coin split is no
+ * offer's: both are saved with their own txid as `offerTxid`.
+ */
+export type OfferActionKind = Exclude<PrivateTxKind, 'private_create_offer' | 'private_split_coins'>
+
+/**
  * The term a borrower chose for a creation, saved with it: every broadcast of the creation, a
  * retry's included, is refused once it could no longer count `termDays` (`creationSendable`).
  */

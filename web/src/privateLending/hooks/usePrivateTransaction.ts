@@ -12,7 +12,11 @@ import { getStandardTransactionSteps } from '@/components/TransactionStepper/tra
 import { useLatestRef } from '@/hooks/useLatestRef'
 import type { AsyncUpdatedPset, UpdatedPset } from '@/lwk/transaction'
 import { PrivateBroadcastError, sendSaved } from '@/privateLending/sendSaved'
-import type { CreationTerm, PrivateTxKind } from '@/providers/pendingTransactions/types'
+import type {
+  CreationTerm,
+  OfferActionKind,
+  SavePrivateTxInput,
+} from '@/providers/pendingTransactions/types'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useTxProgress } from '@/providers/txProgress/useTxProgress'
 import { useWallet } from '@/providers/wallet/useWallet'
@@ -22,11 +26,28 @@ export { PrivateBroadcastError }
 
 /**
  * What the transaction acts on: a creation is its own offer, saved with the term the borrower
- * chose; every other flow names one.
+ * chose; a coin split acts on no offer, and is saved under its own txid as a creation is; every
+ * other flow names its offer.
  */
 export type PrivateTransactionTarget =
   | { kind: 'private_create_offer'; creationTerm: CreationTerm }
-  | { kind: Exclude<PrivateTxKind, 'private_create_offer'>; offerTxid: string }
+  | { kind: 'private_split_coins' }
+  | { kind: OfferActionKind; offerTxid: string }
+
+/** What `target` saves beside the transaction: the offer it acts on, a creation's term. */
+function savedTarget(
+  target: PrivateTransactionTarget,
+  txid: string,
+): Pick<SavePrivateTxInput, 'kind' | 'offerTxid' | 'creationTerm'> {
+  switch (target.kind) {
+    case 'private_create_offer':
+      return { kind: target.kind, offerTxid: txid, creationTerm: target.creationTerm }
+    case 'private_split_coins':
+      return { kind: target.kind, offerTxid: txid }
+    default:
+      return { kind: target.kind, offerTxid: target.offerTxid }
+  }
+}
 
 export interface PrivateTransactionResult<TSummary> {
   txid: string
@@ -109,14 +130,7 @@ export function usePrivateTransaction(): PrivateTransaction {
         const txid = finalizedTx.txid().toString()
         const txHex = finalizedTx.toString()
         try {
-          await savePrivateTx({
-            txid,
-            kind: target.kind,
-            txHex,
-            ...(target.kind === 'private_create_offer'
-              ? { offerTxid: txid, creationTerm: target.creationTerm }
-              : { offerTxid: target.offerTxid }),
-          })
+          await savePrivateTx({ txid, txHex, ...savedTarget(target, txid) })
         } catch (error) {
           throw new Error(
             'Could not save the signed transaction in this browser, so it was not broadcast.',

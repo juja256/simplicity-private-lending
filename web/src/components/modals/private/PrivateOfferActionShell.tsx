@@ -20,7 +20,7 @@ import {
   expiryLabel,
   type OpenedOfferItem,
 } from '@/privateLending/offerView'
-import type { PrivateTxKind, PrivateTxRecord } from '@/providers/pendingTransactions/types'
+import type { OfferActionKind, PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { truncateAddress } from '@/utils/format'
 
 import PrivateTxShell from './PrivateTxShell'
@@ -43,7 +43,7 @@ export interface PrivateOfferActionModalProps {
 }
 
 interface PrivateOfferActionShellProps<TSummary> extends PrivateOfferActionModalProps {
-  kind: Exclude<PrivateTxKind, 'private_create_offer'>
+  kind: OfferActionKind
   /**
    * The UTXO the action spends: nothing is built unless the indexer lists it unspent now. Or the
    * one a `RequiredUtxo` finds, which must be listed now.

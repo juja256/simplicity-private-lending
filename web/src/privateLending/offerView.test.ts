@@ -25,6 +25,7 @@ import {
   lenderView,
   type OfferActions,
   offerActionState,
+  offerTxState,
   type OpenedOfferItem,
 } from './offerView'
 
@@ -618,6 +619,29 @@ describe("the borrower's saved creation", () => {
   it('waits while the tip is unknown', () => {
     expect(creationSendable(term, 0)).toBe('unknown')
     expect(() => checkCreationSendable(term, 0)).toThrow('The chain tip is not known')
+  })
+})
+
+describe('offerTxState', () => {
+  it("ignores a coin split, saved under its own txid, which is no offer's", () => {
+    const item = own('pending', OPEN)
+    const splitTxid = 'ef'.repeat(32)
+    const unsentSplit: PrivateTxRecord = {
+      ...unsent(item, 'private_split_coins'),
+      txid: splitTxid,
+      offerTxid: splitTxid,
+    }
+    const sentSplit: PrivateTxRecord = { ...unsentSplit, broadcastStatus: 'broadcast' }
+    const kindLists: PrivateTxRecord['kind'][][] = [
+      ['private_create_offer'],
+      ['private_cancel_offer', 'private_claim_principal'],
+      ['private_split_coins'],
+    ]
+    for (const split of [unsentSplit, sentSplit]) {
+      for (const kinds of kindLists) {
+        expect(offerTxState([split], item.txid, kinds)).toEqual(offerTxState([], item.txid, kinds))
+      }
+    }
   })
 })
 
