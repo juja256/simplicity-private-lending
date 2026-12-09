@@ -26,7 +26,7 @@ import {
   removeFromDirectory,
 } from '@/privateLending/directory'
 import type { LenderTermsInput } from '@/privateLending/lenderTerms'
-import { readOwnEntry } from '@/privateLending/ownEntry'
+import { createOwnEntryReader } from '@/privateLending/ownEntry'
 import { getPrivateLendingWasm } from '@/privateLending/wasm'
 import { useWallet } from '@/providers/wallet/useWallet'
 import { normalizeHex } from '@/utils/hex'
@@ -85,6 +85,9 @@ async function fetchCheckedDirectory(signal: AbortSignal): Promise<CheckedEntry[
   const [entries, wasm] = await Promise.all([fetchWholeDirectory(signal), getPrivateLendingWasm()])
   return entries.map(entry => ({ entry, check: checkDirectoryEntry(wasm, entry) }))
 }
+
+// Kept for the page's life, so an indexer without the lookup is asked it once.
+const readOwnEntry = createOwnEntryReader()
 
 /** The entry of `pubkey` with its check, or `NO_OWN_ENTRY` when the indexer has none. */
 async function fetchCheckedEntry(pubkey: string, signal: AbortSignal): Promise<OwnEntry> {
