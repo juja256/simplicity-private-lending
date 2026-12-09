@@ -2,7 +2,7 @@ import { buttonVariants, Drawer } from '@heroui/react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import Logo from '@/components/brand/Logo'
+import { HeaderLogo } from '@/components/brand/LogoLockup'
 import ArrowSquareOutIcon from '@/components/icons/ArrowSquareOutIcon'
 import MenuIcon from '@/components/icons/MenuIcon'
 import ThemeSwitch from '@/components/ThemeSwitch'
@@ -39,7 +39,7 @@ export function LandingHeader() {
         to={RoutePath.Landing}
         className={`inline-flex min-h-11 shrink-0 items-center rounded-sm ${LINK_FOCUS_RING}`}
       >
-        <Logo />
+        <HeaderLogo />
       </Link>
 
       <div className='flex items-center gap-2 sm:gap-4 lg:gap-6'>

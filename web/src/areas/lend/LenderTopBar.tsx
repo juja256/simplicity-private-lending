@@ -2,7 +2,7 @@ import { Skeleton } from '@heroui/react'
 import { type ReactNode, useId } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 
-import Logo from '@/components/brand/Logo'
+import { HeaderLogo } from '@/components/brand/LogoLockup'
 import CopyButton from '@/components/CopyButton'
 import LendingKey from '@/components/LendingKey'
 import ThemeSwitch from '@/components/ThemeSwitch'
@@ -104,7 +104,7 @@ export default function LenderTopBar({ tabs, identity, wallet }: LenderTopBarPro
             to={RoutePath.Landing}
             className={`flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-sm ${FOCUS_RING}`}
           >
-            <Logo />
+            <HeaderLogo />
             <span className='font-display text-lg leading-tight font-bold'>Lender console</span>
           </Link>
           <ConsoleNav tabs={tabs} />

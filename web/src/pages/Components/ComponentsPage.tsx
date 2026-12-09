@@ -5,8 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { useAmountFormat } from '@/areas/amountFormat'
-import Logo from '@/components/brand/Logo'
-import LogoLockup from '@/components/brand/LogoLockup'
+import LogoLockup, { HeaderLogo } from '@/components/brand/LogoLockup'
 import DetailsPanel from '@/components/DetailsPanel'
 import Figure from '@/components/Figure'
 import CheckIcon from '@/components/icons/CheckIcon'
@@ -485,8 +484,11 @@ export default function ComponentsPage() {
         </div>
       </AppProviders>
 
-      <Section title='Logo'>
-        <Logo />
+      <Section title='Logo in a header'>
+        {/* The stamp rises above the logo's box, into a header's padding, as it does there. */}
+        <div className='pt-4'>
+          <HeaderLogo />
+        </div>
       </Section>
       <Section title='Logo lockup'>
         {/* The full-size lockup is wider than a phone: it scrolls inside its box (spec 7), with
