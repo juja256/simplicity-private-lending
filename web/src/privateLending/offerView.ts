@@ -360,9 +360,9 @@ export type LenderAction = 'accept' | 'claimInstallments' | 'claimRepayment' | '
 
 /**
  * The names of the lender's actions in the console, where "Review" opens the acceptance, "Claim"
- * claims installments (the loan book adds the amount, through `OfferActions.labelOf`) and "Claim
- * repayment" is the final claim. Each page tracks only the transactions of the actions it shows
- * (`OfferActions.actionOfKind`).
+ * claims installments and "Claim repayment" is the final claim: the loan book names both claims
+ * by their amounts, through `OfferActions.labelOf`, and keeps these while an amount is unknown.
+ * Each page tracks only the transactions of the actions it shows (`OfferActions.actionOfKind`).
  */
 export const LENDER_ACTION_LABELS: Record<LenderAction, string> = {
   accept: 'Review',

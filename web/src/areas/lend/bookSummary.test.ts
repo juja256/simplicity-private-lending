@@ -5,7 +5,7 @@ import type { LoanFigures } from '@/privateLending/hooks/useLoan'
 import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 import type { OpenedOfferItem } from '@/privateLending/offerView'
 
-import { bookSummary, loanBookFigures } from './bookSummary'
+import { bookSummary, finalClaim, loanBookFigures } from './bookSummary'
 import { item, TIP } from './testItems'
 
 const NO_LOAN: LoanFigures = {
@@ -241,6 +241,57 @@ describe('loanBookFigures', () => {
 
   it('reads nothing before the loan is read', () => {
     expect(loanBookFigures(loanItem('active', TWO_PAID), undefined)).toBeNull()
+  })
+})
+
+describe('finalClaim', () => {
+  /** The loan closed after two installments, the first claimed by the lender. */
+  const closed = [
+    ...TWO_PAID.slice(0, 3),
+    utxo('active_offer', SECOND, 1, CLOSE),
+    utxo('installment', SECOND, 2),
+    utxo('repayment', CLOSE, 1),
+  ]
+
+  it('pays the repayment less the installments claimed, whatever else opened', () => {
+    // 1,001 less the 300 claimed: the sweep takes the second installment and the repayment
+    for (const loan of [figures([300n, 200n], 501n), figures([300n, undefined], undefined)]) {
+      expect(finalClaim(loanItem('repaid', closed), loan)).toEqual({
+        kind: 'known',
+        amount: 701n,
+        claimed: 300n,
+      })
+    }
+  })
+
+  it('pays the whole repayment when no installment was claimed, with no read of the loan', () => {
+    const unclaimed = [
+      utxo('active_offer', ACCEPT, 0, FIRST),
+      utxo('active_offer', FIRST, 1, CLOSE),
+      utxo('installment', FIRST, 2),
+      utxo('repayment', CLOSE, 1),
+    ]
+    for (const readFailed of [false, true]) {
+      expect(finalClaim(loanItem('repaid', unclaimed), undefined, readFailed)).toEqual({
+        kind: 'known',
+        amount: 1_001n,
+        claimed: 0n,
+      })
+    }
+  })
+
+  it('needs the amounts of the installments claimed: unread until the loan is read', () => {
+    expect(finalClaim(loanItem('repaid', closed), undefined)).toEqual({ kind: 'unread' })
+    // the loan's read failed
+    expect(finalClaim(loanItem('repaid', closed), undefined, true)).toEqual({ kind: 'unknown' })
+    // a claimed installment whose amount did not open
+    expect(finalClaim(loanItem('repaid', closed), figures([undefined, 200n], undefined))).toEqual({
+      kind: 'unknown',
+    })
+    // claims above the repayment are no figures of this loan
+    expect(finalClaim(loanItem('repaid', closed), figures([1_002n, 200n], undefined))).toEqual({
+      kind: 'unknown',
+    })
   })
 })
 

@@ -667,13 +667,18 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     )
 
     // The lender's final claim takes the repayment of the rest: no installment is left to sweep.
-    const claimRepayment = mainLoan.getByRole('button', { name: 'Claim repayment', exact: true })
-    await expect(claimRepayment).toBeVisible({ timeout: CHAIN_TIMEOUT })
+    // It is named by what it pays, the repayment less the installment claimed, and its dialog
+    // says so before it is signed.
     await expect(await bookCell(mainLoan, 'Claimable')).toHaveText(principalText(rest), {
-      timeout: 2 * MINUTE,
+      timeout: CHAIN_TIMEOUT,
     })
+    const finalClaimName = `Claim ${principalText(rest)}`
+    const claimRepayment = mainLoan.getByRole('button', { name: finalClaimName, exact: true })
+    await expect(claimRepayment).toBeVisible()
     await claimRepayment.click()
-    await confirmTransaction(lender.getByRole('dialog'), exactly('Claim repayment'), {
+    const finalClaimDialog = lender.getByRole('dialog')
+    await expect(finalClaimDialog).toContainText(detailRow('You claim now', principalText(rest)))
+    await confirmTransaction(finalClaimDialog, exactly(finalClaimName), {
       summary: [['You claim now', principalText(rest)]],
     })
     // The book shows the loan repaid in full, with nothing left to claim.

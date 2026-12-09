@@ -58,6 +58,11 @@ interface PrivateOfferActionShellProps<TSummary> extends PrivateOfferActionModal
   disabled?: boolean
   /** Shown under the offer details, such as why the action is disabled. */
   notice?: ReactNode
+  /**
+   * What the action pays, at the end of the details before it is signed, such as the final
+   * claim's "You claim now": `summary` shows only once it runs.
+   */
+  outcome?: DetailRow[]
   build: (fresh: FreshOffer) => Promise<UpdatedPset<TSummary> | AsyncUpdatedPset<TSummary>>
   /**
    * Must resolve before the transaction is broadcast, after signing and on a retry, such as a
@@ -68,12 +73,16 @@ interface PrivateOfferActionShellProps<TSummary> extends PrivateOfferActionModal
   unsentBlockedNote?: string | null
 }
 
+const NO_ROWS: DetailRow[] = []
+
 function OfferDetails({
   item,
   counterpartyName,
+  outcome = NO_ROWS,
 }: {
   item: OpenedOfferItem
   counterpartyName?: string
+  outcome?: DetailRow[]
 }) {
   const { formatCollateralDisplay, formatPrincipalAmount } = useFormatAmount()
   const { data: tipHeight } = useBlockHeight()
@@ -108,12 +117,13 @@ function OfferDetails({
       },
     ]
     return isBorrower
-      ? rows
-      : [...rows, { label: 'Status', value: <OfferStatusChip status={status} /> }]
+      ? [...rows, ...outcome]
+      : [...rows, { label: 'Status', value: <OfferStatusChip status={status} /> }, ...outcome]
   }, [
     item,
     terms,
     counterpartyName,
+    outcome,
     formatCollateralDisplay,
     formatPrincipalAmount,
     tipHeight,
@@ -138,6 +148,7 @@ export default function PrivateOfferActionShell<TSummary>({
   requires,
   build,
   beforeBroadcast,
+  outcome,
   ...shell
 }: PrivateOfferActionShellProps<TSummary>) {
   const execute = useOfferExecute({ item, kind, requires, build, beforeBroadcast })
@@ -151,7 +162,7 @@ export default function PrivateOfferActionShell<TSummary>({
       beforeBroadcast={beforeBroadcast}
       onClose={onClose}
     >
-      <OfferDetails item={item} counterpartyName={counterpartyName} />
+      <OfferDetails item={item} counterpartyName={counterpartyName} outcome={outcome} />
     </PrivateTxShell>
   )
 }

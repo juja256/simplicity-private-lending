@@ -248,7 +248,7 @@ export const FIXTURE_LOANS = {
         action: {
           kind: 'open',
           action: 'claimRepayment',
-          label: 'Claim repayment',
+          label: 'Claim 20,320.55 USDt',
           variant: 'primary',
         },
         messages: 0,

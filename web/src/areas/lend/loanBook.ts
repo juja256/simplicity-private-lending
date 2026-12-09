@@ -22,7 +22,7 @@ import { formatBlockSpan, MISSING_FIGURE } from '@/utils/format'
 
 import type { AmountFormat } from '../amountFormat'
 import type { ActionVariant, PillView } from '../viewTypes'
-import { DUE_SOON_BLOCKS, type LoanBookFigures } from './bookSummary'
+import { DUE_SOON_BLOCKS, type FinalClaim, finalClaim, type LoanBookFigures } from './bookSummary'
 
 /** The loan book's filters, in the order the page shows them. */
 export const LOAN_FILTERS = ['attention', 'active', 'closed', 'all'] as const
@@ -206,6 +206,45 @@ export function claimLabel(total: bigint, fmt: AmountFormat): string {
 }
 
 /**
+ * The name of the final claim, by what it pays (`finalClaim`), as an installment claim is named
+ * (`claimLabel`): "Claim 1.002 TEST" on the row's button, the dialog's title, its confirm button
+ * and its result. "Claim repayment" while the amount is unknown, or when nothing is left to sweep,
+ * which the build refuses.
+ */
+export function repaymentClaimLabel(claim: FinalClaim, fmt: AmountFormat): string {
+  return claim.kind === 'known' && claim.amount > 0n
+    ? claimLabel(claim.amount, fmt)
+    : LENDER_ACTION_LABELS.claimRepayment
+}
+
+/**
+ * What the final claim pays, as its dialog's "You claim now" says it before it is signed: the
+ * amount, with the installments claimed before that it leaves out; while an installment's amount
+ * is not read, what the amount is.
+ */
+export function finalClaimFigure(
+  claim: FinalClaim,
+  fmt: AmountFormat,
+): { value: string; note?: string } {
+  switch (claim.kind) {
+    case 'known':
+      return claim.claimed > 0n
+        ? {
+            value: fmt.principal(claim.amount),
+            note: `The repayment less the ${fmt.principal(claim.claimed)} of installments you claimed.`,
+          }
+        : { value: fmt.principal(claim.amount) }
+    case 'unread':
+      return { value: 'reading the loan…' }
+    case 'unknown':
+      return {
+        value: 'The repayment less the installments you claimed',
+        note: 'The installments you claimed could not be read.',
+      }
+  }
+}
+
+/**
  * What an installment claim of `item` takes, with `loan` its figures: the installments listed
  * unspent that open (`claimableInstallments`), which `ClaimInstallmentsModal` claims.
  */
@@ -219,8 +258,8 @@ type LoanTxKind =
   | 'private_liquidate_offer'
 
 /**
- * The loan book's actions, with `loans` the figures read by creation txid: an installment claim
- * named by its amount (`claimLabel`), and Liquidate in the warning outline.
+ * The loan book's actions, with `loans` the figures read by creation txid: the claims named by
+ * their amounts (`claimLabel`, `repaymentClaimLabel`), and Liquidate in the warning outline.
  */
 export function loanActions(
   loans: ReadonlyMap<string, LoanFigures>,
@@ -228,10 +267,16 @@ export function loanActions(
 ): OfferActions<LenderAction, LoanTxKind> {
   return {
     labels: LENDER_ACTION_LABELS,
-    labelOf: (action, item) =>
-      action === 'claimInstallments'
-        ? claimLabel(claimTotal(item, loans.get(item.txid)), fmt)
-        : LENDER_ACTION_LABELS[action],
+    labelOf: (action, item) => {
+      switch (action) {
+        case 'claimInstallments':
+          return claimLabel(claimTotal(item, loans.get(item.txid)), fmt)
+        case 'claimRepayment':
+          return repaymentClaimLabel(finalClaim(item, loans.get(item.txid)), fmt)
+        default:
+          return LENDER_ACTION_LABELS[action]
+      }
+    },
     danger: 'liquidate',
     dangerVariant: 'danger',
     actionOfKind: {

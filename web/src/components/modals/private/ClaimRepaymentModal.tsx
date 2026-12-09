@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
 
-import { loanBookFigures } from '@/areas/lend/bookSummary'
+import { useAmountFormat } from '@/areas/amountFormat'
+import { finalClaim } from '@/areas/lend/bookSummary'
+import { finalClaimFigure, repaymentClaimLabel } from '@/areas/lend/loanBook'
 import StatusPill from '@/components/StatusPill'
-import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { finalClaimWeightUnits } from '@/privateLending/actionWeights'
 import { closedLoanUtxo, unspentUtxo, utxoOutpoint } from '@/privateLending/candidate'
 import { findLenderNft } from '@/privateLending/flows/claimInstallments'
@@ -27,14 +28,16 @@ const CLOSED_LOAN: RequiredUtxo = {
 
 /**
  * The lender's final claim of a loan the borrower closed by the full repayment: it sweeps the
- * repayment with every installment the lender has not claimed, and burns the lender NFT.
+ * repayment with every installment the lender has not claimed, and burns the lender NFT. It is
+ * named by what it pays, "Claim 1.002 TEST", as the loan book's row names it, and says so under
+ * "You claim now" before it is signed; "Claim repayment" while the amount is unknown.
  */
 export default function ClaimRepaymentModal(props: PrivateOfferActionModalProps) {
   const { item } = props
   const { terms } = item
   const { getLendingKey } = useWallet()
-  const { formatPrincipalAmount } = useFormatAmount()
-  const { data: loan } = useLoan(item)
+  const fmt = useAmountFormat()
+  const { data: loan, isError } = useLoan(item)
 
   // `utxo` is the last loan output, which the close spent. The outpoints come from the indexer,
   // read again now: the loan is read on chain from the output the close spends at input 1, the
@@ -67,30 +70,32 @@ export default function ClaimRepaymentModal(props: PrivateOfferActionModalProps)
     })
   }
 
-  const summary = useMemo(() => {
-    const figures = loanBookFigures(item, loan)
-    return [
-      { label: 'Repayment', value: formatPrincipalAmount(terms.repaymentAmount) },
-      {
-        label: 'You claim now',
-        value:
-          figures === null || figures.unknownClaimable > 0
-            ? 'The rest of the repayment'
-            : formatPrincipalAmount(figures.claimable),
-      },
-    ]
-  }, [item, loan, terms, formatPrincipalAmount])
+  // The amount is unknown only once an installment was claimed, while the loan that gives its
+  // amount is read, or if that read failed.
+  const claim = useMemo(() => finalClaim(item, loan, isError), [item, loan, isError])
+  const name = repaymentClaimLabel(claim, fmt)
+  const { outcome, summary } = useMemo(() => {
+    const { value, note } = finalClaimFigure(claim, fmt)
+    return {
+      outcome: [{ label: 'You claim now', value, ...(note === undefined ? {} : { note }) }],
+      summary: [
+        { label: 'Repayment', value: fmt.principal(terms.repaymentAmount) },
+        { label: 'You claim now', value },
+      ],
+    }
+  }, [claim, terms, fmt])
 
   return (
     <PrivateOfferActionShell
       {...props}
       kind='private_claim_repayment'
       requires={CLOSED_LOAN}
-      title='Claim repayment'
+      title={name}
       chip={<StatusPill tone='good'>Claim</StatusPill>}
-      label='Claim repayment'
-      eyebrow='Claim repayment'
+      label={name}
+      eyebrow={name}
       summary={summary}
+      outcome={outcome}
       build={build}
     />
   )

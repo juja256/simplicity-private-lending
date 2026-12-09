@@ -6,10 +6,11 @@ import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 import type { LenderAction, OfferActionState, OpenedOfferItem } from '@/privateLending/offerView'
 import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
 
-import type { LoanBookFigures } from './bookSummary'
+import { finalClaim, type LoanBookFigures } from './bookSummary'
 import {
   claimLabel,
   defaultLoanFilter,
+  finalClaimFigure,
   loanActions,
   loanCounts,
   loanFilters,
@@ -20,6 +21,7 @@ import {
   loanStatus,
   loanUrgency,
   parseLoanFilter,
+  repaymentClaimLabel,
   shownLoans,
 } from './loanBook'
 import { item, TIP } from './testItems'
@@ -296,6 +298,68 @@ describe('the loan book’s words', () => {
     expect(actions.labelOf?.('claimRepayment', paid)).toBe('Claim repayment')
     expect(actions.labelOf?.('liquidate', paid)).toBe('Liquidate')
     expect(actions.dangerVariant).toBe('danger')
+  })
+
+  // The battle test's loan: a repayment of 2.002 TEST, 1 TEST of it claimed as an installment.
+  it('names the final claim by what it pays: the repayment less the installments claimed', () => {
+    const base = item('repaid', -DAY, { principal: 2_000n, collateral: 10_000n })
+    const utxo = (type: string, txid: string, vout: number, spent: string | null) => ({
+      utxo_type: type,
+      txid,
+      vout,
+      created_at_height: TIP - DAY,
+      spent_txid: spent,
+      spent_at_height: spent === null ? null : TIP,
+    })
+    const repaid: OpenedOfferItem = {
+      ...base,
+      terms: { ...base.terms, repaymentAmount: 2_002n },
+      candidate: {
+        ...base.candidate,
+        utxos: [
+          utxo('active_offer', 'ac'.repeat(32), 0, 'a1'.repeat(32)),
+          utxo('active_offer', 'a1'.repeat(32), 1, 'c1'.repeat(32)),
+          // claimed by "Claim 1 TEST"
+          utxo('installment', 'a1'.repeat(32), 2, 'cc'.repeat(32)),
+          utxo('repayment', 'c1'.repeat(32), 1, null),
+        ],
+      } as unknown as PrivateCandidateDetails,
+    }
+    const read: LoanFigures = {
+      loanOutpoint: `${'a1'.repeat(32)}:1`,
+      installments: [{ outpoint: `${'a1'.repeat(32)}:2`, amount: 1_000n }],
+      paid: 1_000n,
+      remaining: 1_002n,
+    }
+    const claim = finalClaim(repaid, read)
+    expect(repaymentClaimLabel(claim, fmt)).toBe('Claim 1.002 TEST')
+    expect(finalClaimFigure(claim, fmt)).toEqual({
+      value: '1.002 TEST',
+      note: 'The repayment less the 1 TEST of installments you claimed.',
+    })
+    // the row's button, as the dialog's title and its confirm button
+    const actions = loanActions(new Map([[repaid.txid, read]]), fmt)
+    expect(actions.labelOf?.('claimRepayment', repaid)).toBe('Claim 1.002 TEST')
+    // before the loan is read, the 1 TEST claimed is not counted yet
+    expect(loanActions(new Map(), fmt).labelOf?.('claimRepayment', repaid)).toBe('Claim repayment')
+  })
+
+  it('names the final claim "Claim repayment" while what it pays is unknown, or is nothing', () => {
+    expect(repaymentClaimLabel({ kind: 'unread' }, fmt)).toBe('Claim repayment')
+    expect(repaymentClaimLabel({ kind: 'unknown' }, fmt)).toBe('Claim repayment')
+    // the loan closed with no debt and every installment was claimed: the build refuses it
+    expect(repaymentClaimLabel({ kind: 'known', amount: 0n, claimed: 2_002n }, fmt)).toBe(
+      'Claim repayment',
+    )
+    // the whole repayment, when no installment was claimed
+    expect(finalClaimFigure({ kind: 'known', amount: 2_002n, claimed: 0n }, fmt)).toEqual({
+      value: '2.002 TEST',
+    })
+    expect(finalClaimFigure({ kind: 'unread' }, fmt)).toEqual({ value: 'reading the loan…' })
+    expect(finalClaimFigure({ kind: 'unknown' }, fmt)).toEqual({
+      value: 'The repayment less the installments you claimed',
+      note: 'The installments you claimed could not be read.',
+    })
   })
 })
 

@@ -1,5 +1,6 @@
 // The figures of the lender's book, from the indexer's view of the opened offers and the loans read
 // on chain (`useLoan`), both only for display. Pure, so tests import it.
+import { utxoOutpoint } from '@/privateLending/candidate'
 import type { LoanFigures } from '@/privateLending/hooks/useLoan'
 import { BLOCKS_PER_DAY } from '@/privateLending/lenderTerms'
 import { displayStatus, type OpenedOfferItem } from '@/privateLending/offerView'
@@ -59,6 +60,54 @@ export interface LoanBookFigures {
   unknownClaimable: number
 }
 
+/**
+ * What the lender's final claim of a repaid loan pays it (`buildFinalClaim`), in base units of the
+ * principal: every repayment output of the loan adds up to the repayment, so the sweep of the
+ * installments not claimed and the repayment's output pays the repayment less the installments
+ * the lender claimed before, whether the others opened or not.
+ */
+export type FinalClaim =
+  /** The amount, with `claimed` the installments claimed before, which it leaves out. */
+  | { kind: 'known'; amount: bigint; claimed: bigint }
+  /** An installment was claimed, and the loan that gives its amount is not read yet. */
+  | { kind: 'unread' }
+  /**
+   * An installment was claimed and its amount cannot be read: the loan's read failed, or the
+   * installment does not open with the lender's key.
+   */
+  | { kind: 'unknown' }
+
+/**
+ * The final claim of `item`, a loan the borrower closed by the full repayment, from the indexer's
+ * view of it and `loan`, its figures once read; `readFailed` when their read failed. The
+ * installments listed spent were claimed, since the final claim did not run yet. With none, it
+ * pays the whole repayment, which needs no read.
+ */
+export function finalClaim(
+  item: OpenedOfferItem,
+  loan: LoanFigures | undefined,
+  readFailed = false,
+): FinalClaim {
+  const { candidate, terms } = item
+  const claimed = candidate.utxos.filter(
+    utxo => utxo.utxo_type === 'installment' && utxo.spent_txid !== null,
+  )
+  if (claimed.length === 0) {
+    return { kind: 'known', amount: terms.repaymentAmount, claimed: 0n }
+  }
+  if (loan === undefined) return readFailed ? { kind: 'unknown' } : { kind: 'unread' }
+  const amounts = new Map(loan.installments.map(({ outpoint, amount }) => [outpoint, amount]))
+  let claimedSum = 0n
+  for (const utxo of claimed) {
+    const amount = amounts.get(utxoOutpoint(utxo))
+    if (amount === undefined) return { kind: 'unknown' }
+    claimedSum += amount
+  }
+  // Claims above the repayment are no figures of this loan.
+  if (claimedSum > terms.repaymentAmount) return { kind: 'unknown' }
+  return { kind: 'known', amount: terms.repaymentAmount - claimedSum, claimed: claimedSum }
+}
+
 /** How soon a loan's expiry counts as due soon: seven days of blocks. */
 export const DUE_SOON_BLOCKS = 7 * BLOCKS_PER_DAY
 
@@ -80,15 +129,12 @@ export function loanBookFigures(
   const status = displayStatus(candidate)
 
   if (status === 'repaid' || status === 'claimed') {
-    const claimed = listed.filter(utxo => utxo.spent_txid !== null).map(amountOf)
-    const known = claimed.every(amount => amount !== undefined)
-    const claimedSum = claimed.reduce<bigint>((sum, amount) => sum + (amount ?? 0n), 0n)
-    const sweep = terms.repaymentAmount - claimedSum
+    const sweep = status === 'repaid' ? finalClaim(item, loan) : undefined
     return {
       repaid: terms.repaymentAmount,
       remaining: { amount: 0n, exact: true },
-      claimable: status === 'repaid' && known && sweep > 0n ? sweep : 0n,
-      unknownClaimable: status === 'repaid' && !known ? 1 : 0,
+      claimable: sweep?.kind === 'known' ? sweep.amount : 0n,
+      unknownClaimable: sweep !== undefined && sweep.kind !== 'known' ? 1 : 0,
     }
   }
   if (status === 'liquidated') {

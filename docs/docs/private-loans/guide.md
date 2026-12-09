@@ -363,13 +363,16 @@ restart when the lender accepts.
    an installment, select **Claim \<amount>**, such as "Claim 300 TEST", to receive it; the lender
    role token comes back to you. **Collateral** shows the collateral the loan still holds, with the
    collateral the installments gave back to the borrower under it ("released"). Once the borrower
-   repays the rest, select **Claim repayment**: it receives the repayment and every installment you
-   have not claimed, and consumes the lender role token. A repaid loan is not fully claimed until
-   this separate transaction completes. Each of these actions opens a dialog of the same name.
+   repays the rest, select **Claim \<amount>** on the repaid loan, such as "Claim 1.002 TEST": the
+   repayment less the installments you claimed. It receives the repayment and every installment you
+   have not claimed, and consumes the lender role token. Its dialog shows the amount under **You
+   claim now** before you sign; while the app still reads the loan, the action is named **Claim
+   repayment**. A repaid loan is not fully claimed until this separate transaction completes. Each
+   of these actions opens a dialog of the same name.
    In a window narrower than about 1,214 px, each loan is a card, as on **Proposals**, with its
    action across the bottom.
 
-   ![Loan book: the figures of your book, the filters, and loans with Liquidate, Claim repayment, a claim of an installment, and their messages.](/img/guide/loan-book.png)
+   ![Loan book: the figures of your book, the filters, and loans with Liquidate, the claims of a repayment and of an installment, and their messages.](/img/guide/loan-book.png)
 
 6. If the loan remains unpaid past its expiry height, **Liquidate** becomes available. Liquidation
    consumes the lender role token and gives you the collateral the loan still holds, with the
@@ -382,10 +385,11 @@ action.
 
 An installment the borrower built outside this app may not open with your key. **Claimable** then
 marks it "amount unknown", and **Repaid** shows what is owed as "at most" the repayment less what
-you can read. **Claim repayment** still takes it, and you receive the repayment in full; a
-liquidation leaves it unclaimed. Without its amount, the console cannot compute the collateral the
-loan holds, so it searches for it, from the chain and the offer's secrets alone, in the background:
-**Collateral** says "computing…" for about a second, and the liquidation uses what it finds.
+you can read. The claim of the repayment still takes it, and still names what you receive: the
+repayment less the installments you claimed; a liquidation leaves it unclaimed. Without its
+amount, the console cannot compute the collateral the loan holds, so it searches for it, from the
+chain and the offer's secrets alone, in the background: **Collateral** says "computing…" for
+about a second, and the liquidation uses what it finds.
 
 The figures at the top of **Proposals** and **Loan book**, marked "Private to you", count the active
 loans, the principal lent out, the collateral held, and the loans due within 7 days and overdue;
