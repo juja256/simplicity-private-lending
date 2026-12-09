@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   formatCollateralUnits,
   formatDays,
+  formatHeight,
   formatPerCollateralRate,
   formatPrincipalPerCollateral,
   formatPrincipalUnits,
@@ -102,5 +103,13 @@ describe('formatDays', () => {
     expect(formatDays(1)).toBe('1 day')
     expect(formatDays(90)).toBe('90 days')
     expect(formatDays(1500)).toBe('1,500 days')
+  })
+})
+
+describe('formatHeight', () => {
+  it('groups a block height, as every page and dialog writes it', () => {
+    expect(formatHeight(2_749_742)).toBe('2,749,742')
+    expect(formatHeight(999)).toBe('999')
+    expect(formatHeight(0)).toBe('0')
   })
 })

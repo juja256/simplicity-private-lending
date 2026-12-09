@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import CopyButton from '@/components/CopyButton'
+import UnitText from '@/components/UnitText'
 
 export interface DetailRow {
   label: string
@@ -13,7 +14,8 @@ export interface DetailRow {
 /**
  * A transaction's details, a label and its figure per row, as Review's rows show them: the label
  * muted, the figure in semibold tabular figures, in a quiet well. The label comes first and the
- * value right after it, so the row reads as one.
+ * value right after it, so the row reads as one. A figure in a value or a note stays on one line
+ * with its unit, also in a value that is a sentence.
  */
 export default function DetailsPanel({ rows }: { rows: DetailRow[] }) {
   return (
@@ -25,10 +27,14 @@ export default function DetailsPanel({ rows }: { rows: DetailRow[] }) {
         >
           <dt className='text-muted'>{row.label}</dt>
           <dd className='text-foreground flex min-w-0 items-center gap-1 font-semibold'>
-            {row.value}
+            <UnitText>{row.value}</UnitText>
             {row.copyValue && <CopyButton value={row.copyValue} />}
           </dd>
-          {row.note && <dd className='text-note text-muted basis-full'>{row.note}</dd>}
+          {row.note && (
+            <dd className='text-note text-muted basis-full'>
+              <UnitText>{row.note}</UnitText>
+            </dd>
+          )}
         </div>
       ))}
     </dl>

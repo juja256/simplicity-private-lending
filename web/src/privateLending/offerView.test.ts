@@ -19,6 +19,7 @@ import {
   creationSendable,
   displayStatus,
   dueText,
+  expiryLabel,
   LENDER_ACTION_LABELS,
   type LenderAction,
   lenderSendable,
@@ -508,7 +509,7 @@ describe("the lender's installments and claims", () => {
     )
     const loan = figures([{ outpoint: INSTALLMENT, amount: 30_000n }], 80_000n)
     expect(lenderView(lent('active', claimed), EXPIRY - 1, loan)).toEqual({
-      note: `Liquidation opens after block #${EXPIRY}.`,
+      note: 'Liquidation opens after block 3,000,000.',
     })
   })
 
@@ -662,5 +663,14 @@ describe('blockedNote', () => {
     expect(blockedNote(invalid('address-mismatch'))).toBe(
       'It failed verification: no action is possible.',
     )
+  })
+})
+
+describe('expiryLabel', () => {
+  it('groups the expiry block, with the term left while the offer is live and the tip known', () => {
+    // F12: dialogs wrote "#2685018"; pages "block 2,685,018".
+    expect(expiryLabel(2_685_018, 'pending', 2_684_838)).toBe('2,685,018 (~3h)')
+    expect(expiryLabel(2_685_018, 'active', 0)).toBe('2,685,018')
+    expect(expiryLabel(2_685_018, 'repaid', 2_684_838)).toBe('2,685,018')
   })
 })

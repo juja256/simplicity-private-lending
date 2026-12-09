@@ -12,6 +12,7 @@ import Notice from '@/components/Notice'
 import PrivacyTag from '@/components/PrivacyTag'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
+import UnitText from '@/components/UnitText'
 import { proposeLink } from '@/constants/routes'
 import type { OwnEntry } from '@/privateLending/hooks/useDirectory'
 import {
@@ -26,7 +27,7 @@ import {
 } from '@/privateLending/lenderTerms'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-import { displayNameError } from './displayName'
+import { displayNameError, nameFieldError } from './displayName'
 import { termsFormOf, verifiedOwnTerms } from './termsForm'
 
 const SECTION_TITLE = 'font-display text-section font-semibold'
@@ -163,9 +164,11 @@ export function EntryForm({ own, pair, onPublish, isPending, error }: EntryFormP
 
   // Nothing the indexer serves pre-fills the form unless the key signed it.
   const [name, setName] = useState(verifiedName ?? '')
+  // A field cleared says why "Sign and publish" is off; an empty one nobody typed in does not.
+  const [nameEdited, setNameEdited] = useState(false)
   const [termsForm, setTermsForm] = useState<PairTermsForm>(() => termsFormOf(own, pair))
 
-  const nameError = name === '' ? null : displayNameError(name)
+  const nameError = nameFieldError(name, nameEdited)
   const parsed = lenderTermsFromForm(termsForm, pair)
   const keptPairs = otherPairs(verified, pair).length
   const canPublish = displayNameError(name) === null && parsed.terms !== null
@@ -192,7 +195,10 @@ export function EntryForm({ own, pair, onPublish, isPending, error }: EntryFormP
       <UiTextField
         label='Name in the directory'
         value={name}
-        onChange={setName}
+        onChange={value => {
+          setName(value)
+          setNameEdited(true)
+        }}
         isDisabled={isPending}
         errorMessage={nameError}
         description='Anyone can choose any name. Borrowers are told to check your key, not your name.'
@@ -200,7 +206,7 @@ export function EntryForm({ own, pair, onPublish, isPending, error }: EntryFormP
 
       <fieldset className='flex flex-col gap-3'>
         <legend className='mb-3 text-sm font-semibold'>
-          Terms for {pair.collateral.symbol} collateral and {pair.principal.symbol} loans
+          <UnitText>{`Terms for ${pair.collateral.symbol} collateral and ${pair.principal.symbol} loans`}</UnitText>
         </legend>
         <div className='grid gap-3.5 sm:grid-cols-2'>
           {termsFields(pair).map(({ field, label, placeholder, unit }) => (

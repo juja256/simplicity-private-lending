@@ -15,6 +15,7 @@ import PrivacyTag from '@/components/PrivacyTag'
 import StatusPill from '@/components/StatusPill'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
+import UnitText from '@/components/UnitText'
 import { RoutePath } from '@/constants/routes'
 
 import BorrowerTitle from '../BorrowerTitle'
@@ -56,11 +57,7 @@ function Figures({ figures, pairs = false }: { figures: FigureView[]; pairs?: bo
   return (
     <div className={`grid gap-x-8 gap-y-3 tabular-nums ${pairs ? 'sm:grid-cols-2' : ''}`}>
       {figures.map(figure => (
-        <Figure
-          key={figure.label}
-          label={figure.label}
-          value={<span title={figure.title}>{figure.value}</span>}
-        />
+        <Figure key={figure.label} label={figure.label} value={figure.value} title={figure.title} />
       ))}
     </div>
   )
@@ -312,7 +309,9 @@ export function SavedPaymentFacts({ rows }: { rows: { label: string; value: Reac
       {rows.map(row => (
         <div key={row.label} className='flex flex-wrap justify-between gap-x-3'>
           <dt className='text-muted'>{row.label}</dt>
-          <dd className='font-semibold'>{row.value}</dd>
+          <dd className='font-semibold'>
+            <UnitText>{row.value}</UnitText>
+          </dd>
         </div>
       ))}
     </dl>

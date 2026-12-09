@@ -9,6 +9,8 @@ import {
 } from '@heroui/react'
 import type { ReactNode } from 'react'
 
+import UnitText from '@/components/UnitText'
+
 /** A field is a 48 px target, as the canvas draws it: at least the 44 px of spec section 7. */
 const FIELD_HEIGHT = 'min-h-12'
 
@@ -40,7 +42,11 @@ export function UiTextField({
 
   return (
     <TextField isInvalid={invalid} {...props}>
-      {label && <Label>{label}</Label>}
+      {label && (
+        <Label>
+          <UnitText>{label}</UnitText>
+        </Label>
+      )}
       {hasGroup ? (
         <InputGroup className={FIELD_HEIGHT}>
           {startContent && <InputGroup.Prefix>{startContent}</InputGroup.Prefix>}
@@ -59,15 +65,23 @@ export function UiTextField({
           {endContent && (
             <>
               <div className='w-px shrink-0 self-stretch bg-separator' />
-              <InputGroup.Suffix>{endContent}</InputGroup.Suffix>
+              <InputGroup.Suffix className='whitespace-nowrap'>{endContent}</InputGroup.Suffix>
             </>
           )}
         </InputGroup>
       ) : (
         <Input placeholder={placeholder} className={FIELD_HEIGHT} />
       )}
-      {description && !invalid && <Description>{description}</Description>}
-      {invalid && errorMessage && <FieldError>{errorMessage}</FieldError>}
+      {description && !invalid && (
+        <Description>
+          <UnitText>{description}</UnitText>
+        </Description>
+      )}
+      {invalid && errorMessage && (
+        <FieldError>
+          <UnitText>{errorMessage}</UnitText>
+        </FieldError>
+      )}
     </TextField>
   )
 }

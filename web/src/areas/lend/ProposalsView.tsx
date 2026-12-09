@@ -12,6 +12,7 @@ import { ScanNote, type ScanProgress } from '@/components/ScanNote'
 import StatusPill from '@/components/StatusPill'
 import TermsBar from '@/components/TermsBar'
 import { UiButton } from '@/components/ui/UiButton'
+import UnitText from '@/components/UnitText'
 import { RoutePath } from '@/constants/routes'
 import type { TermsPair } from '@/privateLending/lenderTerms'
 import { ErrorHandler } from '@/utils/errorHandler'
@@ -173,7 +174,13 @@ function ProposalRow({
             </div>
           ),
         },
-        { content: <span className='font-semibold'>{row.principal}</span> },
+        {
+          content: (
+            <span className='font-semibold'>
+              <UnitText>{row.principal}</UnitText>
+            </span>
+          ),
+        },
         { content: row.collateral },
         { content: row.perCollateral },
         { content: row.apr },

@@ -207,10 +207,10 @@ async function confirmTransaction(
   await expect(button).toBeEnabled({ timeout: 2 * MINUTE })
   await button.click()
   const outcome = scope.getByText(
-    confirmed ? /Transaction (Complete|Failed)/ : /Transaction (Pending…|Complete|Failed)/,
+    confirmed ? /Transaction (complete|failed)/ : /Transaction (pending…|complete|failed)/,
   )
   await expect(outcome).toBeVisible({ timeout: CHAIN_TIMEOUT })
-  if ((await outcome.textContent())?.includes('Failed')) {
+  if ((await outcome.textContent())?.includes('failed')) {
     throw new Error(`the transaction failed: ${await scope.innerText()}`)
   }
   for (const [name, value] of summary) await expect(scope).toContainText(detailRow(name, value))
@@ -361,7 +361,7 @@ test('the lender console and the borrower app on Liquid testnet', async ({ brows
     // One basis point and one base unit below the minimums: each field says why.
     await field('At APR').fill(oneUnitBelow(termOf('Lowest APR'), PERCENT_DECIMALS))
     await field('You lock').fill(oneUnitBelow(least, COLLATERAL.decimals))
-    await expect(borrower.getByText(/^The lender's least APR is /)).toBeVisible()
+    await expect(borrower.getByText(/^The lender's lowest APR is /)).toBeVisible()
     await expect(
       borrower.getByText(`The lender needs at least ${leastText} for this principal.`),
     ).toBeVisible()

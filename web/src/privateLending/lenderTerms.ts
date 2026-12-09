@@ -16,7 +16,7 @@ export interface PairTermsInput {
   principal_asset: string
   /** The asset lent against, 64 hex characters in display order. */
   collateral_asset: string
-  /** The least APR, in basis points. */
+  /** The lowest APR, in basis points. */
   min_apr_bps: number
   /** The most principal base units per 10^8 collateral base units, a `u64` as decimal digits. */
   max_principal_per_collateral: string
@@ -75,7 +75,7 @@ const COLLATERAL_SCALE_DECIMALS = 8
 /** Basis points are hundredths of a percent: an APR takes at most 2 decimals. */
 export const PERCENT_DECIMALS = 2
 /** The terms form's error for an APR that is not a percent with at most 2 decimals. */
-export const APR_FORMAT_ERROR = 'Enter the minimum APR as a percent, such as 6 or 6.25'
+export const APR_FORMAT_ERROR = 'Enter the lowest APR as a percent, such as 6 or 6.25.'
 /** The decimals an asset can have (`resolveNetworkConfig`'s bound). */
 const MAX_ASSET_DECIMALS = 18
 
@@ -101,6 +101,14 @@ function checkU64(value: bigint): bigint {
 }
 
 /**
+ * The one error for an amount typed with more decimals than its asset has, in every amount field
+ * (Repay's too): "Enter an amount with at most 3 decimals."
+ */
+export function amountDecimalsError(decimals: number): string {
+  return `Enter an amount with at most ${decimals} ${decimals === 1 ? 'decimal' : 'decimals'}.`
+}
+
+/**
  * Base units of an amount typed in whole coins, such as `"1.5"` with 3 decimals: `1500n`. Throws
  * a `RangeError` with a message for the user on a malformed amount, more decimals than the asset
  * has, or a value above `u64::MAX`.
@@ -108,9 +116,7 @@ function checkU64(value: bigint): bigint {
 export function unitsFromDecimal(text: string, decimals: number): bigint {
   checkDecimals(decimals, 'The asset')
   const { digits, scale } = parseDecimal(text)
-  if (scale > decimals) {
-    throw new RangeError(`Enter an amount with at most ${decimals} decimals.`)
-  }
+  if (scale > decimals) throw new RangeError(amountDecimalsError(decimals))
   return checkU64(digits * 10n ** BigInt(decimals - scale))
 }
 
@@ -217,7 +223,7 @@ export function formatAprBps(bps: number): string {
 }
 
 /**
- * A pair's four terms as figures: the least APR, the most principal per collateral coin with the
+ * A pair's four terms as figures: the lowest APR, the most principal per collateral coin with the
  * principal's symbol, the term in days and the principal, each range written once when its ends are
  * equal. Amounts are exact, as `formatPrincipalUnits` writes them; the rate has two decimals,
  * rounded up (`formatPerCollateralRate`).
@@ -251,7 +257,7 @@ function pairTermFigures(
 }
 
 /**
- * A pair's terms in words, in the order the terms bar shows them (spec 5.2): the least APR, the
+ * A pair's terms in words, in the order the terms bar shows them (spec 5.2): the lowest APR, the
  * most principal per collateral coin, the term in days and the principal.
  */
 export function describePairTerms(
@@ -309,7 +315,7 @@ export function findPairTerms(
 
 /** What a lender types for one pair: whole coins, a percent and days. */
 export interface PairTermsForm {
-  /** The least APR, in percent, at most 2 decimals. */
+  /** The lowest APR, in percent, at most 2 decimals. */
   minAprPercent: string
   /** The most principal per 1 whole collateral coin. */
   maxPrincipalPerCollateral: string

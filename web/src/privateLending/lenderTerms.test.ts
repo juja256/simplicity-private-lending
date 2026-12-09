@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  amountDecimalsError,
   BLOCKS_PER_DAY,
   describePairTerms,
   type LenderTermsInput,
   pairTermRows,
+  pairTermsFromForm,
   type PairTermsInput,
   proposalExpiry,
   proposalExpiryIsStale,
@@ -12,6 +14,7 @@ import {
   termBlocksOf,
   type TermsPair,
   termsToPublish,
+  unitsFromDecimal,
 } from './lenderTerms'
 
 describe('the term rule', () => {
@@ -87,6 +90,21 @@ describe('the terms a lender publishes', () => {
     expect(termsToPublish(formTerms, { pairs: [published] }, pair)).toEqual({
       pairs: [configured],
     })
+  })
+
+  it('names the lowest APR in its error, the word of its field', () => {
+    // F12: the field is "Lowest APR"; its error said "minimum APR".
+    const form = {
+      minAprPercent: '6.255',
+      maxPrincipalPerCollateral: '50000',
+      minTermDays: '1',
+      maxTermDays: '30',
+      minPrincipal: '1',
+      maxPrincipal: '1000',
+    }
+    expect(pairTermsFromForm(form, pair).errors?.minAprPercent).toBe(
+      'Enter the lowest APR as a percent, such as 6 or 6.25.',
+    )
   })
 
   it('keeps the verified pairs for other assets', () => {
@@ -167,5 +185,14 @@ describe('pairTermRows', () => {
     )
     expect(rows[2]).toEqual({ label: 'Term', value: '1 day' })
     expect(rows[3]).toEqual({ label: 'Loan size', value: '50,000 TEST' })
+  })
+})
+
+describe('amountDecimalsError', () => {
+  it('is the one error for an amount with more decimals than its asset has', () => {
+    expect(amountDecimalsError(3)).toBe('Enter an amount with at most 3 decimals.')
+    expect(amountDecimalsError(8)).toBe('Enter an amount with at most 8 decimals.')
+    expect(amountDecimalsError(1)).toBe('Enter an amount with at most 1 decimal.')
+    expect(() => unitsFromDecimal('1.2345', 3)).toThrow('Enter an amount with at most 3 decimals.')
   })
 })

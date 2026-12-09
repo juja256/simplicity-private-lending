@@ -102,22 +102,21 @@ export interface SplitSummaryRow {
  * The rows the split's dialog shows before it is signed: the coins now and after, and the fee.
  * The fee is only known once signed, so the rows give the plan's bounds, which the build checks
  * (`buildSplitCoins`): the fee at most its reserve, and the last coin at least what that leaves.
- * Each amount keeps its number and its unit on one line (a no-break space), as the rows wrap.
+ * The amounts are written with plain spaces: the rows' view keeps each on one line with its unit.
  */
 export function splitSummaryRows(
   plan: SplitPlanOk<unknown>,
   coinsNow: number,
   fmt: AmountFormat,
 ): SplitSummaryRow[] {
-  const amount = (sats: bigint) => fmt.collateral(sats).replaceAll(' ', '\u00a0')
   return [
     {
       label: 'Coins',
       value:
         `${coinsNow} now, ${plan.coinsAfter} after: ${SPLIT_SMALL_COINS} of ` +
-        `${amount(SPLIT_SMALL_COIN_SATS)} and 1 of at least ${amount(plan.remainderSats)}`,
+        `${fmt.collateral(SPLIT_SMALL_COIN_SATS)} and 1 of at least ${fmt.collateral(plan.remainderSats)}`,
     },
-    { label: 'Fee', value: `At most ${amount(plan.feeReserveSats)}` },
+    { label: 'Fee', value: `At most ${fmt.collateral(plan.feeReserveSats)}` },
   ]
 }
 

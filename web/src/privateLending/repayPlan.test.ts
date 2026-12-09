@@ -52,7 +52,11 @@ describe('repayPlan', () => {
       message: 'That is more than you owe: at most 1,100 TEST',
     })
     expect(planOf('99999999999999999999999')).toMatchObject({ kind: 'refused' })
-    expect(planOf('1099.999')).toEqual({ kind: 'refused', message: 'TEST has 2 decimals' })
+    // F12: the one message for too many decimals, as every other amount field words it.
+    expect(planOf('1099.999')).toEqual({
+      kind: 'refused',
+      message: 'Enter an amount with at most 2 decimals.',
+    })
     expect(planOf('12,5')).toMatchObject({ kind: 'refused' })
   })
 

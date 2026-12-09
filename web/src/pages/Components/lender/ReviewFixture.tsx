@@ -14,6 +14,7 @@ import ReviewView, {
 import { termRows } from '@/areas/lend/review/termRows'
 import { UiButton } from '@/components/ui/UiButton'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
+import { formatHeight } from '@/utils/format'
 
 import { FIXTURE_PAIR as PAIR, FIXTURE_REVIEW, useFixtureFormat } from './fixtures'
 
@@ -70,7 +71,7 @@ export default function ReviewFixture() {
               <AcceptFacts
                 lend={FMT.principal(terms.principalAmount)}
                 have={FIXTURE_REVIEW.balance}
-                dueBy={`block ${terms.loanExpirationTime.toLocaleString('en-US')}`}
+                dueBy={`block ${formatHeight(terms.loanExpirationTime)}`}
               />
               <div className='flex flex-col gap-4'>
                 {verdict.kind !== 'within' && (

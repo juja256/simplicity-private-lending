@@ -61,6 +61,11 @@ export function formatUsd(
 /** The dash a table or a figure shows for a figure not known (yet). */
 export const MISSING_FIGURE = '–'
 
+/** A block height, grouped as every page and dialog writes it: `2,749,742`, never `#2749742`. */
+export function formatHeight(height: number): string {
+  return height.toLocaleString(GROUP_LOCALE)
+}
+
 // days → "1 day" / "90 days" / "1,500 days".
 export function formatDays(days: number): string {
   return `${days.toLocaleString(GROUP_LOCALE)} ${days === 1 ? 'day' : 'days'}`

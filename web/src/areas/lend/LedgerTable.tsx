@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import Notice from '@/components/Notice'
 import { OffersLoadError } from '@/components/OffersLoadError'
 import { UiButton } from '@/components/ui/UiButton'
+import UnitText from '@/components/UnitText'
 import { ErrorHandler } from '@/utils/errorHandler'
 
 import type { ActionView } from '../viewTypes'
@@ -82,9 +83,11 @@ function CardEntry({ column, cell }: { column: LedgerColumn; cell: LedgerCell })
   }
   return (
     <div className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'>
-      <dt className='text-muted text-note'>{label}</dt>
+      <dt className='text-muted text-note'>
+        <UnitText>{label}</UnitText>
+      </dt>
       <dd className='ml-auto text-right' title={cell.title}>
-        {cell.content}
+        <UnitText>{cell.content}</UnitText>
       </dd>
     </div>
   )

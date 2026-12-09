@@ -26,8 +26,7 @@ import {
   TIP_UNKNOWN_NOTE,
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
-import { GROUP_LOCALE } from '@/utils/decimalText'
-import { formatBlockSpan, formatDays, formatPrincipalUnits } from '@/utils/format'
+import { formatBlockSpan, formatDays, formatHeight, formatPrincipalUnits } from '@/utils/format'
 
 import type { ActionVariant, FigureView, PillView } from '../viewTypes'
 import { dateAfterBlocks, formatDay } from './proposalForm'
@@ -172,7 +171,7 @@ function stateOf(
       // The term runs from the creation, not from the acceptance.
       const by = tipKnown
         ? formatDay(dateAfterBlocks(new Date(nowMs), terms.expiry - tipHeight))
-        : `block ${terms.expiry.toLocaleString(GROUP_LOCALE)}`
+        : `block ${formatHeight(terms.expiry)}`
       return {
         pill,
         lines: [

@@ -217,7 +217,7 @@ export type ProposalFormErrors = Partial<Record<keyof ProposalForm, string>>
  * The error of each field of the borrower's form that the lender's `pair` refuses, each naming the
  * lender's figure: a malformed number or more decimals than the asset has, a principal or a term
  * outside the lender's range, collateral below `minCollateral` for the principal, an APR below the
- * lender's least. The collateral is read in the unit its field takes (`collateral`, the form's
+ * lender's lowest. The collateral is read in the unit its field takes (`collateral`, the form's
  * `CollateralInput`), and its least written as `fmt` writes it, in the same unit. When it is
  * empty, the proposal the form makes (its repayment `repaymentAt` the APR, its term the days) is
  * within the pair's terms. The collateral is checked against its least only once the principal is
@@ -274,7 +274,7 @@ export function proposalFormErrors(
   field(errors, 'aprPercent', () => {
     const bps = parseAprBps(form.aprPercent)
     if (bps < BigInt(pair.min_apr_bps)) {
-      throw new RangeError(`The lender's least APR is ${formatAprBps(pair.min_apr_bps)}.`)
+      throw new RangeError(`The lender's lowest APR is ${formatAprBps(pair.min_apr_bps)}.`)
     }
   })
 

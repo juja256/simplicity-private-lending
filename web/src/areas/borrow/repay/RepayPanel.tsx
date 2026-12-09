@@ -41,6 +41,7 @@ import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useWallet } from '@/providers/wallet/useWallet'
 import { ErrorHandler } from '@/utils/errorHandler'
+import { formatHeight } from '@/utils/format'
 
 import type { PayState } from './repayEntry'
 import {
@@ -406,8 +407,8 @@ export default function RepayPanel({
             ) : (
               isExpired && (
                 <Notice>
-                  The term ended at block #{expiry}. The lender may take your collateral at any
-                  time; until then you can still repay in full.
+                  The term ended at block {formatHeight(expiry)}. The lender may take your
+                  collateral at any time; until then you can still repay in full.
                 </Notice>
               )
             )

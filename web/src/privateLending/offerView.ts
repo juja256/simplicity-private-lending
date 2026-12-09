@@ -21,7 +21,7 @@ import type {
   PrivateTxKind,
   PrivateTxRecord,
 } from '@/providers/pendingTransactions/types'
-import { formatBlockSpan, formatTermLeft } from '@/utils/format'
+import { formatBlockSpan, formatHeight, formatTermLeft } from '@/utils/format'
 
 /** A verified offer whose terms are open and that the indexer still lists. */
 export type OpenedOfferItem = PrivateOfferItem & {
@@ -180,7 +180,7 @@ export function checkStillAcceptable(terms: PrivateOfferTerms, tipHeight: number
 
 /**
  * The expiry block, with the term left while the offer is pending or active and the tip is known
- * (0 while unknown): `#2685018 (~3h)`.
+ * (0 while unknown): `2,685,018 (~3h)`.
  */
 export function expiryLabel(
   loanExpirationTime: number,
@@ -189,8 +189,8 @@ export function expiryLabel(
 ): string {
   const isLive = status === 'pending' || status === 'active'
   return isLive && tipHeight > 0
-    ? `#${loanExpirationTime} (${formatTermLeft(loanExpirationTime - tipHeight)})`
-    : `#${loanExpirationTime}`
+    ? `${formatHeight(loanExpirationTime)} (${formatTermLeft(loanExpirationTime - tipHeight)})`
+    : formatHeight(loanExpirationTime)
 }
 
 /**
@@ -398,7 +398,7 @@ export function lenderView(
       if (claimableInstallments(candidate, loan).length > 0) {
         return { action: 'claimInstallments', note: 'The borrower paid an installment.' }
       }
-      return { note: `Liquidation opens after block #${terms.loanExpirationTime}.` }
+      return { note: `Liquidation opens after block ${formatHeight(terms.loanExpirationTime)}.` }
     case 'repaid':
       return displayStatus(candidate) === 'repaid'
         ? { action: 'claimRepayment', note: 'The borrower repaid the loan.' }

@@ -21,7 +21,7 @@ import { recordingSent, sentMessagesOf } from '@/privateLending/sentMessages'
 import { selectAssetCoins, selectFeeCoins, walletReceiver } from '@/privateLending/wallet'
 import { useLwk } from '@/providers/lwk/useLwk'
 import { useWallet } from '@/providers/wallet/useWallet'
-import { GROUP_LOCALE } from '@/utils/decimalText'
+import { formatHeight } from '@/utils/format'
 
 import type { AcceptState } from './reviewEntry'
 import { signerNote } from './reviewFacts'
@@ -153,7 +153,7 @@ export default function AcceptPanel({
     { label: 'Principal you lend', value: fmt.principal(terms.principalAmount) },
     { label: 'Repayment', value: fmt.principal(terms.repaymentAmount) },
     { label: 'Interest', value: fmt.principal(terms.interest) },
-    { label: 'Expiry block', value: `#${terms.loanExpirationTime}` },
+    { label: 'Expiry block', value: formatHeight(terms.loanExpirationTime) },
   ]
 
   const heading = (
@@ -165,7 +165,7 @@ export default function AcceptPanel({
     <AcceptFacts
       lend={fmt.principal(terms.principalAmount)}
       have={fmt.principal(balance)}
-      dueBy={`block ${terms.loanExpirationTime.toLocaleString(GROUP_LOCALE)}`}
+      dueBy={`block ${formatHeight(terms.loanExpirationTime)}`}
     />
   )
   // The form shows for a fresh acceptance or a saved one, and stays once a run started: its

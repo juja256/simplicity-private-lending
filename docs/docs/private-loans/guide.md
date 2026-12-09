@@ -72,7 +72,7 @@ your key. Give your clients the key or the link through a channel they already t
 
 A lender is listed for borrowers by publishing a display name and terms under **Name and terms** on
 the console's **Profile and terms**. The terms are for the pair the app is built for (tL-BTC
-collateral and TEST principal on testnet): the least APR, the most principal per 1 tL-BTC of
+collateral and TEST principal on testnet): the lowest APR, the most principal per 1 tL-BTC of
 collateral, the shortest and longest term in days, and the smallest and largest principal. The name
 and terms are public, and the app signs them together with the lending key, so one form changes
 either or both. **Sign and publish** shows **Profile published** once the directory has them, and
@@ -135,7 +135,7 @@ below it.
 ![Choose a lender: the field for a key from your lender, then the lenders in the directory as cards, each with its terms and a button to borrow from it.](/img/guide/choose-a-lender.png)
 
 Each card in the directory shows the lender's name, its key in short form, when its terms were
-published, and its four terms: the least APR, the most principal per tL-BTC, the term in days,
+published, and its four terms: the lowest APR, the most principal per tL-BTC, the term in days,
 and the loan size. **Borrow from \<name>** opens a proposal to that lender. The line under
 **Directory** counts the lenders shown, and those hidden because their terms don't verify.
 
@@ -182,7 +182,7 @@ decides on it by hand.
 *The loan.* Under **Your loan**, the four fields are **You borrow**, **For** (in days),
 **You lock** and **At APR**. Under each, a hint gives the lender's limit: the principal's range,
 the term's range in days, the least collateral for the principal you typed ("At least … for this
-amount"), and the least APR. The form opens at the lender's minimums; without terms it opens
+amount"), and the lowest APR. The form opens at the lender's minimums; without terms it opens
 empty, and only the term has a hint. When you change the principal or the term, the collateral
 rises to the least for the principal, but never drops below what you typed into it. A field
 outside the terms says which term it breaks, and the proposal cannot be sent until every field is

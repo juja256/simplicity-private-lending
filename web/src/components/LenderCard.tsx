@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import LendingKey from '@/components/LendingKey'
+import UnitText from '@/components/UnitText'
 import { pairTermRows, type PairTermsInput, type TermsPair } from '@/privateLending/lenderTerms'
 
 interface LenderCardProps {
@@ -71,8 +72,12 @@ export default function LenderCard({
       <dl className='grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm tabular-nums'>
         {pairTermRows(terms, pair.principal, pair.collateral).map(({ label, value }) => (
           <div key={label} className='contents'>
-            <dt className='text-muted'>{label}</dt>
-            <dd className='text-right font-semibold'>{value}</dd>
+            <dt className='text-muted'>
+              <UnitText>{label}</UnitText>
+            </dt>
+            <dd className='text-right font-semibold'>
+              <UnitText>{value}</UnitText>
+            </dd>
           </div>
         ))}
       </dl>

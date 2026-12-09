@@ -214,19 +214,18 @@ describe('coinNotice', () => {
 
 describe('splitSummaryRows', () => {
   const fmt = fixtureFormat('lbtc')
-  /** An amount as the rows write it: its number and its unit kept on one line. */
-  const whole = (amount: string) => amount.replaceAll(' ', '\u00a0')
 
   it('shows the coins now and after, and the fee at most, as the plan bounds them', () => {
     const plan = planSplit([200_000n], v => v, FEE_RATE)
     if (!plan.ok) throw new Error('no plan')
     const rows = splitSummaryRows({ ...plan, feeReserveSats: 300n }, 1, fmt)
+    // Plain spaces (F12): the rows' view keeps each amount on one line with its unit.
     expect(rows).toEqual([
       {
         label: 'Coins',
-        value: `1 now, 5 after: 4 of 0.00002\u00a0L-BTC and 1 of at least ${whole(fmt.collateral(plan.remainderSats))}`,
+        value: `1 now, 5 after: 4 of 0.00002 L-BTC and 1 of at least ${fmt.collateral(plan.remainderSats)}`,
       },
-      { label: 'Fee', value: `At most ${whole(fmt.collateral(300n))}` },
+      { label: 'Fee', value: 'At most 0.000003 L-BTC' },
     ])
   })
 
@@ -235,9 +234,9 @@ describe('splitSummaryRows', () => {
     if (!plan.ok) throw new Error('no plan')
     const [coins, fee] = splitSummaryRows(plan, 1, fixtureFormat('sats'))
     expect(coins.value).toMatch(
-      /^1 now, 5 after: 4 of 2,000\u00a0tLsats and 1 of at least [\d,]+\u00a0tLsats$/,
+      /^1 now, 5 after: 4 of 2,000 tLsats and 1 of at least [\d,]+ tLsats$/,
     )
-    expect(fee.value).toMatch(/^At most [\d,]+\u00a0tLsats$/)
+    expect(fee.value).toMatch(/^At most [\d,]+ tLsats$/)
   })
 })
 

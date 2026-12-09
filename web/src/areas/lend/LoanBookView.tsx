@@ -8,6 +8,7 @@ import LendingKey from '@/components/LendingKey'
 import { ScanNote, type ScanProgress } from '@/components/ScanNote'
 import StatusPill from '@/components/StatusPill'
 import { UiButton } from '@/components/ui/UiButton'
+import UnitText from '@/components/UnitText'
 import { GROUP_LOCALE } from '@/utils/decimalText'
 import { MISSING_FIGURE } from '@/utils/format'
 
@@ -63,7 +64,9 @@ function Stacked({ figure, strong }: { figure: StackedFigure; strong?: boolean }
       {value === MISSING_FIGURE ? (
         <Missing />
       ) : (
-        <span className={strong ? 'font-semibold' : undefined}>{value}</span>
+        <span className={strong ? 'font-semibold' : undefined}>
+          <UnitText>{value}</UnitText>
+        </span>
       )}
       {under !== undefined && (
         <span
@@ -95,10 +98,10 @@ function Claimable({ claimable }: { claimable: LoanRowView['claimable'] }) {
   if (claimable.amount === null) return unknown
   return claimable.unknown ? (
     <>
-      {claimable.amount} + {unknown}
+      <UnitText>{claimable.amount}</UnitText> + {unknown}
     </>
   ) : (
-    <>{claimable.amount}</>
+    <UnitText>{claimable.amount}</UnitText>
   )
 }
 

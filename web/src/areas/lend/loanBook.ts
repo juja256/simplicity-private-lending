@@ -18,7 +18,7 @@ import {
   type OpenedOfferItem,
 } from '@/privateLending/offerView'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
-import { formatBlockSpan, MISSING_FIGURE } from '@/utils/format'
+import { formatBlockSpan, formatHeight, MISSING_FIGURE } from '@/utils/format'
 
 import type { AmountFormat } from '../amountFormat'
 import type { ActionVariant, PillView } from '../viewTypes'
@@ -172,7 +172,7 @@ export function loanStatus(item: OpenedOfferItem, tipHeight: number): PillView {
   const expiry = item.terms.loanExpirationTime
   switch (displayStatus(item.candidate)) {
     case 'active': {
-      if (!(tipHeight > 0)) return { tone: 'neutral', text: `Due at block #${expiry}` }
+      if (!(tipHeight > 0)) return { tone: 'neutral', text: `Due at block ${formatHeight(expiry)}` }
       const blocksLeft = expiry - tipHeight
       if (blocksLeft < 0) {
         return { tone: 'warning', text: `Overdue by ${formatBlockSpan(-blocksLeft)}` }
@@ -491,7 +491,7 @@ export function loanRow(
     claimable: claimableFigure(figures, fmt),
     status: {
       ...loanStatus(item, tipHeight),
-      title: `Expires at block #${terms.loanExpirationTime}`,
+      title: `Expires at block ${formatHeight(terms.loanExpirationTime)}`,
     },
     ...(loanError === undefined ? {} : { readError: `The loan could not be read: ${loanError}` }),
     action: loanAction(state),

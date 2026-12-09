@@ -8,6 +8,8 @@ import { FINALIZED_THRESHOLD, type PrivateTxRecord } from '@/providers/pendingTr
 import { INSTALLMENT_INPUT, MAX_LOAN_INSTALLMENTS } from '@/simplicity/private-lending/layout'
 import { formatPrincipalUnits } from '@/utils/decimalText'
 
+import { amountDecimalsError } from './lenderTerms'
+
 /** What the rules below need of LWK, which the app loads at run time (`getLwk`). */
 type LwkTransactions = { Transaction: typeof Transaction }
 
@@ -83,12 +85,7 @@ export function repayPlan(input: RepayPlanInput): RepayPlan {
   const match = DECIMAL.exec(text)
   if (match === null) return { kind: 'refused', message: 'Enter a number, such as 12 or 0.5' }
   const [, whole, fraction = ''] = match
-  if (fraction.length > decimals) {
-    return {
-      kind: 'refused',
-      message: `${symbol} has ${decimals} ${decimals === 1 ? 'decimal' : 'decimals'}`,
-    }
-  }
+  if (fraction.length > decimals) return { kind: 'refused', message: amountDecimalsError(decimals) }
   const amount = BigInt(whole + fraction) * 10n ** BigInt(decimals - fraction.length)
   if (amount === 0n) return { kind: 'refused', message: 'Enter an amount above zero' }
   if (amount > remaining) {

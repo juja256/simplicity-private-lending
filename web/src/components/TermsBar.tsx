@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import PrivacyTag from '@/components/PrivacyTag'
+import UnitText from '@/components/UnitText'
 import type { PairAsset } from '@/constants/resolve-network-config'
 import { describePairTerms, type PairTermsInput } from '@/privateLending/lenderTerms'
 
@@ -19,7 +20,9 @@ export default function TermsBar({ title, pair, principal, collateral, note }: T
       <PrivacyTag kind='public' />
       <span className='font-semibold'>{title}</span>
       {describePairTerms(pair, principal, collateral).map(term => (
-        <span key={term}>{term}</span>
+        <span key={term}>
+          <UnitText>{term}</UnitText>
+        </span>
       ))}
       {note && <span className='text-muted'>{note}</span>}
     </div>

@@ -13,6 +13,7 @@ import { useTxProgress } from '@/providers/txProgress/useTxProgress'
 import { truncateAddress } from '@/utils/format'
 
 import TransactionStepper from './TransactionStepper'
+import { transactionStatusTitle } from './TransactionStepper/transactionSteps'
 
 export interface TransactionSummaryRow {
   label: string
@@ -50,12 +51,6 @@ function StatusIcon({ status, isComplete }: { status: MutationStatus; isComplete
   )
 }
 
-function statusTitle(status: MutationStatus, isComplete: boolean): string {
-  if (isComplete) return 'Transaction Complete'
-  if (status === 'error') return 'Transaction Failed'
-  return status === 'pending' ? 'Processing Transaction…' : 'Transaction Pending…'
-}
-
 export function TransactionStatusTitle({
   status,
   eyebrow,
@@ -71,7 +66,7 @@ export function TransactionStatusTitle({
       {/* The eyebrow in the text face, under a title that may be in the display font. */}
       <span className='flex flex-col'>
         <span className='text-note text-muted font-sans font-normal'>{eyebrow}</span>
-        <span>{statusTitle(status, isComplete)}</span>
+        <span>{transactionStatusTitle(status, isComplete)}</span>
       </span>
     </span>
   )
@@ -86,7 +81,7 @@ interface TransactionBodyProps {
 }
 
 function notifyTxConfirmed(txid: string, confirmations: number) {
-  Toast.toast.success('Transaction Confirmed', {
+  Toast.toast.success('Transaction confirmed', {
     description: `${confirmations} confirmation${confirmations !== 1 ? 's' : ''} received.`,
     actionProps: {
       children: 'View',
@@ -142,7 +137,7 @@ export function TransactionBody({
               ? [
                   {
                     label: 'Confirmations',
-                    value: `${confirmations} Confirmation${confirmations !== 1 ? 's' : ''}`,
+                    value: `${confirmations} confirmation${confirmations !== 1 ? 's' : ''}`,
                   },
                 ]
               : []),

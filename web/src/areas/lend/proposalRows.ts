@@ -14,7 +14,7 @@ import {
 } from '@/privateLending/lenderTerms'
 import type { LenderAction, OfferActionState, OpenedOfferItem } from '@/privateLending/offerView'
 import { formatPrincipalPerCollateral, GROUP_LOCALE } from '@/utils/decimalText'
-import { formatBlockSpan, formatDays, MISSING_FIGURE } from '@/utils/format'
+import { formatBlockSpan, formatDays, formatHeight, MISSING_FIGURE } from '@/utils/format'
 import { formatTimeAgo } from '@/utils/timeAgo'
 
 import type { AmountFormat } from '../amountFormat'
@@ -89,7 +89,7 @@ function pendingOf(height: CreationHeight | undefined): 'unconfirmed' | 'failed'
 
 /** How long ago the indexer listed a proposal, for display only: never what a term counts from. */
 function receivedText(listedAt: number, tipHeight: number): string {
-  if (!(tipHeight > 0)) return `#${listedAt}`
+  if (!(tipHeight > 0)) return `block ${formatHeight(listedAt)}`
   const age = tipHeight - listedAt
   return age < 1 ? 'just now' : `${formatBlockSpan(age)} ago`
 }
@@ -137,7 +137,7 @@ export function proposalRows(
           ...(borrowerName === undefined ? {} : { name: borrowerName }),
         },
         received: receivedText(listedAt, tipHeight),
-        receivedTitle: `Block #${listedAt}, as the indexer reports it`,
+        receivedTitle: `Block ${formatHeight(listedAt)}, as the indexer reports it`,
         principal: fmt.principal(terms.principalAmount),
         collateral: fmt.collateral(terms.collateralAmount),
         perCollateral: hasRate
@@ -151,7 +151,7 @@ export function proposalRows(
         apr: aprBps === null ? MISSING_FIGURE : formatAprBps(Number(aprBps)),
         term:
           figures === undefined ? MISSING_FIGURE : formatDays(figures.termBlocks / BLOCKS_PER_DAY),
-        termTitle: `Expires at block #${terms.loanExpirationTime}`,
+        termTitle: `Expires at block ${formatHeight(terms.loanExpirationTime)}`,
         badges: termsBadges(figures?.verdict, checkFailed, pendingOf(creationHeight)),
         action: proposalAction(state),
         note: state.note,

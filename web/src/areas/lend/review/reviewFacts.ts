@@ -6,7 +6,7 @@ import type { PrivateOfferTerms } from '@/privateLending/hooks/usePrivateOffers'
 import { BLOCKS_PER_DAY, formatAprBps } from '@/privateLending/lenderTerms'
 import type { WalletSignerType } from '@/providers/wallet/types'
 import { GROUP_LOCALE } from '@/utils/decimalText'
-import { formatBlockSpan, formatDays, MISSING_FIGURE } from '@/utils/format'
+import { formatBlockSpan, formatDays, formatHeight, MISSING_FIGURE } from '@/utils/format'
 
 import type { ProposalFigures } from '../proposalFigures'
 import type { CreationHeight } from '../useCreationHeights'
@@ -89,7 +89,7 @@ export function reviewFacts(
         },
     {
       label: 'Expiry',
-      value: `block ${terms.loanExpirationTime.toLocaleString(GROUP_LOCALE)}`,
+      value: `block ${formatHeight(terms.loanExpirationTime)}`,
       ...(expiryDate === undefined ? {} : { note: expiryDate }),
     },
   ]
@@ -99,7 +99,7 @@ export function reviewFacts(
 function creationText(creation: CreationHeight | undefined): string {
   switch (creation?.kind) {
     case 'confirmed':
-      return `created at block ${creation.height.toLocaleString(GROUP_LOCALE)}`
+      return `created at block ${formatHeight(creation.height)}`
     case 'failed':
       return "the creation's block could not be read"
     default:

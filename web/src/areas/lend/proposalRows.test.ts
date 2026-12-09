@@ -77,14 +77,14 @@ describe('proposalRows', () => {
       id: opened.txid,
       borrower: { keyText: 'lk1borrower', name: 'Bob' },
       received: '10 min ago',
-      receivedTitle: `Block #${TIP - 10}, as the indexer reports it`,
+      receivedTitle: 'Block 2,999,990, as the indexer reports it',
       principal: '5,000 USDt',
       collateral: '0.085 L-BTC',
       // 58,823.52941176 with two decimals, rounded up.
       perCollateral: '58,823.53 USDt',
       apr: '7 %',
       term: '90 days',
-      termTitle: `Expires at block #${opened.terms.loanExpirationTime}`,
+      termTitle: 'Expires at block 3,129,600',
       badges: [{ tone: 'good', text: 'Within' }],
       action: {
         kind: 'link',
@@ -119,7 +119,7 @@ describe('proposalRows', () => {
     expect(received(TIP)).toBe('just now')
     expect(received(TIP - 120)).toBe('2 h ago')
     expect(received(TIP - 3 * BLOCKS_PER_DAY)).toBe('3 days ago')
-    expect(received(TIP - 10, 0)).toBe(`#${TIP - 10}`)
+    expect(received(TIP - 10, 0)).toBe('block 2,999,990')
   })
 
   it("dashes the rate, the APR and the term until the creation's block is known", () => {

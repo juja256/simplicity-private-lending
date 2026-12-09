@@ -89,7 +89,7 @@ function parsedCollateral(input: CollateralInput, text: string): bigint | undefi
 
 /**
  * The form at the lender's minimums: the least principal, the shortest term, the least collateral
- * for that principal, in `input`'s unit, and the least APR. Without terms (`pair` null), every
+ * for that principal, in `input`'s unit, and the lowest APR. Without terms (`pair` null), every
  * field opens empty.
  */
 export function openProposalForm(

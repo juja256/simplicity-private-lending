@@ -18,6 +18,7 @@ import { loadLoan } from '@/privateLending/loan'
 import { isPastExpiry } from '@/privateLending/offerView'
 import { selectFeeCoins, walletReceiver } from '@/privateLending/wallet'
 import { useWallet } from '@/providers/wallet/useWallet'
+import { formatHeight } from '@/utils/format'
 
 import PrivateOfferActionShell, {
   type FreshOffer,
@@ -44,7 +45,7 @@ export default function LiquidatePrivateOfferModal(props: PrivateOfferActionModa
   )
   const isExpired = isPastExpiry(terms, tipHeight)
   const notYet =
-    `The loan expires at block #${terms.loanExpirationTime}. It can be liquidated once the ` +
+    `The loan expires at block ${formatHeight(terms.loanExpirationTime)}. It can be liquidated once the ` +
     'chain is past it.'
 
   // `utxo` is the unspent loan output. The outpoints come from the indexer, read again now:
@@ -80,7 +81,7 @@ export default function LiquidatePrivateOfferModal(props: PrivateOfferActionModa
   const summary = useMemo(
     () => [
       { label: 'Collateral', value: collateralText },
-      { label: 'Expiration block', value: `#${terms.loanExpirationTime}` },
+      { label: 'Expiration block', value: formatHeight(terms.loanExpirationTime) },
     ],
     [terms, collateralText],
   )

@@ -96,7 +96,7 @@ describe('checkAgainstTerms', () => {
     })
   })
 
-  it('names the least APR for a repayment one unit below the least', () => {
+  it('names the lowest APR for a repayment one unit below the lowest', () => {
     const proposal = leastProposal(TEST(3_950n), PAIR.min_term_days)
     const below = { ...proposal, repayment_amount: String(BigInt(proposal.repayment_amount) - 1n) }
     expect(checkAgainstTerms(wasm, OWN, below, PAIR_INFO)).toEqual({
@@ -247,8 +247,10 @@ describe('the proposal form', () => {
     expect(errors({})).toEqual({})
   })
 
-  it('refuses an APR a basis point below the least', () => {
-    expect(errors({ aprPercent: '5.99' })).toEqual({ aprPercent: "The lender's least APR is 6 %." })
+  it('refuses an APR a basis point below the lowest', () => {
+    expect(errors({ aprPercent: '5.99' })).toEqual({
+      aprPercent: "The lender's lowest APR is 6 %.",
+    })
   })
 
   it('refuses an APR with more than two decimals', () => {
@@ -323,7 +325,7 @@ describe('the proposal form', () => {
     expect(Object.keys(result).sort()).toEqual(['aprPercent', 'collateral', 'days', 'principal'])
   })
 
-  it('repays the least repayment at the least APR', () => {
+  it('repays the least repayment at the lowest APR', () => {
     const principal = TEST(3_950n)
     const { minRepayment } = proposalLimits(wasm, PAIR, principal, 45)
     expect(repaymentAt(wasm, principal, PAIR.min_apr_bps, 45)).toBe(minRepayment)

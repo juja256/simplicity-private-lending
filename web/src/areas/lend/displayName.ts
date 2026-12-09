@@ -25,3 +25,12 @@ export function displayNameError(name: string): string | null {
   if (CONTROL_CHARACTER.test(name)) return 'A name cannot contain control characters.'
   return null
 }
+
+/**
+ * The message at Profile's name field: none at an empty field nobody typed in, a request for a
+ * name once it was `edited` and is empty (cleared), and otherwise why the indexer would refuse it.
+ */
+export function nameFieldError(name: string, edited: boolean): string | null {
+  if (name === '') return edited ? 'Enter a name for the directory.' : null
+  return displayNameError(name)
+}

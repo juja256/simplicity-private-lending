@@ -1,6 +1,6 @@
 import { Spinner } from '@heroui/react'
 
-import { GROUP_LOCALE } from '@/utils/decimalText'
+import { formatHeight } from '@/utils/format'
 
 /**
  * What the note reads of the offers' scan (`usePrivateOffers`): how far it reached, and whether it
@@ -21,7 +21,7 @@ export function ScanNote({ offers }: { offers: ScanProgress }) {
       {offers.isFetching && <Spinner size='sm' />}
       {syncedHeight === null
         ? 'Nothing indexed yet'
-        : `Scanned to block ${syncedHeight.toLocaleString(GROUP_LOCALE)}`}
+        : `Scanned to block ${formatHeight(syncedHeight)}`}
     </span>
   )
 }

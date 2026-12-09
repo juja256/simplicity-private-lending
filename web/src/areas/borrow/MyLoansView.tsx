@@ -16,6 +16,7 @@ import PrivacyTag from '@/components/PrivacyTag'
 import { ScanNote, type ScanProgress } from '@/components/ScanNote'
 import StatusPill from '@/components/StatusPill'
 import { UiButton } from '@/components/ui/UiButton'
+import UnitText from '@/components/UnitText'
 import { RoutePath } from '@/constants/routes'
 import { ErrorHandler } from '@/utils/errorHandler'
 
@@ -101,7 +102,9 @@ function Owed({ owed }: { owed: NonNullable<LoanCardView['owed']> }) {
   const percent = Math.min(100, Math.max(0, owed.ratio * 100))
   return (
     <div className='flex flex-col gap-1.5'>
-      <p className='font-display text-section font-semibold tabular-nums'>{owed.owed}</p>
+      <p className='font-display text-section font-semibold tabular-nums'>
+        <UnitText>{owed.owed}</UnitText>
+      </p>
       <div
         role='progressbar'
         aria-label={owed.repaid}
@@ -112,7 +115,9 @@ function Owed({ owed }: { owed: NonNullable<LoanCardView['owed']> }) {
       >
         <div className='bg-private h-full rounded-full' style={{ width: `${percent}%` }} />
       </div>
-      <p className='text-muted text-note tabular-nums'>{owed.repaid}</p>
+      <p className='text-muted text-note tabular-nums'>
+        <UnitText>{owed.repaid}</UnitText>
+      </p>
     </div>
   )
 }
@@ -145,10 +150,14 @@ export function LoanCard({ card, action, note, isProcessing, messages }: LoanCar
           </p>
         )}
       </div>
-      {loanLine && <p className='text-muted tabular-nums'>{loanLine}</p>}
+      {loanLine && (
+        <p className='text-muted tabular-nums'>
+          <UnitText>{loanLine}</UnitText>
+        </p>
+      )}
       {lines.map(line => (
         <p key={line} className='text-ink-body'>
-          {line}
+          <UnitText>{line}</UnitText>
         </p>
       ))}
       {owed && <Owed owed={owed} />}

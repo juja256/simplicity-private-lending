@@ -38,7 +38,7 @@ bytes. The directory and the offers carry the x-only key in hex.
 | Carry token | Each loan's own asset. The creation shows its supply, `2^50` units, the same for every loan; the installments' carries and the burns are confidential. |
 | Private messages | Confidential on-chain, in range proofs that only the two parties rewind; an output's range proof has the same length with a message of any length or none. |
 | Directory lending key and display name | Public when registered. |
-| Directory terms (minimum APR, maximum principal per collateral unit, term and principal ranges) and their publication time | Public when published. |
+| Directory terms (lowest APR, maximum principal per collateral unit, term and principal ranges) and their publication time | Public when published. |
 
 This does not promise transaction anonymity, unlinkability against every observer, or protection
 against disclosure by a counterparty. The lending key is derived from the wallet's master blinding

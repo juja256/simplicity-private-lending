@@ -256,7 +256,7 @@ describe('the loan book’s words', () => {
     const unknownTip = active(-2 * DAY)
     expect(loanStatus(unknownTip, 0)).toEqual({
       tone: 'neutral',
-      text: `Due at block #${unknownTip.terms.loanExpirationTime}`,
+      text: 'Due at block 2,997,120',
     })
   })
 
@@ -395,7 +395,7 @@ describe('a row of the loan book', () => {
     expect(row.status).toEqual({
       tone: 'neutral',
       text: 'Due in 30 days',
-      title: `Expires at block #${loan.terms.loanExpirationTime}`,
+      title: 'Expires at block 3,043,200',
     })
   })
 

@@ -10,7 +10,7 @@ import { BLOCKS_PER_DAY, type TermsPair } from '@/privateLending/lenderTerms'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
 import type { PolicyAssetDenomination } from '@/providers/assetDenomination/constants'
 import { useAssetDenomination } from '@/providers/assetDenomination/useAssetDenomination'
-import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
+import { formatCollateralUnits, formatHeight, formatPrincipalUnits } from '@/utils/format'
 
 /** The console's screens with a fixture route. */
 export const LENDER_SCREENS = ['proposals', 'review', 'loans', 'profile'] as const
@@ -206,7 +206,7 @@ const DAY = BLOCKS_PER_DAY
 
 /** A row's status pill, with its expiry `blocksLeft` after the tip on hover. */
 function fixtureStatus(tone: PillView['tone'], text: string, blocksLeft: number) {
-  return { tone, text, title: `Expires at block #${LOANS_TIP + blocksLeft}` }
+  return { tone, text, title: `Expires at block ${formatHeight(LOANS_TIP + blocksLeft)}` }
 }
 
 /**

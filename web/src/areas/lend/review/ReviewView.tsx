@@ -17,6 +17,7 @@ import { MessageEntry } from '@/components/MessageTimeline'
 import Notice from '@/components/Notice'
 import PrivacyTag from '@/components/PrivacyTag'
 import StatusPill from '@/components/StatusPill'
+import UnitText from '@/components/UnitText'
 import { RoutePath } from '@/constants/routes'
 import { MESSAGE_NOTE } from '@/privateLending/messages'
 import type { TermsVerdict } from '@/privateLending/proposalCheck'
@@ -83,16 +84,18 @@ function TermRowCard({ row }: { row: TermRow }) {
   return (
     <div className='bg-surface-quiet flex flex-col gap-0.5 rounded-2xl px-4 py-3.5'>
       <span className='text-note text-muted'>
-        {row.label}
+        <UnitText>{row.label}</UnitText>
         {!row.within && <span className='sr-only'>, outside your terms</span>}
       </span>
       <span
         className={`flex items-center gap-1.5 font-semibold tabular-nums ${row.within ? '' : tone}`}
       >
         {!row.within && <TriangleExclamationIcon className='size-4 shrink-0' />}
-        {row.value}
+        <UnitText>{row.value}</UnitText>
       </span>
-      <span className={`text-note ${tone}`}>Yours: {row.yours}</span>
+      <span className={`text-note ${tone}`}>
+        <UnitText>{`Yours: ${row.yours}`}</UnitText>
+      </span>
     </div>
   )
 }
@@ -162,7 +165,8 @@ export default function ReviewView({
                   <Figure
                     key={fact.label}
                     label={fact.label}
-                    value={<span title={fact.title}>{fact.value}</span>}
+                    value={fact.value}
+                    title={fact.title}
                     note={fact.note}
                   />
                 ))}
@@ -260,11 +264,15 @@ export function AcceptFacts({ lend, have, dueBy }: { lend: string; have: string;
     <dl className='flex flex-col gap-1.5 tabular-nums'>
       <div className='flex flex-wrap justify-between gap-x-3'>
         <dt className='text-muted'>You lend</dt>
-        <dd className='font-semibold'>{lend}</dd>
+        <dd className='font-semibold'>
+          <UnitText>{lend}</UnitText>
+        </dd>
       </div>
       <div className='flex flex-wrap justify-between gap-x-3'>
         <dt className='text-muted'>You have</dt>
-        <dd>{have}</dd>
+        <dd>
+          <UnitText>{have}</UnitText>
+        </dd>
       </div>
       <div className='flex flex-wrap justify-between gap-x-3'>
         <dt className='text-muted'>Due by</dt>
