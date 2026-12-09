@@ -65,15 +65,21 @@ function ConsoleNav({ tabs }: { tabs: ConsoleTab[] }) {
 /**
  * The lender's name over its short key, with Copy key beside them. The name is directory text the
  * key's holder chose, so it is isolated and cut to one line, with an ellipsis and in full in its
- * title; from 1280 px it is what gives way when the bar is short of room.
+ * title; from 1280 px it is what gives way when the bar is short of room, down to the key's width
+ * (`min-w-min`: the name may break anywhere, so the key sets the column's least width), so that
+ * the key never runs under Copy.
  */
 function Identity({ name, keyText }: { name?: string; keyText: string }) {
   const nameId = useId()
   return (
-    <div className='flex min-w-0 items-center gap-1'>
-      <div className='flex min-w-0 flex-col'>
+    <div className='flex min-w-0 items-center gap-1 xl:min-w-min'>
+      <div className='flex min-w-0 flex-col xl:min-w-min'>
         {name ? (
-          <bdi id={nameId} className='max-w-48 truncate text-sm font-semibold' title={name}>
+          <bdi
+            id={nameId}
+            className='line-clamp-1 max-w-48 text-sm font-semibold [overflow-wrap:anywhere]'
+            title={name}
+          >
             {name}
           </bdi>
         ) : null}
@@ -94,13 +100,14 @@ function Identity({ name, keyText }: { name?: string; keyText: string }) {
 /**
  * The lender console's top bar (spec 6.2): the logo and "Lender console", the console's tabs, and
  * on the right the lender's name and key, the wallet and the theme. From 1280 px it is one row,
- * the directory name narrowing to fit; below, it wraps, and below 640 px the tabs take a row of
- * their own.
+ * the directory name narrowing to fit, down to its key's width; past that the right-hand side takes
+ * a row of its own rather than run the key under Copy. Below 1280 px it wraps, and below 640 px the
+ * tabs take a row of their own.
  */
 export default function LenderTopBar({ tabs, identity, wallet }: LenderTopBarProps) {
   return (
     <header className='bg-surface text-foreground'>
-      <div className='mx-auto flex w-full max-w-app flex-wrap items-center gap-4 px-4 py-3.5 sm:px-8 xl:flex-nowrap'>
+      <div className='mx-auto flex w-full max-w-app flex-wrap items-center gap-4 px-4 py-3.5 sm:px-8'>
         <div className='flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 xl:shrink-0'>
           <Link
             to={RoutePath.Landing}
@@ -113,8 +120,10 @@ export default function LenderTopBar({ tabs, identity, wallet }: LenderTopBarPro
         </div>
 
         {/* On a phone the theme sits beside the key, and the wallet takes the next row. From
-            1280 px the row doesn't wrap: only the name and key shrink. */}
-        <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:w-full sm:ms-auto xl:flex-nowrap'>
+            1280 px this side doesn't wrap: only the name shrinks. It joins the logo's row at its
+            least width (`basis-0` and `min-w-min`), then grows back to its full width
+            (`max-w-max`), so the bar wraps only once the name is down to the key's width. */}
+        <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:w-full sm:ms-auto xl:max-w-max xl:min-w-min xl:grow xl:basis-0 xl:flex-nowrap'>
           {identity === 'loading' ? (
             <Skeleton className='h-9 w-40 rounded' />
           ) : identity ? (

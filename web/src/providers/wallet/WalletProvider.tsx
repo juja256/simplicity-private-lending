@@ -56,6 +56,24 @@ const APP_ASSET_IDS = [
 const BALANCE_POLL_INTERVAL_MS = 60_000
 const MIN_SYNC_GAP_MS = 15_000
 
+/** The wallet state's balances, from what a scan or a broadcast left in the wallet. */
+function balanceFields({
+  total,
+  confirmed,
+  pending,
+  unconfirmed,
+}: WalletBalances): Pick<
+  WalletState,
+  'balances' | 'confirmedBalances' | 'pendingBalances' | 'unconfirmedCoins'
+> {
+  return {
+    balances: total,
+    confirmedBalances: confirmed,
+    pendingBalances: pending,
+    unconfirmedCoins: unconfirmed,
+  }
+}
+
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const { lwkNetwork, network } = useLwk()
   const queryClient = useQueryClient()
@@ -239,14 +257,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       loadBalancesShared(session, connectionChangeCounterRef.current)
         .then(balances => {
           if (!balances) return
-          const { total, confirmed, pending } = balances
-
-          setState(s => ({
-            ...s,
-            balances: total,
-            confirmedBalances: confirmed,
-            pendingBalances: pending,
-          }))
+          setState(s => ({ ...s, ...balanceFields(balances) }))
         })
         .catch(console.warn)
     }
@@ -389,7 +400,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           openedCache.close().catch(console.warn)
           return
         }
-        const { total: balances, confirmed: confirmedBalances, pending: pendingBalances } = loaded
 
         // The session's `scriptPubkey` is the wallet's identity, address 0, which keys its saved
         // private transactions and is never a receiver.
@@ -401,9 +411,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           syncing: false,
           error: null,
           isError: false,
-          balances,
-          confirmedBalances,
-          pendingBalances,
+          ...balanceFields(loaded),
           scriptPubkey,
         }))
       } catch (err) {
@@ -464,9 +472,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     try {
       const loaded = await loadBalancesShared(session, attempt)
       if (!loaded) return
-      const { total: balances, confirmed: confirmedBalances, pending: pendingBalances } = loaded
-
-      setState(s => ({ ...s, syncing: false, balances, confirmedBalances, pendingBalances }))
+      setState(s => ({ ...s, syncing: false, ...balanceFields(loaded) }))
     } catch (err) {
       if (attempt !== connectionChangeCounterRef.current) return
       const error = err instanceof Error ? err.message : String(err)
@@ -483,14 +489,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (!session || session.connector.getCoins) return
 
     try {
-      const { total, confirmed, pending } = applyBroadcastTransaction(session.wollet, tx)
+      const balances = applyBroadcastTransaction(session.wollet, tx)
       pendingBroadcastsRef.current.set(tx.txid().toString(), tx)
-      setState(s => ({
-        ...s,
-        balances: total,
-        confirmedBalances: confirmed,
-        pendingBalances: pending,
-      }))
+      setState(s => ({ ...s, ...balanceFields(balances) }))
     } catch (err) {
       console.warn(err)
     }

@@ -1,20 +1,27 @@
 import { type EsploraClient, type Transaction, TxOpt, type Wollet } from 'lwk_wasm'
 
-import type { WalletCoin } from '@/lib/wallet-core/types'
+import type { UnconfirmedCoin, WalletCoin } from '@/lib/wallet-core/types'
 
 export interface WalletBalances {
   total: Record<string, string>
   confirmed: Record<string, string>
   /** total - confirmed per assetId. Only present for assets with a nonzero pending amount. */
   pending: Record<string, string>
+  /** The coins in `pending`, each with the transaction that made it. */
+  unconfirmed: UnconfirmedCoin[]
 }
 
 function toWalletBalances(totals: Map<string, bigint>, coins: WalletCoin[]): WalletBalances {
   const confirmedAmounts = new Map<string, bigint>()
+  const unconfirmed: UnconfirmedCoin[] = []
   for (const coin of coins) {
-    if (coin.height() === undefined) continue
     const unblinded = coin.unblinded()
     const assetId = unblinded.asset().toString()
+    if (coin.height() === undefined) {
+      const txid = coin.outpoint().txid().toString()
+      unconfirmed.push({ txid, asset: assetId, value: unblinded.value() })
+      continue
+    }
     confirmedAmounts.set(assetId, (confirmedAmounts.get(assetId) ?? 0n) + unblinded.value())
   }
 
@@ -30,7 +37,7 @@ function toWalletBalances(totals: Map<string, bigint>, coins: WalletCoin[]): Wal
     confirmed[assetId] = amount.toString()
   }
 
-  return { total, confirmed, pending }
+  return { total, confirmed, pending, unconfirmed }
 }
 
 /**

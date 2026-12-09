@@ -22,3 +22,10 @@ export interface WalletCoin {
   height(): number | undefined
   unblinded(): { asset(): AssetId; value(): bigint }
 }
+
+/** A coin of the wallet that no block confirms yet, with the transaction that made it. */
+export interface UnconfirmedCoin {
+  txid: string
+  asset: string
+  value: bigint
+}

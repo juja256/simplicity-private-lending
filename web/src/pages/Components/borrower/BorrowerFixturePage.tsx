@@ -2,9 +2,10 @@
 // without a wallet or an indexer. Registered only in development (App.tsx), outside the app's
 // providers: a screen's view here takes its data as props. The page has the Balance unit setting
 // alone (`AssetDenominationProvider`, stored in this browser), so the fixtures write and take
-// collateral amounts in the unit the wallet menu chose.
+// collateral amounts in the unit the wallet menu chose. `?confirming` shows the balance's
+// "Confirming", as while a transaction the wallet sent waits for its block.
 import type { ComponentType } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 
 import { type BorrowerStep, borrowerTabs, phoneSwitch } from '@/areas/borrow/borrowerSteps'
 import BorrowerTitle from '@/areas/borrow/BorrowerTitle'
@@ -41,10 +42,12 @@ const SCREEN_STEP: Record<BorrowerScreen, BorrowerStep> = {
 /** The wallet slot on the fixture's figures, with `button` as the wallet button's text. */
 function FixtureWallet({ button }: { button: string }) {
   const fmt = useFixtureFormat()
+  const [params] = useSearchParams()
   return (
     <WalletFigures
       principal={FIXTURE_WALLET.principal}
       collateral={fmt.collateral(FIXTURE_WALLET.collateral)}
+      confirming={params.has('confirming')}
     >
       <UiButton variant='secondary'>{button}</UiButton>
     </WalletFigures>

@@ -10,7 +10,12 @@ import type {
 
 import type { WalletConnector } from '@/lib/wallet-core/connector/types'
 import type { WalletCache } from '@/lib/wallet-core/store/walletCache'
-import type { ConnectionStatus, WalletCoin, WalletType } from '@/lib/wallet-core/types'
+import type {
+  ConnectionStatus,
+  UnconfirmedCoin,
+  WalletCoin,
+  WalletType,
+} from '@/lib/wallet-core/types'
 import type { LendingKey } from '@/wasm/private-lending/private_lending_wasm'
 
 export interface ConnectOptions {
@@ -99,6 +104,11 @@ export interface WalletState {
   balances: Record<string, string>
   confirmedBalances: Record<string, string>
   pendingBalances: Record<string, string>
+  /**
+   * The coins in `pendingBalances`, each with the transaction that made it: the top bars count
+   * those of the app's own transactions (`shownBalance`). The flows spend confirmed coins only.
+   */
+  unconfirmedCoins: UnconfirmedCoin[]
   scriptPubkey: string | null
   syncing: boolean
   reconnecting: boolean
@@ -118,6 +128,7 @@ export const INITIAL_WALLET_STATE: WalletState = {
   balances: {},
   confirmedBalances: {},
   pendingBalances: {},
+  unconfirmedCoins: [],
   scriptPubkey: null,
   syncing: false,
   reconnecting: false,

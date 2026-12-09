@@ -33,9 +33,13 @@ one wallet can use both. The route decides the area; the app does not remember a
   or another screen under 1024 px wide, the bar is compact, with one link, **My loans** or
   **New loan**, and each page says "Step n of 3" over its title.
 
-The balance counts the wallet's confirmed coins of the pair's two assets, which the app spends: the
-principal asset (TEST on testnet) over the collateral asset (tL-BTC). Coins not confirmed yet are
-not counted. It refreshes every minute and when the tab regains focus.
+The balance shows the pair's two assets: the principal asset (TEST on testnet) over the collateral
+asset (tL-BTC). It counts the wallet's confirmed coins, and, from the moment the app sends a
+transaction, what that transaction pays back to the wallet: its change, and what a claim, a
+cancellation or a coin split pays you. Coins someone else sends count once a block confirms them.
+While a transaction you sent waits for its confirmation, **Confirming** shows under the balance.
+The app spends confirmed coins only, so until then a payment, an acceptance or a proposal that
+needs those coins waits. The balance refreshes every minute and when the tab regains focus.
 
 Once a wallet is connected, the wallet button opens a menu with a **Balance unit** setting:
 **tL-BTC** or **tLsats** (Lsats on Liquid). Both areas write every collateral amount in that unit,

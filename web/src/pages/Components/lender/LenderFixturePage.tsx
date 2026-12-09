@@ -2,9 +2,10 @@
 // `scripts/screens.ts` without a wallet or an indexer. Registered only in development (App.tsx),
 // outside the app's providers: a screen's view here takes its data as props. The page has the
 // Balance unit setting alone (`AssetDenominationProvider`, stored in this browser), so the
-// fixtures write collateral amounts in the unit the wallet menu chose.
+// fixtures write collateral amounts in the unit the wallet menu chose. `?confirming` shows the
+// balance's "Confirming", as while a transaction the wallet sent waits for its block.
 import type { ComponentType } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 
 import { consoleTabs } from '@/areas/lend/consoleTabs'
 import LenderTopBar from '@/areas/lend/LenderTopBar'
@@ -55,6 +56,7 @@ export default function LenderFixturePage() {
 function LenderFixtures() {
   const fmt = useFixtureFormat()
   const param = useParams().screen
+  const [params] = useSearchParams()
   const screen = isLenderScreen(param) ? param : undefined
   const View = screen && SCREEN_VIEWS[screen]
   // Dev paths in place of the console's, which only these fixtures use.
@@ -72,6 +74,7 @@ function LenderFixtures() {
           <WalletFigures
             principal={FIXTURE_WALLET.principal}
             collateral={fmt.collateral(FIXTURE_WALLET.collateral)}
+            confirming={params.has('confirming')}
           >
             <UiButton variant='secondary'>{FIXTURE_WALLET.signer}</UiButton>
           </WalletFigures>
