@@ -9,6 +9,9 @@ import type { TransactionSummaryRow } from '@/components/TransactionModal'
 import type { UiButtonProps } from '@/components/ui/UiButton'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import type { AsyncUpdatedPset, UpdatedPset } from '@/lwk/transaction'
+import type { CollateralLeft } from '@/privateLending/collateralFigures'
+import { useCollateralLeft } from '@/privateLending/hooks/useCollateralLeft'
+import { useLoan } from '@/privateLending/hooks/useLoan'
 import {
   type FreshOffer,
   type RequiredUtxo,
@@ -23,6 +26,7 @@ import {
 import type { OfferActionKind, PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { truncateAddress } from '@/utils/format'
 
+import { detailsCollateral, detailsItemName } from './offerDetails'
 import PrivateTxShell from './PrivateTxShell'
 
 // The modals import what a build gets from here, beside the modal's props.
@@ -74,6 +78,7 @@ interface PrivateOfferActionShellProps<TSummary> extends PrivateOfferActionModal
 }
 
 const NO_ROWS: DetailRow[] = []
+const UNKNOWN_COLLATERAL: CollateralLeft = { kind: 'unknown' }
 
 function OfferDetails({
   item,
@@ -88,14 +93,26 @@ function OfferDetails({
   const { data: tipHeight } = useBlockHeight()
   const { terms, candidate } = item
   const status = displayStatus(candidate)
+  // What an active loan holds now, `c_k`, read with the loan or found by the lender's search, as
+  // Liquidate's summary reads it; a closed loan's last read is from before its close.
+  const loan = useLoan(item)
+  const active = status === 'active'
+  const found = useCollateralLeft(terms.collateralAmount, active ? loan.data : undefined, active)
+  const held = loan.isError ? UNKNOWN_COLLATERAL : found
+  const collateral = detailsCollateral(
+    status,
+    terms.collateralAmount,
+    held,
+    formatCollateralDisplay,
+  )
 
   const rows = useMemo<DetailRow[]>(() => {
     const counterparty = counterpartyOf(item)
-    // The borrower app says "proposal" and "lender key"; its loans list shows the status.
+    // The borrower app says "lender key"; its loans list shows the status.
     const isBorrower = counterparty.role === 'lender'
     const rows: DetailRow[] = [
       {
-        label: isBorrower ? 'Proposal' : 'Offer',
+        label: detailsItemName(status),
         value: truncateAddress(item.txid),
         copyValue: item.txid,
       },
@@ -103,7 +120,11 @@ function OfferDetails({
         label: isBorrower ? 'Lender key' : 'Borrower',
         value: <LendingKey keyText={counterparty.keyText} name={counterpartyName} />,
       },
-      { label: 'Collateral', value: formatCollateralDisplay(terms.collateralAmount) },
+      {
+        label: 'Collateral',
+        value: collateral.value,
+        ...(collateral.note === undefined ? {} : { note: collateral.note }),
+      },
       { label: 'Principal', value: formatPrincipalAmount(terms.principalAmount) },
       { label: 'Repayment', value: formatPrincipalAmount(terms.repaymentAmount) },
       {
@@ -124,7 +145,8 @@ function OfferDetails({
     terms,
     counterpartyName,
     outcome,
-    formatCollateralDisplay,
+    collateral.value,
+    collateral.note,
     formatPrincipalAmount,
     tipHeight,
     status,
