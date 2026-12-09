@@ -82,7 +82,7 @@ export interface LoanCardSource {
   status: BorrowerStatus | null
   /** Its terms, when they are open and use the configured pair. */
   terms?: CardTerms
-  /** The indexer's creation height. */
+  /** The creation height, from the chain walk. */
   createdAt?: number
   /** The APR the amounts and the term give, and the term in days, once they can be counted. */
   aprBps?: bigint
@@ -307,9 +307,9 @@ export interface TotalsLoan {
  * An item of the borrower's as the totals count it, with `loan` its figures once read. An opened
  * item counts by `borrowerStatus`, and offers Receive as its card does (`borrowerView`): an
  * accepted loan, or a liquidated one whose principal was never received. A verified item whose
- * terms did not open this sync, and that the indexer still lists, may still be this pair's loan: it
- * counts by the status the indexer lists, with no amount, so that the totals say "At least" rather
- * than a smaller debt as the whole. An invalid item, one the indexer no longer lists and one of
+ * terms did not open this sync, and that the chain still shows, may still be this pair's loan: it
+ * counts by the status the chain shows, with no amount, so that the totals say "At least" rather
+ * than a smaller debt as the whole. An invalid item, one the chain no longer shows and one of
  * other assets are no loan of the pair: null.
  */
 export function totalsLoanOf(
@@ -466,7 +466,7 @@ export interface NewProposalCardView {
 /**
  * A new proposal's card: one signed but not sent gets "Broadcast again" while it can still count
  * the days chosen (`creationSendable`), only "Discard" once it cannot, and nothing while the tip is
- * not known; one sent waits for its confirmation, then for the indexer to list it.
+ * not known; one sent waits for its confirmation, then for the wallet to list it.
  */
 export function newProposalCard(
   { state, record }: OfferTxState<'private_create_offer'>,
@@ -487,7 +487,7 @@ export function newProposalCard(
   return confirmed
     ? {
         pill: { tone: 'neutral', text: 'Sent' },
-        note: 'It is confirmed, and shows here with its lender once the indexer lists it.',
+        note: 'It is confirmed, and shows here with its lender once your wallet lists it.',
         action: null,
         isProcessing: false,
       }

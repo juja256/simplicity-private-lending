@@ -84,13 +84,13 @@ export const SAVED_PAYMENT_NOTE = 'Checking this browser for a saved payment…'
 export const RECEIVE_FIRST_NOTE =
   'Receive your principal first: once you repay, it can no longer be received.'
 
-/** Why an active loan whose loan output the indexer lists spent takes no payment. */
-export const LOAN_NOT_LISTED_NOTE = 'The indexer no longer lists this loan as open.'
+/** Why an active loan whose loan output the chain shows spent takes no payment. */
+export const LOAN_NOT_LISTED_NOTE = 'The chain no longer shows this loan as open.'
 
 export interface RepayEntryInput {
   /** The loan's creation txid, from the page's address. */
   txid: string
-  /** The borrower's offers from the scan (`usePrivateOffers().data?.borrowing`), and its error. */
+  /** The borrower's offers (`useBorrowerOffers().data?.items`), and its error. */
   offers: { data?: PrivateOfferItem[]; isError: boolean }
   /** 0 while unknown. */
   tipHeight: number

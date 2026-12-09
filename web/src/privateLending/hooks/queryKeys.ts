@@ -7,6 +7,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { privateQueryKeys } from '@/api/indexer/queryKeys'
 import { clearFoundCollaterals } from '@/privateLending/collateralSearch'
 import { dropOpenedOffers } from '@/privateLending/offerCache'
+import { normalizeHex } from '@/utils/hex'
 
 const LENDING_KEY_IDENTITY_ROOT = 'lending-key-identity'
 const PRIVATE_OFFER_TERMS_ROOT = 'private-offer-terms'
@@ -22,6 +23,20 @@ export function privateLendingWasmQueryKey() {
 
 export function lendingKeyIdentityQueryKey(scriptPubkeyHex: string | null) {
   return [LENDING_KEY_IDENTITY_ROOT, scriptPubkeyHex] as const
+}
+
+/**
+ * The borrower's offers, from its wallet and the chain (`useBorrowerOffers`). Under the private
+ * root, so they refetch on `block_indexed` while the indexer reports blocks, and are dropped with
+ * the session; with no indexer, the chain tip watcher refreshes them (`privateBorrowerOffersRoot`).
+ */
+export function privateBorrowerOffersQueryKey(network: string, scriptPubkeyHex: string) {
+  return [...privateBorrowerOffersRoot(), network, normalizeHex(scriptPubkeyHex)] as const
+}
+
+/** The prefix of every `privateBorrowerOffersQueryKey`. */
+export function privateBorrowerOffersRoot() {
+  return [...privateQueryKeys.all(), 'borrower-offers'] as const
 }
 
 /** Terms never change for a creation transaction, so this key stays off the per-block root. */

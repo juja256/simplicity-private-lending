@@ -12,10 +12,11 @@ import { MessagesLink } from '@/components/modals/private/LoanMessagesModal'
 import { borrowRepayPath } from '@/constants/routes'
 import { useKeyedModal } from '@/hooks/useKeyedModal'
 import { privateLendingWasmQueryKey } from '@/privateLending/hooks/queryKeys'
+import { useBorrowerOffers } from '@/privateLending/hooks/useBorrowerOffers'
 import { useCollateralLeft } from '@/privateLending/hooks/useCollateralLeft'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
 import { type LoanRead, useLoans } from '@/privateLending/hooks/useLoan'
-import { type PrivateOfferItem, usePrivateOffers } from '@/privateLending/hooks/usePrivateOffers'
+import type { PrivateOfferItem } from '@/privateLending/hooks/usePrivateOffers'
 import { BLOCKS_PER_DAY, termBlocksOf } from '@/privateLending/lenderTerms'
 import {
   blockedNote,
@@ -215,13 +216,13 @@ function MyLoanCard({
 }
 
 /**
- * The borrower's loans (`MyLoansView`): one card per proposal it made, found by scanning, with its
+ * The borrower's loans (`MyLoansView`): one card per proposal it made, found in its wallet, with its
  * lender, its figures, its status and the one action that applies now (cancel, receive the
  * principal, repay in installments or in full on the Repay page), or "Broadcast again" for a
  * transaction this browser signed but did not send; and the totals over them.
  */
 export default function MyLoansPage() {
-  const offers = usePrivateOffers()
+  const offers = useBorrowerOffers()
   const { lookup } = useDirectory()
   // The tip, and when it was read: a card's dates count from that time, at a block a minute, so
   // they hold on a page left open while blocks come (F13).
@@ -235,7 +236,7 @@ export default function MyLoansPage() {
     gcTime: Infinity,
   })
   const items = useMemo(
-    () => [...(offers.data?.borrowing ?? [])].sort((a, b) => compare(a, b, tipHeight)),
+    () => [...(offers.data?.items ?? [])].sort((a, b) => compare(a, b, tipHeight)),
     [offers.data, tipHeight],
   )
   const lenderName = (item: PrivateOfferItem) =>

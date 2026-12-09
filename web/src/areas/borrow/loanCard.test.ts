@@ -589,7 +589,7 @@ describe('totalsLoanOf', () => {
     ])
   })
 
-  it('leaves out an invalid item, one the indexer no longer lists, and one of another asset', () => {
+  it('leaves out an invalid item, one the chain no longer shows, and one of another asset', () => {
     const base = own('active')
     const invalid: PrivateOfferItem = { ...base, result: 'invalid', code: 'bad', terms: null }
     const unlisted: PrivateOfferItem = { ...base, terms: null, candidate: null }
@@ -716,7 +716,7 @@ describe('cardFooter', () => {
   })
 
   it('leaves out a note the card’s lines already say', () => {
-    const blocked = 'The indexer no longer lists this proposal.'
+    const blocked = 'The chain no longer shows this proposal confirmed.'
     expect(cardFooter(state(null, blocked), blocked).note).toBeNull()
     expect(
       cardFooter(state(null, 'Your transaction was signed but not broadcast.'), blocked).note,
@@ -753,7 +753,7 @@ describe('newProposalCard', () => {
     })
   })
 
-  it('says a sent proposal waits for its confirmation, then for the indexer', () => {
+  it('says a sent proposal waits for its confirmation, then for the wallet', () => {
     expect(newProposalCard(record({ broadcastStatus: 'broadcast' }), TIP)).toEqual({
       pill: { tone: 'neutral', text: 'Sending' },
       note: 'It waits for its confirmation.',
@@ -767,7 +767,7 @@ describe('newProposalCard', () => {
       ),
     ).toMatchObject({
       pill: { tone: 'neutral', text: 'Sent' },
-      note: 'It is confirmed, and shows here with its lender once the indexer lists it.',
+      note: 'It is confirmed, and shows here with its lender once your wallet lists it.',
       isProcessing: false,
     })
   })

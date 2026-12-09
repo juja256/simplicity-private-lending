@@ -220,7 +220,7 @@ export default function RepayPanel({
     const borrowerNft = loanBorrowerNftOutpoint(fresh.installmentTxids, item.txid, candidate)
     if (borrowerNft === undefined) {
       throw new Error(
-        'The indexer lists no receipt of your principal. Receive it first: once you repay, ' +
+        'The chain shows no receipt of your principal. Receive it first: once you repay, ' +
           'it can no longer be received.',
       )
     }

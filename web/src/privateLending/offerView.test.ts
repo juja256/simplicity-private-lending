@@ -729,6 +729,30 @@ describe('blockedNote', () => {
       'It failed verification: no action is possible.',
     )
   })
+
+  it("names where an offer's tracking is missing: the chain for the borrower, the indexer for the lender", () => {
+    const untracked = (role: 'borrower' | 'lender'): PrivateOfferItem => ({
+      ...pending(),
+      role,
+      candidate: null,
+    })
+    expect(blockedNote(untracked('borrower'))).toBe(
+      'The chain no longer shows this proposal confirmed.',
+    )
+    expect(blockedNote(untracked('lender'))).toBe('The indexer no longer lists this proposal.')
+  })
+})
+
+describe('borrowerView, without a receipt of the principal', () => {
+  it('says the chain shows none, never the indexer', () => {
+    const item = own('active', [
+      utxo('pending_offer', TXID, 3, ACCEPT_TXID),
+      utxo('active_offer', ACCEPT_TXID, 0),
+    ])
+    expect(borrowerView(item, EXPIRY - 1440).note).toBe(
+      'The chain shows no receipt of your principal, so the loan cannot be repaid yet.',
+    )
+  })
 })
 
 describe('expiryLabel', () => {

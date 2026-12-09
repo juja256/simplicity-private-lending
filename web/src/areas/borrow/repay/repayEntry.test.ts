@@ -393,7 +393,7 @@ describe('repayEntry', () => {
       utxo('principal', CLAIM_TXID),
     ])
     expect(entryOf({}, [spent])).toMatchObject({
-      pay: { kind: 'blocked', note: 'The indexer no longer lists this loan as open.' },
+      pay: { kind: 'blocked', note: 'The chain no longer shows this loan as open.' },
     })
   })
 

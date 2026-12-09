@@ -1,17 +1,19 @@
 // Display and gating rules of the private offers, shared by the lender console, the borrower's
-// loans and their modals. The indexer's candidate (status, UTXOs) is untrusted: it only decides
-// what to show and which action to offer. Every action loads its offer fresh through the gate, and
-// its builder checks every outpoint it is given. The rules that read outpoints from the candidate
-// are in `./candidate`.
+// loans and their modals. An offer's tracking (status, UTXOs: the indexer's candidate for the
+// lender, the chain walk for the borrower) is untrusted: it only decides what to show and which
+// action to offer. Every action loads its offer fresh through the gate, and its builder checks
+// every outpoint it is given. The rules that read outpoints from the tracking are in
+// `./candidate`.
 import type { ReactNode } from 'react'
 
-import type {
-  PrivateCandidateDetails,
-  PrivateOfferStatus,
-  PrivateUtxoType,
-} from '@/api/indexer/private'
+import type { PrivateOfferStatus, PrivateUtxoType } from '@/api/indexer/private'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { repaymentBorrowerNftOutpoint, unspentUtxo, utxoOutpoint } from '@/privateLending/candidate'
+import {
+  type OfferTracking,
+  repaymentBorrowerNftOutpoint,
+  unspentUtxo,
+  utxoOutpoint,
+} from '@/privateLending/candidate'
 import type { LoanFigures } from '@/privateLending/hooks/useLoan'
 import type { PrivateOfferItem, PrivateOfferTerms } from '@/privateLending/hooks/usePrivateOffers'
 import { proposalExpiryIsStale } from '@/privateLending/lenderTerms'
@@ -23,11 +25,18 @@ import type {
 } from '@/providers/pendingTransactions/types'
 import { formatBlockSpan, formatHeight, formatTermLeft } from '@/utils/format'
 
-/** A verified offer whose terms are open and that the indexer still lists. */
+/** A verified offer whose terms are open and that is still tracked. */
 export type OpenedOfferItem = PrivateOfferItem & {
   result: 'verified'
   terms: PrivateOfferTerms
-  candidate: PrivateCandidateDetails
+  candidate: OfferTracking
+}
+
+/** Newest first by the tracking's creation height; offers without tracking go last. */
+export function compareItems(a: PrivateOfferItem, b: PrivateOfferItem): number {
+  const heightA = a.candidate?.created_at_height ?? -1
+  const heightB = b.candidate?.created_at_height ?? -1
+  return heightB - heightA || a.txid.localeCompare(b.txid)
 }
 
 /**
@@ -55,7 +64,11 @@ export function blockedNote(item: PrivateOfferItem): string | null {
       : 'It failed verification: no action is possible.'
   }
   if (item.terms === null) return 'Its terms could not be opened; retried on the next sync.'
-  if (item.candidate === null) return 'The indexer no longer lists this proposal.'
+  if (item.candidate === null) {
+    return item.role === 'borrower'
+      ? 'The chain no longer shows this proposal confirmed.'
+      : 'The indexer no longer lists this proposal.'
+  }
   if (!usesConfiguredAssets(item.terms)) return 'It uses assets this app does not support.'
   return null
 }
@@ -109,7 +122,7 @@ export type OfferStatus = PrivateOfferStatus | 'claimed'
  * The status to show for a candidate. A repaid offer shows as claimed once nothing of it is left
  * for the lender: no repayment and no installment unspent.
  */
-export function displayStatus(candidate: PrivateCandidateDetails): OfferStatus {
+export function displayStatus(candidate: OfferTracking): OfferStatus {
   if (candidate.status !== 'repaid') return candidate.status
   const unclaimed = candidate.utxos.some(
     utxo =>
@@ -124,7 +137,7 @@ export function displayStatus(candidate: PrivateCandidateDetails): OfferStatus {
  * builder checks each one): those listed unspent whose amount `loan` opened, with that amount.
  */
 export function claimableInstallments(
-  candidate: PrivateCandidateDetails,
+  candidate: OfferTracking,
   loan: LoanFigures | undefined,
 ): { outpoint: string; amount: bigint }[] {
   if (loan === undefined) return []
@@ -209,7 +222,7 @@ export interface OfferTxState<K extends PrivateTxKind = PrivateTxKind> {
  * Whether the indexer's view of an offer (`candidate`) shows the transaction `txid`: a UTXO of the
  * offer it made or spent. Every action on an offer spends one of the offer's UTXOs.
  */
-function candidateShows(candidate: PrivateCandidateDetails | null | undefined, txid: string) {
+function candidateShows(candidate: OfferTracking | null | undefined, txid: string) {
   return candidate?.utxos.some(utxo => utxo.txid === txid || utxo.spent_txid === txid) ?? false
 }
 
@@ -219,10 +232,7 @@ function candidateShows(candidate: PrivateCandidateDetails | null | undefined, t
  * the indexer never shows it (or the caller has no candidate), until it is final. Both refetch on
  * each block the indexer reports, so the next action shows from the block that confirms it.
  */
-function holdsOffer(
-  record: PrivateTxRecord,
-  candidate: PrivateCandidateDetails | null | undefined,
-): boolean {
+function holdsOffer(record: PrivateTxRecord, candidate: OfferTracking | null | undefined): boolean {
   switch (record.confirmationStatus) {
     case 'processing':
       return true
@@ -241,7 +251,7 @@ export function offerTxState<K extends PrivateTxKind>(
   privateTxs: PrivateTxRecord[],
   offerTxid: string,
   kinds: readonly K[],
-  candidate?: PrivateCandidateDetails | null,
+  candidate?: OfferTracking | null,
 ): OfferTxState<K> | null {
   const records = privateTxs
     .filter(
@@ -576,7 +586,7 @@ export function borrowerView(
       if (unspentUtxo(candidate, 'active_offer') === undefined) return {}
       if (repaymentBorrowerNftOutpoint(item.txid, candidate) === undefined) {
         return {
-          note: 'The indexer lists no receipt of your principal, so the loan cannot be repaid yet.',
+          note: 'The chain shows no receipt of your principal, so the loan cannot be repaid yet.',
         }
       }
       if (loan !== undefined && loan.remaining === undefined) {

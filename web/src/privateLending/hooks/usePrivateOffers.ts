@@ -1,6 +1,7 @@
-// The connected wallet's private offers, as lender and as borrower: `syncOffers` over the indexer,
+// The private offers addressed to the connected wallet as lender: `syncOffers` over the indexer,
 // with the scan state kept in a `PersistentKv`. The view refetches on every `block_indexed` event
-// (`privateQueryKeys.all()`, invalidated by `invalidateEventQueries`).
+// (`privateQueryKeys.all()`, invalidated by `invalidateEventQueries`). The wallet's own offers, as
+// borrower, come from its wallet and the chain instead (`useBorrowerOffers`).
 //
 // A listed result is only what a past sync found. An action must load its `VerifiedOffer` fresh
 // with `useLoadVerifiedOffer`, never trust a listed `verified`. The offers and their terms are
@@ -13,13 +14,14 @@ import { fetchPrivateCandidate, type PrivateCandidateDetails } from '@/api/index
 import { privateQueryKeys } from '@/api/indexer/queryKeys'
 import { openIdbBackend } from '@/lib/sync-kv/idbBackend'
 import { PersistentKv } from '@/lib/sync-kv/persistentKv'
+import type { OfferTracking } from '@/privateLending/candidate'
 import type { PrivateFlowDeps } from '@/privateLending/deps'
 import { openedOffersOf } from '@/privateLending/offerCache'
+import { compareItems } from '@/privateLending/offerView'
 import {
   loadVerifiedOffer,
   type OfferRole,
   type ScanResult,
-  type ScanState,
   syncOffers,
   withVerifiedOffer,
 } from '@/privateLending/scan'
@@ -62,10 +64,11 @@ export interface PrivateOfferItem {
   /** Why an invalid offer is invalid: a wasm or gate code. Invalid offers get no actions. */
   code?: string
   /**
-   * The indexer's candidate with its UTXOs (status, outpoints), for display: untrusted, and null
-   * if the indexer does not know the offer.
+   * The offer's tracking (status, outpoints), for display: the indexer's candidate for a lender's
+   * offer, the chain walk for a borrower's (`walkOffer`). Untrusted, and null if the indexer does
+   * not know the offer, or the chain does not show its creation confirmed.
    */
-  candidate: PrivateCandidateDetails | null
+  candidate: OfferTracking | null
   /**
    * The terms of a verified offer, or null for an invalid one, or if opening it again failed
    * (then it gets no actions either).
@@ -76,8 +79,6 @@ export interface PrivateOfferItem {
 export interface PrivateOffers {
   /** Offers addressed to the wallet's key as lender: the inbox. */
   lending: PrivateOfferItem[]
-  /** The wallet's own offers, as borrower. */
-  borrowing: PrivateOfferItem[]
   /** The block height the scan reached; null before the indexer indexed a block. */
   syncedHeight: number | null
 }
@@ -92,7 +93,7 @@ const TERMS_GC_MS = 30 * 60_000
 let scanKv: Promise<PersistentKv> | null = null
 
 /** One `PersistentKv` for every scan state; memory-only where IndexedDB is unavailable. */
-function getScanKv(): Promise<PersistentKv> {
+export function getScanKv(): Promise<PersistentKv> {
   scanKv ??= (async () => {
     const backend = await openIdbBackend(SCAN_DB_NAME, SCAN_STORE_NAME)
     const kv = new PersistentKv(backend, SCAN_KV_PREFIX, true)
@@ -106,36 +107,55 @@ function getScanKv(): Promise<PersistentKv> {
 }
 
 /** The sync running for each scan state (by store key), and the key it runs with. */
-const runningSyncs = new Map<string, { key: LendingKey; sync: Promise<ScanState> }>()
+const runningSyncs = new Map<string, { key: LendingKey; sync: Promise<unknown> }>()
 
 /**
- * `syncOffers`, one at a time per scan state. A caller with the same key joins the running sync
- * (a refetch, or a remount, while it runs). A caller with another key (a new session of the same
- * wallet) waits for that sync to settle, then syncs. Two syncs never write one state concurrently.
+ * `sync`, one at a time per scan state (`id`, its store key). A caller with the same key joins the
+ * running sync (a refetch, or a remount, while it runs). A caller with another key (a new session
+ * of the same wallet) waits for that sync to settle, then syncs. Two syncs never write one state
+ * concurrently.
  */
-function syncOnce(
-  deps: PrivateFlowDeps,
-  key: LendingKey,
-  scope: ScanScope,
-  kv: PersistentKv,
-): Promise<ScanState> {
-  const id = scanStoreKey(scope, key.xOnlyPublicKey())
+export function syncOnce<T>(id: string, key: LendingKey, sync: () => Promise<T>): Promise<T> {
   const running = runningSyncs.get(id)
-  if (running?.key === key) return running.sync
+  if (running?.key === key) return running.sync as Promise<T>
   const settled = running?.sync.then(
     () => {},
     () => {},
   )
-  const sync = Promise.resolve(settled).then(() =>
-    syncOffers(deps, key, scope.apiBaseUrl, kvScanStore(kv, scope), openedOffersOf(key)),
-  )
-  const entry = { key, sync }
+  const started = Promise.resolve(settled).then(sync)
+  const entry = { key, sync: started }
   runningSyncs.set(id, entry)
   const forget = () => {
     if (runningSyncs.get(id) === entry) runningSyncs.delete(id)
   }
-  sync.then(forget, forget)
-  return sync
+  started.then(forget, forget)
+  return started
+}
+
+/**
+ * The terms of `key`'s offer `txid` as `role`, opened through the session's cache (which owns the
+ * opened offer) and cached as a query for a while: terms of a creation never change.
+ */
+export function fetchTerms(
+  queryClient: QueryClient,
+  deps: PrivateFlowDeps,
+  key: LendingKey,
+  network: string,
+  txid: string,
+  role: OfferRole,
+): Promise<PrivateOfferTerms> {
+  return queryClient.fetchQuery({
+    queryKey: privateOfferTermsQueryKey(
+      network,
+      PRIVATE_API_BASE_URL,
+      key.xOnlyPublicKey(),
+      txid,
+      role,
+    ),
+    queryFn: () => openTerms(deps, key, txid, role),
+    staleTime: Infinity,
+    gcTime: TERMS_GC_MS,
+  })
 }
 
 async function openTerms(
@@ -191,30 +211,17 @@ async function offerItem(
   queryClient: QueryClient,
   deps: PrivateFlowDeps,
   key: LendingKey,
-  scope: { network: string; owner: string },
+  network: string,
   txid: string,
   scanned: ScanResult,
 ): Promise<PrivateOfferItem> {
   const terms =
     scanned.result !== 'verified'
       ? Promise.resolve(null)
-      : queryClient
-          .fetchQuery({
-            queryKey: privateOfferTermsQueryKey(
-              scope.network,
-              PRIVATE_API_BASE_URL,
-              scope.owner,
-              txid,
-              scanned.role,
-            ),
-            queryFn: () => openTerms(deps, key, txid, scanned.role),
-            staleTime: Infinity,
-            gcTime: TERMS_GC_MS,
-          })
-          .catch(error => {
-            console.warn(`private offer ${txid}: could not open it again`, error)
-            return null
-          })
+      : fetchTerms(queryClient, deps, key, network, txid, scanned.role).catch(error => {
+          console.warn(`private offer ${txid}: could not open it again`, error)
+          return null
+        })
   const [candidate, openedTerms] = await Promise.all([fetchCandidate(txid), terms])
   return {
     txid,
@@ -226,17 +233,10 @@ async function offerItem(
   }
 }
 
-/** Newest first by the candidate's creation height; offers the indexer lost go last. */
-function compareItems(a: PrivateOfferItem, b: PrivateOfferItem): number {
-  const heightA = a.candidate?.created_at_height ?? -1
-  const heightB = b.candidate?.created_at_height ?? -1
-  return heightB - heightA || a.txid.localeCompare(b.txid)
-}
-
 /**
- * The wallet's private offers. Each run syncs from the stored height (joining a sync already
- * running for this scan state), then fetches the candidate of every offer found and opens the
- * verified ones not opened yet. Enabled only while a private-capable wallet is ready. A failed
+ * The offers addressed to the wallet as lender. Each run syncs from the stored height (joining a
+ * sync already running for this scan state), then fetches the candidate of every offer found and
+ * opens the verified ones not opened yet. Enabled only while a private-capable wallet is ready. A failed
  * sync saves nothing and surfaces as the query's error. Only network errors are retried, so a key
  * freed by a disconnect mid-sync fails cleanly once.
  */
@@ -252,7 +252,10 @@ export function usePrivateOffers() {
     queryFn: async (): Promise<PrivateOffers> => {
       const session = getLendingKey()
       const [deps, key, kv] = await Promise.all([getDeps(), session, getScanKv()])
-      const state = await syncOnce(deps, key, { network, apiBaseUrl: PRIVATE_API_BASE_URL }, kv)
+      const scope: ScanScope = { network, apiBaseUrl: PRIVATE_API_BASE_URL }
+      const state = await syncOnce(scanStoreKey(scope, key.xOnlyPublicKey()), key, () =>
+        syncOffers(deps, key, scope.apiBaseUrl, kvScanStore(kv, scope), openedOffersOf(key)),
+      )
       // The session may have ended during the sync, and its private cache been dropped: then no
       // terms may be opened into the cache. Within one session `getLendingKey` returns the same
       // promise, so a different promise means another session, or none.
@@ -261,18 +264,12 @@ export function usePrivateOffers() {
         current.catch(() => {})
         throw new Error('The wallet session ended during the sync')
       }
-      const scope = { network, owner: key.xOnlyPublicKey() }
       const items = await Promise.all(
         Object.entries(state.offers).map(([txid, scanned]) =>
-          offerItem(queryClient, deps, key, scope, txid, scanned),
+          offerItem(queryClient, deps, key, network, txid, scanned),
         ),
       )
-      items.sort(compareItems)
-      return {
-        lending: items.filter(item => item.role === 'lender'),
-        borrowing: items.filter(item => item.role === 'borrower'),
-        syncedHeight: state.syncedHeight,
-      }
+      return { lending: items.sort(compareItems), syncedHeight: state.syncedHeight }
     },
   })
 }

@@ -8,9 +8,9 @@ import type { FigureView } from '@/areas/viewTypes'
 import { OffersLoadError } from '@/components/OffersLoadError'
 import { RoutePath } from '@/constants/routes'
 import { useReadError } from '@/hooks/useReadError'
+import { useBorrowerOffers } from '@/privateLending/hooks/useBorrowerOffers'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
 import { type LoanFigures, useLoan } from '@/privateLending/hooks/useLoan'
-import { usePrivateOffers } from '@/privateLending/hooks/usePrivateOffers'
 import {
   type BorrowerStatus,
   borrowerStatus,
@@ -94,7 +94,7 @@ function WithoutLoanNote({
   offers,
 }: {
   entry: Extract<RepayEntry, { kind: 'failed' | 'unopened' }>
-  offers: ReturnType<typeof usePrivateOffers>
+  offers: ReturnType<typeof useBorrowerOffers>
 }) {
   return entry.kind === 'failed' ? (
     <OffersLoadError
@@ -116,7 +116,7 @@ function EntryNote({
   offers,
 }: {
   entry: Exclude<RepayEntry, { kind: 'open' }>
-  offers: ReturnType<typeof usePrivateOffers>
+  offers: ReturnType<typeof useBorrowerOffers>
 }) {
   switch (entry.kind) {
     case 'loading':
@@ -238,7 +238,7 @@ function RepayLoan({
  *
  * Once a run starts in the panel, the page holds the loan (`held`) and keeps the panel mounted
  * until "Done", whatever the scan or this browser's records say meanwhile: the payment moves to
- * `processing`, then the indexer to the loan's next output or to `repaid`, while the stepper
+ * `processing`, then the chain to the loan's next output or to `repaid`, while the stepper
  * still runs.
  *
  * Without the loan (the scan failed, or its terms did not open this sync), a payment this browser
@@ -248,7 +248,7 @@ function RepayLoan({
  * while its stepper still runs.
  */
 function Repay({ offerTxid }: { offerTxid: string }) {
-  const offers = usePrivateOffers()
+  const offers = useBorrowerOffers()
   // The tip, and when it was read: the due date counts from that time, at a block a minute, so it
   // holds on a page left open while blocks come (F13).
   const { data: tipHeight, dataUpdatedAt: tipReadAt } = useBlockHeight()
@@ -260,7 +260,7 @@ function Repay({ offerTxid }: { offerTxid: string }) {
 
   const input = {
     txid: offerTxid,
-    offers: { data: offers.data?.borrowing, isError: offers.isError },
+    offers: { data: offers.data?.items, isError: offers.isError },
     tipHeight,
     privateTxs,
     txsLoaded: privateTxsLoaded,
