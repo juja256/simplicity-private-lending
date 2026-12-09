@@ -2,6 +2,7 @@
 // pasted into it, and the directory's count of the lenders it shows and hides.
 import { borrowLenderPath } from '@/constants/routes'
 import { checkPastedKey, type KeyCodec } from '@/privateLending/keyText'
+import type { TermsPair } from '@/privateLending/lenderTerms'
 
 import type { LendersPending } from './useLenders'
 
@@ -42,13 +43,26 @@ function lenderCount(count: number): string {
 
 /**
  * The line under "Directory": the lenders `shown`, then those `hidden` because their entries did
- * not verify, such as "3 lenders, one more hidden because its terms don't verify".
+ * not verify, such as "3 lenders, one more hidden because its terms don't verify". `ownLeftOut`:
+ * the wallet's own entry would have been listed, so an empty list has no *other* lender.
  */
-export function directoryCount(shown: number, hidden: number): string {
-  if (hidden === 0) return shown === 0 ? 'No lenders yet' : lenderCount(shown)
+export function directoryCount(shown: number, hidden: number, ownLeftOut: boolean): string {
+  if (hidden === 0) {
+    if (shown > 0) return lenderCount(shown)
+    return ownLeftOut ? 'No other lenders yet' : 'No lenders yet'
+  }
   const why = `hidden because ${hidden === 1 ? 'its' : 'their'} terms don't verify`
   if (shown === 0) return `${lenderCount(hidden)} ${why}`
   return `${lenderCount(shown)}, ${hidden === 1 ? 'one' : hidden} more ${why}`
+}
+
+/**
+ * What the directory says when it lists no lender for the pair: "No other lender…" when the
+ * wallet's own entry would have been listed (`ownLeftOut`), as the list never shows it.
+ */
+export function emptyDirectoryText(pair: TermsPair, ownLeftOut: boolean): string {
+  const who = ownLeftOut ? 'No other lender' : 'No lender'
+  return `${who} has published terms for ${pair.principal.symbol} against ${pair.collateral.symbol} yet.`
 }
 
 /** What `useLenders` knows of the directory, the wallet's key and the loan rules. */

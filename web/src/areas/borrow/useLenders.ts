@@ -41,13 +41,19 @@ export type LendersPending =
 
 /**
  * The lenders in the directory's order, once the directory, the session's own key and the wasm
- * are known (`pending` until then), with the count of other keys' entries that did not verify.
+ * are known (`pending` until then), with the count of other keys' entries that did not verify and
+ * whether the session's own entry was left out of the list.
  * Directory entries are untrusted: only verified terms are used, and only their configured pair.
  * The session's own key is left out of both locally: the indexer is never asked for its entry.
  */
 export function useLenders(): {
   lenders: Lender[]
   hiddenCount: number
+  /**
+   * Whether the session's own entry would have been listed (it verified, with terms for the pair):
+   * an empty list then has no *other* lender.
+   */
+  ownLeftOut: boolean
   ownKey: string | undefined
   /** Loaded once `pending` is null. */
   wasm: PrivateLendingWasm | undefined
@@ -92,6 +98,15 @@ export function useLenders(): {
   )
 
   const hiddenCount = hiddenKeys.filter(pubkey => pubkey !== ownKey).length
+  const ownLeftOut = useMemo(
+    () =>
+      ownKey !== undefined &&
+      verified.some(
+        ({ entry, terms }) =>
+          normalizeHex(entry.pubkey) === ownKey && findPairTerms(terms, PAIR) !== undefined,
+      ),
+    [verified, ownKey],
+  )
 
   const entryOf = useCallback(
     (pubkey: string) => {
@@ -115,5 +130,5 @@ export function useLenders(): {
     ownKey,
   })
 
-  return { lenders, hiddenCount, ownKey, wasm: wasm.data, pending, entryOf, isHidden }
+  return { lenders, hiddenCount, ownLeftOut, ownKey, wasm: wasm.data, pending, entryOf, isHidden }
 }

@@ -4,6 +4,7 @@ import { wasm } from '@/test/wasm'
 
 import {
   directoryCount,
+  emptyDirectoryText,
   lendersPending,
   type LendersPendingInput,
   pastedKeyTarget,
@@ -44,12 +45,42 @@ describe('pastedKeyTarget', () => {
 
 describe('directoryCount', () => {
   it('counts the lenders shown and those hidden', () => {
-    expect(directoryCount(3, 0)).toBe('3 lenders')
-    expect(directoryCount(1, 0)).toBe('1 lender')
-    expect(directoryCount(3, 1)).toBe("3 lenders, one more hidden because its terms don't verify")
-    expect(directoryCount(3, 2)).toBe("3 lenders, 2 more hidden because their terms don't verify")
-    expect(directoryCount(0, 2)).toBe("2 lenders hidden because their terms don't verify")
-    expect(directoryCount(0, 0)).toBe('No lenders yet')
+    expect(directoryCount(3, 0, false)).toBe('3 lenders')
+    expect(directoryCount(1, 0, false)).toBe('1 lender')
+    expect(directoryCount(3, 1, false)).toBe(
+      "3 lenders, one more hidden because its terms don't verify",
+    )
+    expect(directoryCount(3, 2, false)).toBe(
+      "3 lenders, 2 more hidden because their terms don't verify",
+    )
+    expect(directoryCount(0, 2, false)).toBe("2 lenders hidden because their terms don't verify")
+    expect(directoryCount(0, 0, false)).toBe('No lenders yet')
+  })
+
+  it("says no other lender when the wallet's own entry is the one left out", () => {
+    // F9: the borrower wallet's own entry is listed, and the list leaves it out.
+    expect(directoryCount(0, 0, true)).toBe('No other lenders yet')
+    expect(directoryCount(3, 0, true)).toBe('3 lenders')
+    expect(directoryCount(0, 2, true)).toBe("2 lenders hidden because their terms don't verify")
+  })
+})
+
+describe('emptyDirectoryText', () => {
+  const pair = {
+    principal: { id: '11'.repeat(32), decimals: 3, symbol: 'TEST' },
+    collateral: { id: '22'.repeat(32), decimals: 8, symbol: 'tL-BTC' },
+  }
+
+  it('says no lender has published terms for the pair', () => {
+    expect(emptyDirectoryText(pair, false)).toBe(
+      'No lender has published terms for TEST against tL-BTC yet.',
+    )
+  })
+
+  it("says no other lender when the wallet's own entry is the one left out", () => {
+    expect(emptyDirectoryText(pair, true)).toBe(
+      'No other lender has published terms for TEST against tL-BTC yet.',
+    )
   })
 })
 

@@ -14,7 +14,7 @@ import { borrowLenderPath } from '@/constants/routes'
 import type { PairTermsInput, TermsPair } from '@/privateLending/lenderTerms'
 
 import BorrowerTitle from './BorrowerTitle'
-import { directoryCount } from './chooseLender'
+import { directoryCount, emptyDirectoryText } from './chooseLender'
 
 const SECTION_TITLE = 'font-display text-section font-semibold'
 
@@ -35,8 +35,16 @@ export type DirectoryView =
   | { kind: 'loading' }
   /** `alert` says what failed, with Try again where it helps. */
   | { kind: 'failed'; alert: ReactNode }
-  /** `hiddenCount` counts the other entries, which did not verify. */
-  | { kind: 'listed'; lenders: DirectoryLenderView[]; hiddenCount: number }
+  /**
+   * `hiddenCount` counts the other entries, which did not verify; `ownLeftOut` says the wallet's
+   * own entry would have been listed.
+   */
+  | {
+      kind: 'listed'
+      lenders: DirectoryLenderView[]
+      hiddenCount: number
+      ownLeftOut: boolean
+    }
 
 export interface ChooseLenderViewProps {
   /** Why the proposal page sent the borrower back here, if it did. */
@@ -145,12 +153,19 @@ function DirectorySkeleton() {
   )
 }
 
-function DirectoryList({ lenders, pair }: { lenders: DirectoryLenderView[]; pair: TermsPair }) {
+function DirectoryList({
+  lenders,
+  ownLeftOut,
+  pair,
+}: {
+  lenders: DirectoryLenderView[]
+  ownLeftOut: boolean
+  pair: TermsPair
+}) {
   if (lenders.length === 0) {
     return (
       <p className='bg-surface text-muted rounded-3xl px-6 py-12 text-center'>
-        No lender has published terms for {pair.principal.symbol} against {pair.collateral.symbol}{' '}
-        yet.
+        {emptyDirectoryText(pair, ownLeftOut)}
       </p>
     )
   }
@@ -220,7 +235,11 @@ export default function ChooseLenderView({
           </div>
           {directory.kind === 'listed' && (
             <p className='text-muted text-sm'>
-              {directoryCount(directory.lenders.length, directory.hiddenCount)}
+              {directoryCount(
+                directory.lenders.length,
+                directory.hiddenCount,
+                directory.ownLeftOut,
+              )}
             </p>
           )}
         </div>
@@ -229,7 +248,11 @@ export default function ChooseLenderView({
         ) : directory.kind === 'failed' ? (
           directory.alert
         ) : (
-          <DirectoryList lenders={directory.lenders} pair={pair} />
+          <DirectoryList
+            lenders={directory.lenders}
+            ownLeftOut={directory.ownLeftOut}
+            pair={pair}
+          />
         )}
       </section>
     </div>

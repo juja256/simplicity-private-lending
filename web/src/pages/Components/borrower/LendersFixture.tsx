@@ -1,7 +1,8 @@
 // Choose a lender on the canvas's figures: `/dev/borrow/lenders`, with `?loading` before the
 // directory and the loan rules are known, `?failed` for a directory that could not be loaded,
-// `?empty` for a directory without lenders, `?error` for a mistyped key after Continue, and `?note`
-// for the note of a proposal page that sent the borrower back.
+// `?empty` for a directory without lenders (with `&own`, one that left out the wallet's own entry),
+// `?error` for a mistyped key after Continue, and `?note` for the note of a proposal page that sent
+// the borrower back.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -52,6 +53,7 @@ export default function LendersFixture() {
                 published: timeAgo(publishedAt, now),
               })),
           hiddenCount: params.has('empty') ? 0 : hiddenCount,
+          ownLeftOut: params.has('own'),
         }
 
   return (

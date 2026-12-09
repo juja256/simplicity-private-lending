@@ -54,7 +54,7 @@ export function LendersPendingView({ pending }: { pending: LendersPending }) {
  * open path 1. Entries that did not verify are only counted.
  */
 export default function ChooseLenderPage() {
-  const { lenders, hiddenCount, ownKey, wasm, pending } = useLenders()
+  const { lenders, hiddenCount, ownLeftOut, ownKey, wasm, pending } = useLenders()
   const note = (useLocation().state as ChooseLenderState | null)?.note
   const navigate = useNavigate()
   const [now] = useState(() => Date.now())
@@ -84,6 +84,7 @@ export default function ChooseLenderPage() {
             published: publishedAt === null ? 'at an unknown time' : timeAgo(publishedAt, now),
           })),
           hiddenCount,
+          ownLeftOut,
         }
       : pending.kind === 'loading'
         ? { kind: 'loading' }
