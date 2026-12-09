@@ -34,20 +34,26 @@ import type { VerifiedOffer } from './verify'
 export interface ChainReader {
   /** The transaction `txid`, checked to have that txid. */
   tx(txid: string): Promise<Transaction>
-  /** The spend of each output of `txid`, in output order. */
-  outspends(txid: string): Promise<EsploraOutspend[]>
+  /**
+   * The spends of the outputs of `txid`, indexed by output: at least those of `vouts`, the ones
+   * the walk tracks (none for a step that tracks no output).
+   */
+  outspends(txid: string, vouts: readonly number[]): Promise<EsploraOutspend[]>
   /** The block height of a confirmed transaction, `null` while it is in the mempool. */
   height(txid: string): Promise<number | null>
 }
 
 /**
- * How many blocks below the tip a spend is before its transaction's outspends are not read again:
- * a reorganisation that deep would have to replace two blocks.
+ * How many blocks below the tip a spend is before it is not read again: a reorganisation that
+ * deep would have to replace two blocks.
  */
 export const SETTLED_DEPTH = 2
 
-/** Outspends whose every output is spent at least `SETTLED_DEPTH` blocks below the tip. */
-const settledOutspends = new Map<string, EsploraOutspend[]>()
+/** Spends at least `SETTLED_DEPTH` blocks below the tip, by outpoint (`txid:vout`). */
+const settledSpends = new Map<string, EsploraOutspend>()
+
+/** Transactions the walks read, by txid: a transaction never changes under its txid. */
+const walkedTxs = new Map<string, Promise<Transaction>>()
 
 /** The Esplora reads a `chainReader` makes beside `deps`: the app's in `./esploraChain`. */
 export interface ChainFetchers {
@@ -56,10 +62,11 @@ export interface ChainFetchers {
 }
 
 /**
- * The chain as Esplora serves it through `fetchers`. A transaction whose every output is spent at
- * least `SETTLED_DEPTH` blocks below the tip keeps its outspends for the session: a long loan's
- * older steps are read once. The tip is read once per reader. Free of the app's environment, so
- * the Node e2e harness walks offers with its own fetchers.
+ * The chain as Esplora serves it through `fetchers`. A spend at least `SETTLED_DEPTH` blocks below
+ * the tip is kept for the session, so a step whose tracked outputs are all spent that deep is not
+ * read again: a long loan's older steps are read once, whatever their other outputs (a fee output
+ * is never spent). Each transaction is fetched once. The tip is read once per reader. Free of the
+ * app's environment, so the Node e2e harness walks offers with its own fetchers.
  */
 export function chainReader(
   deps: Pick<PrivateFlowDeps, 'fetchTx' | 'fetchTipHeight'>,
@@ -69,7 +76,17 @@ export function chainReader(
   const tipHeight = () => (tip ??= deps.fetchTipHeight())
 
   return {
-    tx: txid => deps.fetchTx(txid),
+    tx: txid => {
+      let tx = walkedTxs.get(txid)
+      if (tx === undefined) {
+        const fetching = deps.fetchTx(txid)
+        // A failed fetch is not kept: the next walk asks again.
+        fetching.catch(() => walkedTxs.delete(txid))
+        walkedTxs.set(txid, fetching)
+        tx = fetching
+      }
+      return tx
+    },
     height: async txid => {
       const status = await fetchers.status(txid)
       if (!status.confirmed) return null
@@ -78,18 +95,22 @@ export function chainReader(
       }
       return status.block_height
     },
-    outspends: async txid => {
-      const kept = settledOutspends.get(txid)
-      if (kept !== undefined) return kept
+    outspends: async (txid, vouts) => {
+      // Every output asked for spent deep enough: nothing to read.
+      const kept: EsploraOutspend[] = []
+      const settled = vouts.every(vout => {
+        const spend = settledSpends.get(`${txid}:${vout}`)
+        if (spend !== undefined) kept[vout] = spend
+        return spend !== undefined
+      })
+      if (settled) return kept
       const [outspends, tipAt] = await Promise.all([fetchers.outspends(txid), tipHeight()])
-      const settled = outspends.every(
-        spend =>
-          spend.spent &&
-          spend.status?.confirmed === true &&
-          spend.status.block_height !== undefined &&
-          tipAt - spend.status.block_height >= SETTLED_DEPTH,
-      )
-      if (settled) settledOutspends.set(txid, outspends)
+      outspends.forEach((spend, vout) => {
+        const height = spend.status?.confirmed === true ? spend.status.block_height : undefined
+        if (spend.spent && height !== undefined && tipAt - height >= SETTLED_DEPTH) {
+          settledSpends.set(`${txid}:${vout}`, spend)
+        }
+      })
       return outspends
     },
   }
@@ -262,7 +283,7 @@ export async function walkOffer(
 
   for (let order = 0; order < steps.length; order += 1) {
     const step = steps[order]
-    const outspends = await chain.outspends(step.txid)
+    const outspends = await chain.outspends(step.txid, [...step.tracked.keys()])
     const tracked = [...step.tracked].sort(([a], [b]) => a - b)
     for (const [vout, type] of tracked) {
       const spend = confirmedSpend(outspends[vout], `${step.txid}:${vout}`)

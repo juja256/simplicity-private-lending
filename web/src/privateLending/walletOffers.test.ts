@@ -203,7 +203,7 @@ describe('borrowerOffers', () => {
     const chain = fakeChainReader(LOAN_HEIGHTS)
     const watched: ChainReader = {
       tx: txid => (asked.push(txid), chain.tx(txid)),
-      outspends: txid => (asked.push(txid), chain.outspends(txid)),
+      outspends: (txid, vouts) => (asked.push(txid), chain.outspends(txid, vouts)),
       height: txid => (asked.push(txid), chain.height(txid)),
     }
     const deps = withDeps(walletDeps(fakeChain().deps), {

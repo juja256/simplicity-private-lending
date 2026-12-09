@@ -11,6 +11,7 @@ import {
   creationTxid,
   fakeChain,
   fakeChainReader,
+  fixture,
   installmentTxid,
   openOffer,
   standIn,
@@ -186,9 +187,9 @@ describe('walkOffer', () => {
     const reader = fakeChainReader(LOAN_HEIGHTS)
     const failing: ChainReader = {
       ...reader,
-      outspends: async txid => {
+      outspends: async (txid, vouts) => {
         if (txid === acceptanceTxid) throw new Error('esplora: 429')
-        return reader.outspends(txid)
+        return reader.outspends(txid, vouts)
       },
     }
 
@@ -223,11 +224,11 @@ describe('walkOffer', () => {
     const endless: ChainReader = {
       tx: async txid => txs.get(txid) ?? reader.tx(txid),
       height: async txid => (txs.has(txid) ? 102 : reader.height(txid)),
-      outspends: async txid => {
+      outspends: async (txid, vouts) => {
         const loanVout = txid === acceptanceTxid ? 0 : 1
         const outspends = txs.has(txid)
           ? Array.from({ length: 5 }, (): EsploraOutspend => ({ spent: false }))
-          : await reader.outspends(txid)
+          : await reader.outspends(txid, vouts)
         if (txid === creationTxid) return outspends
         const spender = nextStep.get(txid) ?? stepAfter(txid, loanVout)
         outspends[loanVout] = {
@@ -249,22 +250,27 @@ describe('walkOffer', () => {
 })
 
 describe('chainReader', () => {
-  /** Outspends of a two-output transaction, both spent by `spender` at `height`. */
+  /** Outspends of a three-output transaction: 0 and 1 spent at `height`, 2 (the fee) never. */
   function spentAt(height: number): EsploraOutspend[] {
-    return [0, 1].map(vin => ({
-      spent: true,
-      txid: 'aa'.repeat(32),
-      vin,
-      status: { confirmed: true, block_height: height },
-    }))
+    return [
+      ...[0, 1].map(vin => ({
+        spent: true,
+        txid: 'aa'.repeat(32),
+        vin,
+        status: { confirmed: true, block_height: height },
+      })),
+      { spent: false },
+    ]
   }
 
   function reader(height: number) {
     const calls: string[] = []
+    const fetched: string[] = []
     const chain = chainReader(
       {
-        fetchTx: async () => {
-          throw new Error('not read')
+        fetchTx: async txid => {
+          fetched.push(txid)
+          return lwk.Transaction.fromString(fixture.creation_tx)
         },
         fetchTipHeight: async () => 110,
       },
@@ -276,20 +282,65 @@ describe('chainReader', () => {
         status: async () => ({ confirmed: true, block_height: 100 }),
       },
     )
-    return { chain, calls }
+    return { chain, calls, fetched }
   }
 
-  it('re-reads a transaction until every output is spent two blocks deep', async () => {
+  it('re-reads the outputs a walk tracks until each is spent two blocks deep, whatever the others', async () => {
     expect(SETTLED_DEPTH).toBe(2)
-    // the tip is 110: a spend at 109 is one block below it, at 108 two
+    // the tip is 110: a spend at 109 is one block below it, at 108 two; output 2 is never spent
     const shallow = reader(109)
-    await shallow.chain.outspends('11'.repeat(32))
-    await shallow.chain.outspends('11'.repeat(32))
+    await shallow.chain.outspends('11'.repeat(32), [0, 1])
+    await shallow.chain.outspends('11'.repeat(32), [0, 1])
     expect(shallow.calls).toHaveLength(2)
 
     const deep = reader(108)
-    await deep.chain.outspends('22'.repeat(32))
-    await deep.chain.outspends('22'.repeat(32))
+    expect((await deep.chain.outspends('22'.repeat(32), [0, 1]))[1]?.txid).toBe('aa'.repeat(32))
+    const kept = await deep.chain.outspends('22'.repeat(32), [0, 1])
     expect(deep.calls).toHaveLength(1)
+    expect(kept[0]).toEqual(spentAt(108)[0])
+    await deep.chain.outspends('22'.repeat(32), [0, 1, 2])
+    expect(deep.calls).toHaveLength(2)
+  })
+
+  it('asks nothing for a step that tracks no output', async () => {
+    const { chain, calls } = reader(108)
+    expect(await chain.outspends('33'.repeat(32), [])).toEqual([])
+    expect(calls).toEqual([])
+  })
+
+  it('reads each transaction once', async () => {
+    const { chain, fetched } = reader(108)
+    const txid = '44'.repeat(32)
+    await chain.tx(txid)
+    await chain.tx(txid)
+    expect(fetched).toEqual([txid])
+  })
+
+  it('a second walk of the fixture loan reads only the steps a spend may still change', async () => {
+    const fake = fakeChainReader(LOAN_HEIGHTS)
+    const requested: string[] = []
+    const chain = chainReader(
+      { fetchTx: txid => fake.tx(txid), fetchTipHeight: async () => 110 },
+      {
+        outspends: async txid => {
+          requested.push(txid)
+          return fake.outspends(txid, [])
+        },
+        status: async txid => {
+          const height = await fake.height(txid)
+          return height === null ? { confirmed: false } : { confirmed: true, block_height: height }
+        },
+      },
+    )
+    const offer = await openOffer('borrower')
+
+    const first = await walkOffer(offer, chain)
+    requested.length = 0
+    const second = await walkOffer(offer, chain)
+
+    expect(second).toEqual(first)
+    // The creation's tracked outputs are spent at 101 and 102, deep below 110, while its fee
+    // output stays unspent; the acceptance's principal and the installment's outputs are unspent.
+    expect(requested.sort()).toEqual([acceptanceTxid, installmentTxid].sort())
   })
 })
