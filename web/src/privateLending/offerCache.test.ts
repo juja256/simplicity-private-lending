@@ -4,7 +4,13 @@ import type { LendingKey } from '@/wasm/private-lending/private_lending_wasm'
 
 import type { PrivateFlowDeps } from './deps'
 import { dropOpenedOffers, OpenedOfferCache, openedOffersOf } from './offerCache'
-import { type ScanState, type ScanStore, syncOffers, withVerifiedOffer } from './scan'
+import {
+  loadVerifiedOffer,
+  type ScanState,
+  type ScanStore,
+  syncOffers,
+  withVerifiedOffer,
+} from './scan'
 import type { VerifiedOffer } from './verify'
 
 const TXID_A = 'aa'.repeat(32)
@@ -231,5 +237,87 @@ describe('the opened offers cache', () => {
     expect(gone.free).toHaveBeenCalledOnce()
     expect(cache.has(TXID_B, 'lender')).toBe(false)
     expect(cache.has(TXID_A, 'lender')).toBe(true)
+  })
+
+  it('retains by role: a role drops only its own offers', async () => {
+    const cache = new OpenedOfferCache()
+    const [lent, borrowed] = [opened(), opened()]
+    await keep(cache, TXID_A, lent)
+    await cache.use(
+      TXID_B,
+      'borrower',
+      async () => borrowed,
+      () => {},
+    )
+    cache.retain([], 'lender')
+    expect(lent.free).toHaveBeenCalledOnce()
+    expect(borrowed.free).not.toHaveBeenCalled()
+    expect(cache.has(TXID_B, 'borrower')).toBe(true)
+  })
+
+  it("a lender scan leaves the borrower's opened offers alone", async () => {
+    verify.open.mockImplementation(async () => opened())
+    indexer.creationTx.mockImplementation(async (txid: string) => txid)
+    indexer.candidates.mockResolvedValue({ last_indexed_height: 50, items: [candidate(TXID_A)] })
+    const cache = new OpenedOfferCache()
+    const borrowed = opened()
+    await cache.use(
+      TXID_B,
+      'borrower',
+      async () => borrowed,
+      () => {},
+    )
+    const store = { get: async () => undefined, set: async () => {} }
+    await syncOffers(deps, key, 'http://indexer', store, cache)
+    expect(borrowed.free).not.toHaveBeenCalled()
+    expect(cache.has(TXID_B, 'borrower')).toBe(true)
+  })
+
+  it("the lender scan does not list the key's own offers as the borrower's", async () => {
+    verify.open.mockImplementation(async () => opened())
+    indexer.creationTx.mockImplementation(async (txid: string) => txid)
+    indexer.candidates.mockResolvedValue({ last_indexed_height: 50, items: [candidate(TXID_A)] })
+    // the key's own offer, addressed to another lender: only the wallet's history finds it now
+    const ownOnly = {
+      ...deps,
+      wasm: { isOwnCandidate: () => true, viewTagMatches: () => false },
+    } as unknown as PrivateFlowDeps
+    const store = { get: async () => undefined, set: async () => {} }
+
+    const state = await syncOffers(ownOnly, key, 'http://indexer', store)
+
+    expect(state.offers).toEqual({})
+    expect(verify.open).not.toHaveBeenCalled()
+  })
+
+  it('drops the borrower results a stored lender state holds', async () => {
+    indexer.candidates.mockResolvedValue({ last_indexed_height: 50, items: [] })
+    const stored: ScanState = {
+      syncedHeight: 40,
+      offers: {
+        [TXID_A]: { role: 'lender', result: 'verified' },
+        [TXID_B]: { role: 'borrower', result: 'verified' },
+      },
+    }
+    const store = { get: async () => stored, set: async () => {} }
+
+    const state = await syncOffers(deps, key, 'http://indexer', store)
+
+    expect(state.offers).toEqual({ [TXID_A]: { role: 'lender', result: 'verified' } })
+  })
+
+  it("reads the borrower's creation from Esplora, never the indexer", async () => {
+    const offer = opened()
+    verify.open.mockResolvedValue(offer)
+    const esplora = {
+      ...deps,
+      fetchTx: async (txid: string) => ({ toString: () => `hex of ${txid}` }),
+    } as unknown as PrivateFlowDeps
+
+    const loaded = await loadVerifiedOffer(esplora, key, TXID_A, 'borrower', 'http://indexer')
+
+    expect(loaded).toBe(offer)
+    expect(verify.open).toHaveBeenCalledWith(esplora, 'borrower', key, `hex of ${TXID_A}`)
+    expect(indexer.creationTx).not.toHaveBeenCalled()
   })
 })

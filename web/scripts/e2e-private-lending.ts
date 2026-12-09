@@ -4141,19 +4141,9 @@ async function listCandidates(
   return { candidates, lastIndexed }
 }
 
-/** Whether `candidate` passes the lender's view tag or the borrower's own-nonce check. */
+/** Whether `candidate` passes the lender's view tag, the scan's only cheap check. */
 function cheapMatch(key: wasm.LendingKey, candidate: PrivateCandidate): boolean {
-  const { txid, vout } = candidate.first_input
-  return (
-    wasm.viewTagMatches(key, candidate.nonce, candidate.view_tag) ||
-    wasm.isOwnCandidate(
-      key,
-      `${txid}:${vout}`,
-      candidate.borrower_nft_asset_id,
-      candidate.lender_nft_asset_id,
-      candidate.nonce,
-    )
-  )
+  return wasm.viewTagMatches(key, candidate.nonce, candidate.view_tag)
 }
 
 function describeResult(result: ScanResult | undefined): string {

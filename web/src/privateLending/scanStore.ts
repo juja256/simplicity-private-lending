@@ -1,7 +1,9 @@
 // The scan store over a key-value store (the app's `PersistentKv`; a `Map` in Node). Each state is
 // saved under its network, indexer and lending key (x-only, hex): a synced height means nothing
 // to another chain or another indexer's database, and applied there it would skip blocks. States
-// saved under the key's fingerprint by earlier builds are not read: the scan starts again.
+// saved under the key's fingerprint by earlier builds are not read: the scan starts again. The
+// borrower's states, found in its wallet's history, are saved under the network and the key alone
+// (`kvBorrowerStore`).
 //
 // It holds exactly what `ScanState` holds: the synced height and, by creation txid, the role and
 // the verification result. Never terms, candidates, nonces or secrets. A stored value that does
@@ -74,6 +76,27 @@ export function decodeScanState(bytes: Uint8Array): ScanState | undefined {
     return { syncedHeight: parsed.data.syncedHeight, offers: parsed.data.offers }
   } catch {
     return undefined
+  }
+}
+
+/**
+ * The key of a borrower's state: network and lending key. The borrower's offers come from its
+ * wallet's history, not from an indexer, so no indexer is part of the key.
+ */
+export function borrowerScanStoreKey(network: string, pubkey: string): string {
+  return JSON.stringify([network, 'wallet', pubkey])
+}
+
+/** A `ScanStore` of the borrower's states in `kv`, with the lender's codec. */
+export function kvBorrowerStore(kv: ScanKv, network: string): ScanStore {
+  return {
+    async get(pubkey) {
+      const bytes = kv.get(borrowerScanStoreKey(network, pubkey))
+      return bytes === undefined ? undefined : decodeScanState(bytes)
+    },
+    async set(pubkey, state) {
+      kv.put(borrowerScanStoreKey(network, pubkey), encodeScanState(state))
+    },
   }
 }
 

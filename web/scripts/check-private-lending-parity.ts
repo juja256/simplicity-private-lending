@@ -302,16 +302,8 @@ async function main(): Promise<void> {
   // The view tag is in the marker output; the nonce is that of the pending offer output.
   const marker = findMarker(creationTx)
   check('view tag matches the lender', wasm.viewTagMatches(lender, marker.nonce, marker.viewTag))
-  check(
-    'creation is the borrower own candidate',
-    wasm.isOwnCandidate(
-      borrower,
-      asBorrower.firstInput(),
-      asBorrower.borrowerNft(),
-      asBorrower.lenderNft(),
-      marker.nonce,
-    ),
-  )
+  check('creation is the borrower own', wasm.isOwnCreation(borrower, fixture.creation_tx))
+  check('creation is not the lender own', !wasm.isOwnCreation(lender, fixture.creation_tx))
 
   const expected = expectedArguments()
   for (const [who, opened] of [

@@ -79,11 +79,17 @@ export class OpenedOfferCache {
     this.release(entry)
   }
 
-  /** Drops the offers whose creation txid is not in `listed`; a reader keeps its offer meanwhile. */
-  retain(listed: Iterable<string>): void {
+  /**
+   * Drops the offers whose creation txid is not in `listed`, only those opened as `role` when one
+   * is given (the lender's scan and the borrower's each keep their own); a reader keeps its offer
+   * meanwhile.
+   */
+  retain(listed: Iterable<string>, role?: string): void {
     const keep = new Set([...listed].map(txid => txid.toLowerCase()))
     for (const [key, entry] of [...this.entries]) {
-      if (!keep.has(key.slice(key.indexOf(':') + 1))) this.retire(key, entry)
+      const at = key.indexOf(':')
+      if (role !== undefined && key.slice(0, at) !== role) continue
+      if (!keep.has(key.slice(at + 1))) this.retire(key, entry)
     }
   }
 

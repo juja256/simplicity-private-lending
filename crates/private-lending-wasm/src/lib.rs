@@ -39,7 +39,7 @@ pub use open::{
     SignedMessage, carry_supply, check_offer_bounds, open_creation_as_borrower_hex,
     open_creation_as_lender_hex, sign_message,
 };
-pub use scan::{is_own_candidate, private_lending_program_id, view_tag_matches};
+pub use scan::{is_own_creation, private_lending_program_id, view_tag_matches};
 
 /// The private lending program source, the same file the contracts crate compiles.
 const PROGRAM_SOURCE: &str = include_str!("../../contracts/simf/private_lending.simf");

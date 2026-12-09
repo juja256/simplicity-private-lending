@@ -1,9 +1,7 @@
 //! Recognizing the offers that are addressed to a lending key, before opening them.
 
-use elements::AssetId;
-use elements::OutPoint;
-use elements::secp256k1_zkp::{PublicKey, SECP256K1};
-use private_lending_core::{OfferSecrets, ephemeral_key, find_offer, is_own_offer};
+use elements::secp256k1_zkp::PublicKey;
+use private_lending_core::{OfferSecrets, find_offer, is_own_offer};
 use wasm_bindgen::prelude::*;
 
 use crate::error::{bad_input, decode_hex_array};
@@ -35,25 +33,6 @@ pub fn view_tag_matches(
 ) -> Result<bool, String> {
     let nonce = parse_nonce(nonce_hex)?;
     Ok(OfferSecrets::for_lender(lender.inner(), &nonce).view_tag() == view_tag)
-}
-
-/// Whether the offer's nonce is this borrower's ephemeral public key for the creation
-/// transaction's first input (`"<txid>:<vout>"`) and the two NFTs it issues.
-#[wasm_bindgen(js_name = isOwnCandidate)]
-pub fn is_own_candidate(
-    borrower: &LendingKey,
-    first_input: &str,
-    borrower_nft: &str,
-    lender_nft: &str,
-    nonce_hex: &str,
-) -> Result<bool, String> {
-    let nonce = parse_nonce(nonce_hex)?;
-    let first_input: OutPoint = parse("first input", first_input)?;
-    let borrower_nft: AssetId = parse("borrower NFT", borrower_nft)?;
-    let lender_nft: AssetId = parse("lender NFT", lender_nft)?;
-
-    let ephemeral = ephemeral_key(borrower.inner(), &first_input, borrower_nft, lender_nft);
-    Ok(ephemeral.public_key(SECP256K1) == nonce)
 }
 
 /// Whether the creation transaction `creation_tx_hex` is one of `borrower`'s offers, read from
@@ -102,22 +81,9 @@ mod tests {
         let found = find_offer(&tx, PrivateLendingOffer::get_program_id()).unwrap();
 
         let nonce = crate::error::encode_hex(&found.offer.nonce.commitment().unwrap().serialize());
-        let first_input = found.first_input.to_string();
-        let (borrower_nft, lender_nft) =
-            (found.borrower_nft.to_string(), found.lender_nft.to_string());
-
         let lender = key_of(&fixture, "lender_master_blinding_key");
-        let borrower = key_of(&fixture, "borrower_master_blinding_key");
-        let other =
-            LendingKey::from_master_blinding_key(&crate::error::encode_hex(&[3; 32])).unwrap();
 
         assert!(view_tag_matches(&lender, &nonce, found.marker.view_tag).unwrap());
-        assert!(
-            is_own_candidate(&borrower, &first_input, &borrower_nft, &lender_nft, &nonce).unwrap()
-        );
-        assert!(
-            !is_own_candidate(&other, &first_input, &borrower_nft, &lender_nft, &nonce).unwrap()
-        );
     }
 
     /// The borrower recognises its own creation from the transaction alone: the fixture's

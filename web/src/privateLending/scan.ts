@@ -1,11 +1,11 @@
-// Finds a lending key's private offers by scanning the indexer's candidates, as lender and as
-// borrower in one pass, following the sync recipe of `crates/indexer/README.md`.
+// Finds the private offers addressed to a lending key as lender by scanning the indexer's
+// candidates, following the sync recipe of `crates/indexer/README.md`. The key's own offers, as
+// borrower, come from its wallet's history (`./walletOffers`), not from the indexer.
 //
-// The indexer is untrusted. Only candidates that pass a cheap local check have their transaction
-// fetched (the lender's view tag, the borrower's own nonce, both from the indexer's candidate,
-// never from transaction bytes); a fetched transaction must have the candidate's txid; and every
-// match is opened through the verification gate. The store keeps only the synced height and each
-// offer's verification result, never terms or secrets.
+// The indexer is untrusted. Only candidates that pass the lender's view tag, a cheap local check
+// of the indexer's candidate, have their transaction fetched; a fetched transaction must have the
+// candidate's txid; and every match is opened through the verification gate. The store keeps only
+// the synced height and each offer's verification result, never terms or secrets.
 import { ApiError } from '@/api/errors'
 import {
   fetchPrivateCandidates,
@@ -48,7 +48,7 @@ export const CREATION_TX_MISMATCH = 'creation-tx-mismatch'
  * a failure inside the gate that may be a local fault (`unknown`). Each sync checks these offers
  * again; every other result is final.
  */
-const INDETERMINATE_CODES: ReadonlySet<string> = new Set([CREATION_TX_MISMATCH, 'unknown'])
+export const INDETERMINATE_CODES: ReadonlySet<string> = new Set([CREATION_TX_MISMATCH, 'unknown'])
 
 /** The indexer's largest page. */
 const CANDIDATE_PAGE_LIMIT = 500
@@ -61,7 +61,9 @@ const SYNC_HEIGHT_TIP_SLACK = 2
 
 /**
  * Scans the candidates the indexer added since the stored state, opens the ones addressed to
- * `key`, saves the new state and returns it. An offer already in the state is not opened again,
+ * `key` as lender, saves the new state and returns it. Borrower results a state saved by an
+ * earlier build holds are dropped: the wallet's history finds those offers now. An offer already
+ * in the state is not opened again,
  * unless its result is indeterminate (`INDETERMINATE_CODES`): it is checked again, by txid, in
  * its stored role. Nothing is saved if a request fails or a cheap check hits a local fault, so the
  * next sync scans the same heights again.
@@ -80,7 +82,9 @@ export async function syncOffers(
   const pubkey = key.xOnlyPublicKey()
   const stored = await store.get(pubkey)
   const storedHeight = stored?.syncedHeight ?? null
-  const offers: Record<string, ScanResult> = { ...stored?.offers }
+  const offers: Record<string, ScanResult> = Object.fromEntries(
+    Object.entries(stored?.offers ?? {}).filter(([, offer]) => offer.role === 'lender'),
+  )
   const fromHeight = storedHeight === null ? 0 : storedHeight + 1
 
   for (const [txid, stale] of Object.entries(offers)) {
@@ -134,7 +138,7 @@ export async function syncOffers(
       : lastIndexed
   const state: ScanState = { syncedHeight, offers }
   await store.set(pubkey, state)
-  cache?.retain(Object.keys(offers))
+  cache?.retain(Object.keys(offers), 'lender')
   return state
 }
 
@@ -146,9 +150,10 @@ async function tipBound(deps: PrivateFlowDeps): Promise<number> {
 }
 
 /**
- * The offer of a creation transaction, fetched from the indexer and opened through the gate as
- * `role`. Throws `PrivateOfferError` with `CREATION_TX_MISMATCH` if the indexer serves a
- * transaction with another txid.
+ * The offer of a creation transaction, opened through the gate as `role`: the borrower's fetched
+ * from Esplora (`deps.fetchTx`, which checks the txid), the lender's from the indexer. Throws
+ * `PrivateOfferError` with `CREATION_TX_MISMATCH` if the indexer serves a transaction with another
+ * txid.
  */
 export async function loadVerifiedOffer(
   deps: PrivateFlowDeps,
@@ -157,6 +162,9 @@ export async function loadVerifiedOffer(
   role: OfferRole,
   apiBaseUrl: string,
 ): Promise<VerifiedOffer> {
+  if (role === 'borrower') {
+    return openAndVerifyOffer(deps, role, key, (await deps.fetchTx(txid)).toString())
+  }
   const hex = await fetchCreationTx(deps, txid, apiBaseUrl)
   if (hex === undefined) {
     throw new PrivateOfferError(
@@ -207,7 +215,7 @@ async function fetchCreationTx(
  * is a local fault (a key from another wasm instance, a freed key, a broken instance) and is
  * rethrown: taken as "no match", it would advance the synced height past offers never checked.
  */
-function passes(check: () => boolean): boolean {
+export function passes(check: () => boolean): boolean {
   try {
     return check()
   } catch (error) {
@@ -217,31 +225,9 @@ function passes(check: () => boolean): boolean {
 }
 
 /**
- * The roles in which `candidate` may be addressed to `key`, by the cheap checks: the borrower's
- * own nonce (exact), then the lender's view tag (one in 256 other offers passes it).
+ * The lender's result for one candidate, or undefined if it is not addressed to `key`: only a
+ * candidate with the lender's view tag (one in 256 other offers passes it) is fetched and opened.
  */
-function candidateRoles(
-  deps: PrivateFlowDeps,
-  key: LendingKey,
-  candidate: PrivateCandidate,
-): OfferRole[] {
-  const { first_input: firstInput, nonce } = candidate
-  const roles: OfferRole[] = []
-  const own = passes(() =>
-    deps.wasm.isOwnCandidate(
-      key,
-      `${firstInput.txid}:${firstInput.vout}`,
-      candidate.borrower_nft_asset_id,
-      candidate.lender_nft_asset_id,
-      nonce,
-    ),
-  )
-  if (own) roles.push('borrower')
-  if (passes(() => deps.wasm.viewTagMatches(key, nonce, candidate.view_tag))) roles.push('lender')
-  return roles
-}
-
-/** The result for one candidate, or undefined if it is not addressed to `key`. */
 async function scanCandidate(
   deps: PrivateFlowDeps,
   key: LendingKey,
@@ -249,15 +235,15 @@ async function scanCandidate(
   apiBaseUrl: string,
   cache: OpenedOfferCache | undefined,
 ): Promise<ScanResult | undefined> {
-  const roles = candidateRoles(deps, key, candidate)
-  if (roles.length === 0) return undefined
-  return checkOffer(deps, key, candidate.creation_txid, roles, apiBaseUrl, cache)
+  if (!passes(() => deps.wasm.viewTagMatches(key, candidate.nonce, candidate.view_tag))) {
+    return undefined
+  }
+  return checkOffer(deps, key, candidate.creation_txid, ['lender'], apiBaseUrl, cache)
 }
 
 /**
- * Fetches the creation transaction `txid`, requires that txid, and opens it through the gate in
- * `roles`, in order: the first role whose opening gets past "not addressed" decides, and the offer
- * is not opened in the other. Undefined if it is addressed to `key` in none of them.
+ * Fetches the creation transaction `txid` from the indexer, requires that txid, and opens it in
+ * `roles` (`openInRoles`), unless the session already holds it opened in one of them.
  */
 async function checkOffer(
   deps: PrivateFlowDeps,
@@ -272,7 +258,23 @@ async function checkOffer(
   if (kept !== undefined) return { role: kept, result: 'verified' }
   const hex = await fetchCreationTx(deps, txid, apiBaseUrl)
   if (hex === undefined) return { role: roles[0], result: 'invalid', code: CREATION_TX_MISMATCH }
+  return openInRoles(deps, key, txid, hex, roles, cache)
+}
 
+/**
+ * Opens the creation `txid`, whose transaction is `hex`, through the gate in `roles`, in order:
+ * the first role whose opening gets past "not addressed" decides, and the offer is not opened in
+ * the other. Undefined if it is addressed to `key` in none of them. With a `cache`, a verified
+ * offer is kept opened in it.
+ */
+export async function openInRoles(
+  deps: PrivateFlowDeps,
+  key: LendingKey,
+  txid: string,
+  hex: string,
+  roles: OfferRole[],
+  cache: OpenedOfferCache | undefined,
+): Promise<ScanResult | undefined> {
   for (const role of roles) {
     try {
       if (cache === undefined) {
