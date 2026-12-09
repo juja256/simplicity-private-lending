@@ -5,6 +5,7 @@ import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import { useAmountFormat } from '@/areas/amountFormat'
 import Notice from '@/components/Notice'
 import PrivateTxPanel from '@/components/tx/PrivateTxPanel'
+import UnitText from '@/components/UnitText'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import type { AsyncUpdatedPset } from '@/lwk/updatedPset'
 import { asBorrowerError } from '@/privateLending/borrowerErrors'
@@ -402,7 +403,7 @@ export default function RepayPanel({
             insufficientBalance ? (
               <Notice>
                 Your confirmed {principalAsset.symbol} balance is too low: you pay{' '}
-                {fmt.principal(pays ?? 0n)}.
+                <UnitText>{fmt.principal(pays ?? 0n)}</UnitText>.
               </Notice>
             ) : (
               isExpired && (

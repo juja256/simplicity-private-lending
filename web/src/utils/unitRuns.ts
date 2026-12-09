@@ -18,10 +18,11 @@ const FIGURE_AND_WORD =
 
 /**
  * Whether a word written after a figure is its unit: a percent sign, an asset's symbol (it has a
- * capital, as TEST, USDt, L-BTC and tLsats do) or a count of sats. Words such as "days" are not.
+ * capital after its first letter, as TEST, USDt, L-BTC and tLsats do) or a count of sats. Words
+ * such as "days", or a month's name in a date, are not.
  */
 function isUnit(word: string): boolean {
-  return word === '%' || /\p{Lu}/u.test(word) || word.endsWith('sats')
+  return word === '%' || /\p{Lu}/u.test(word.slice(1)) || word.endsWith('sats')
 }
 
 /**

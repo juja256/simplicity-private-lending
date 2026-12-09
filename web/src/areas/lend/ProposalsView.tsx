@@ -97,7 +97,7 @@ export function YourTerms({ terms, pair, error, onRetry }: YourTermsProps) {
         <div className='px-4 pt-4 pb-1 sm:px-6 sm:pt-5'>
           <Notice>
             <p>
-              {why} {publish}{' '}
+              <UnitText>{why}</UnitText> {publish}{' '}
               <Link to={RoutePath.LendProfile} className={PROFILE_LINK}>
                 Profile and terms
               </Link>

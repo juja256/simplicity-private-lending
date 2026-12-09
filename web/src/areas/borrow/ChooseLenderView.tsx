@@ -10,6 +10,7 @@ import LenderCard from '@/components/LenderCard'
 import Notice from '@/components/Notice'
 import PrivacyTag from '@/components/PrivacyTag'
 import { UiButton } from '@/components/ui/UiButton'
+import UnitText from '@/components/UnitText'
 import { borrowLenderPath } from '@/constants/routes'
 import type { PairTermsInput, TermsPair } from '@/privateLending/lenderTerms'
 
@@ -165,7 +166,7 @@ function DirectoryList({
   if (lenders.length === 0) {
     return (
       <p className='bg-surface text-muted rounded-3xl px-6 py-12 text-center'>
-        {emptyDirectoryText(pair, ownLeftOut)}
+        <UnitText>{emptyDirectoryText(pair, ownLeftOut)}</UnitText>
       </p>
     )
   }

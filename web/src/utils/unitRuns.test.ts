@@ -45,7 +45,14 @@ describe('unitRuns', () => {
   })
 
   it('takes a word after a figure for no unit', () => {
-    for (const text of ['30 days', '1 and 2', 'Due in 3 h', 'block 2,749,742', '2 confirmations']) {
+    for (const text of [
+      '30 days',
+      '1 and 2',
+      'Due in 3 h',
+      'block 2,749,742',
+      '2 confirmations',
+      'by 29 January 2027',
+    ]) {
       expect(unitRuns(text), text).toEqual([{ kind: 'text', text }])
     }
   })
