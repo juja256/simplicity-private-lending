@@ -100,7 +100,10 @@ function TermRowCard({ row }: { row: TermRow }) {
 export interface ReviewBorrower {
   /** The borrower's `lk1` key. */
   keyText: string
-  /** The key's verified directory name, if it has one. */
+  /**
+   * The name of the key's directory entry, if one verified against the key: chosen by whoever
+   * holds the key, and never checked by the app.
+   */
   name?: string
   /** The message the proposal carries, part of its signed terms. */
   message?: { txid: string; text: string }
@@ -183,16 +186,20 @@ export default function ReviewView({
             <Panel title='The borrower' className='gap-2.5'>
               <span className='text-note text-muted'>Lending key</span>
               <LendingKey keyText={borrower.keyText} form='full' />
-              {borrower.name !== undefined && (
+              {borrower.name !== undefined ? (
+                // A directory name is no identity (spec 5.5): whoever holds the key chose it.
                 <p className='text-muted text-sm'>
                   Listed in the directory as{' '}
-                  <bdi className='text-foreground font-medium'>{borrower.name}</bdi>.
+                  <bdi className='text-foreground font-medium'>{borrower.name}</bdi>. Whoever holds
+                  this key chose that name; the app doesn&apos;t check it. If you lend only to known
+                  clients, check the key against your own records.
+                </p>
+              ) : (
+                <p className='text-muted text-sm'>
+                  Borrowers don&apos;t publish a name. This key is everything the app knows about
+                  them; check it against your own records if you lend only to known clients.
                 </p>
               )}
-              <p className='text-muted text-sm'>
-                Borrowers don&apos;t publish a name. This key is everything the app knows about
-                them; check it against your own records if you lend only to known clients.
-              </p>
               {borrower.message !== undefined && (
                 <section
                   aria-labelledby={messageId}

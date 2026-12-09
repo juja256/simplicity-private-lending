@@ -1,5 +1,6 @@
-// Review on the canvas's figures, with a static Accept panel: `/dev/lend/review`, and
-// `/dev/lend/review?outside` for a proposal outside two of the lender's terms.
+// Review on the canvas's figures, with a static Accept panel: `/dev/lend/review`,
+// `/dev/lend/review?outside` for a proposal outside two of the lender's terms, and `?named` for a
+// borrower whose key has a directory entry.
 import { useId, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -25,7 +26,8 @@ const OUTSIDE: TermsVerdict = {
 }
 
 export default function ReviewFixture() {
-  const outside = useSearchParams()[0].has('outside')
+  const [params] = useSearchParams()
+  const outside = params.has('outside')
   const verdict: TermsVerdict = outside ? OUTSIDE : { kind: 'within' }
   const [ticked, setTicked] = useState(false)
   const [reply, setReply] = useState('')
@@ -54,6 +56,7 @@ export default function ReviewFixture() {
       )}
       borrower={{
         keyText: FIXTURE_REVIEW.borrowerKeyText,
+        ...(params.has('named') ? { name: 'Northwind Bank' } : {}),
         message: { txid: 'ab'.repeat(32), text: FIXTURE_REVIEW.message },
       }}
       accept={
