@@ -125,8 +125,12 @@ function isSplit(record: PrivateTxRecord): boolean {
   return record.kind === 'private_split_coins'
 }
 
+/**
+ * A split no broadcast accepted. One seen confirmed was broadcast, whatever its record says: the
+ * tracker marks it broadcast as it reads its confirmations, but it is never offered again.
+ */
 function isUnsentSplit(record: PrivateTxRecord): boolean {
-  return isSplit(record) && record.broadcastStatus === 'built'
+  return isSplit(record) && record.broadcastStatus === 'built' && !splitConfirmed(record)
 }
 
 function isUnsentCreation(record: PrivateTxRecord): boolean {

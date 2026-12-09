@@ -288,6 +288,14 @@ describe('unsentSplit', () => {
     expect(unsentSplit([failed])).toBe(failed)
   })
 
+  it('finds no split seen confirmed, whatever its broadcast status says', () => {
+    for (const confirmationStatus of ['confirmed', 'finalized'] as const) {
+      expect(
+        unsentSplit([record({ broadcastStatus: 'built', confirmationStatus })]),
+      ).toBeUndefined()
+    }
+  })
+
   it('finds no sent split, and no other kind', () => {
     expect(unsentSplit([record({ broadcastStatus: 'broadcast' })])).toBeUndefined()
     expect(
@@ -315,6 +323,17 @@ describe('splitOffer', () => {
     expect(splitOffer([record({})], NOW)).toStrictEqual({ kind: 'wait', reason: 'split' })
     const confirmed = record({ confirmationStatus: 'confirmed', updatedAt: NOW - 60_000 })
     expect(splitOffer([confirmed], NOW)).toStrictEqual({ kind: 'wait', reason: 'split' })
+  })
+
+  // Review focus 3: a split just confirmed waits for the wallet, never offered again.
+  it('waits on a split seen confirmed, whatever its broadcast status says', () => {
+    const confirmed = record({
+      broadcastStatus: 'built',
+      confirmationStatus: 'confirmed',
+      updatedAt: NOW - 60_000,
+    })
+    expect(splitOffer([confirmed], NOW)).toStrictEqual({ kind: 'wait', reason: 'split' })
+    expect(proposeCoinNotice(2, [confirmed], NOW)).toStrictEqual({ kind: 'splitting' })
   })
 
   // Review focus 2: an unsent proposal holds the coins, a saved split's included.
