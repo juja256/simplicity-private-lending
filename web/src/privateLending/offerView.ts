@@ -197,18 +197,51 @@ export function expiryLabel(
  * A transaction this browser made for an offer that the indexer may not show yet:
  * - `unsent`: saved, but no broadcast was accepted. Offer to broadcast it again (never rebuild
  *   it while it may still be broadcast), or to discard it.
- * - `processing`: broadcast and not yet final. Offer no new action meanwhile.
+ * - `processing`: broadcast, and neither final nor confirmed and listed by the indexer
+ *   (`holdsOffer`). Offer no new action meanwhile.
  */
 export interface OfferTxState<K extends PrivateTxKind = PrivateTxKind> {
   state: 'unsent' | 'processing'
   record: PrivateTxRecord & { kind: K }
 }
 
-/** The state of the latest transaction of one of `kinds` this browser made for the offer. */
+/**
+ * Whether the indexer's view of an offer (`candidate`) shows the transaction `txid`: a UTXO of the
+ * offer it made or spent. Every action on an offer spends one of the offer's UTXOs.
+ */
+function candidateShows(candidate: PrivateCandidateDetails | null | undefined, txid: string) {
+  return candidate?.utxos.some(utxo => utxo.txid === txid || utxo.spent_txid === txid) ?? false
+}
+
+/**
+ * Whether a broadcast transaction still holds its offer's actions: until a block confirms it and
+ * the indexer's view of the offer (`candidate`), which the next action reads, shows it; or, when
+ * the indexer never shows it (or the caller has no candidate), until it is final. Both refetch on
+ * each block the indexer reports, so the next action shows from the block that confirms it.
+ */
+function holdsOffer(
+  record: PrivateTxRecord,
+  candidate: PrivateCandidateDetails | null | undefined,
+): boolean {
+  switch (record.confirmationStatus) {
+    case 'processing':
+      return true
+    case 'confirmed':
+      return !candidateShows(candidate, record.txid)
+    default:
+      return false
+  }
+}
+
+/**
+ * The state of the latest transaction of one of `kinds` this browser made for the offer, with the
+ * indexer's view of the offer (`candidate`) when the caller has it.
+ */
 export function offerTxState<K extends PrivateTxKind>(
   privateTxs: PrivateTxRecord[],
   offerTxid: string,
   kinds: readonly K[],
+  candidate?: PrivateCandidateDetails | null,
 ): OfferTxState<K> | null {
   const records = privateTxs
     .filter(
@@ -220,10 +253,7 @@ export function offerTxState<K extends PrivateTxKind>(
     .sort((a, b) => b.createdAt - a.createdAt)
   const unsent = records.find(record => record.broadcastStatus === 'built')
   if (unsent) return { state: 'unsent', record: unsent }
-  const processing = records.find(
-    record =>
-      record.confirmationStatus === 'processing' || record.confirmationStatus === 'confirmed',
-  )
+  const processing = records.find(record => holdsOffer(record, candidate))
   return processing ? { state: 'processing', record: processing } : null
 }
 
@@ -288,7 +318,8 @@ export interface OfferActionState<A extends string> {
  *   saved transaction: a retry never rebuilds, and no new build is offered meanwhile. When
  *   `sendable` says it can no longer be sent, it gets only "Discard"; while that cannot be told,
  *   nothing;
- * - one broadcast and not yet final gets no action until it is.
+ * - one broadcast gets no action until a block confirms it and the item's candidate shows it, or
+ *   until it is final (`holdsOffer`).
  *
  * Otherwise the offer gets the side's `viewOf` when it can be acted on at all, and only the note
  * why when it cannot (`blockedNote`).
@@ -301,7 +332,7 @@ export function offerActionState<A extends string, K extends PrivateTxKind>(
   sendable: (record: PrivateTxRecord, item: OpenedOfferItem) => Sendable = () => 'yes',
 ): OfferActionState<A> {
   const kinds = Object.keys(actions.actionOfKind) as K[]
-  const txState = offerTxState(privateTxs, item.txid, kinds)
+  const txState = offerTxState(privateTxs, item.txid, kinds, item.candidate)
   const opened = isOpenedOffer(item) ? item : null
   if (txState?.state === 'unsent') {
     const { record } = txState

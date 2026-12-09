@@ -37,6 +37,12 @@ export interface WalletContextValue extends WalletState {
   cancelPendingRequest(): Promise<void>
   disconnect(options?: { cachePolicy?: CachePolicy }): Promise<void>
   syncWallet(): Promise<void>
+  /**
+   * Scans the wallet again in the background, for a new block: after the scan in flight, if one
+   * runs (it may predate the block), and regardless of the poll's throttle. Quiet: it sets neither
+   * `syncing` nor the wallet's error, and a failed scan is only logged.
+   */
+  rescan(): void
   /** Applies a just-broadcast tx to local wallet state instantly, without a network scan. */
   applyBroadcastTransaction(tx: Transaction): void
   signPset(pset: Pset): Promise<Pset>

@@ -11,3 +11,12 @@ export const esploraQueryKeys = {
   addressTxs: (address: string, lastSeenTxId?: string) =>
     ['esplora', 'address', address, 'txs', lastSeenTxId] as const,
 } as const
+
+/**
+ * A transaction's confirmations, followed until final: a dialog's (`useTxStatus`) and each saved
+ * private transaction's (`PendingTransactionsProvider`). All refetch on `block_indexed`.
+ */
+export const txStatusQueryKeys = {
+  all: () => ['tx-status'] as const,
+  tx: (txid: string | null | undefined) => ['tx-status', txid] as const,
+} as const

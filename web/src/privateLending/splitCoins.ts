@@ -21,8 +21,9 @@ export const SPLIT_MIN_REMAINDER_SATS = 2_000n
 export const SPLIT_EXTRA_WEIGHT_UNITS = SPLIT_SMALL_COINS * CONFIDENTIAL_OUTPUT_WEIGHT_UNITS
 
 /**
- * How long after a split confirms the wallet may still count the coins it spent: the wallet's
- * scan lags the block by a minute or two.
+ * How long after a split confirms the wallet may still count the coins it spent. The wallet scans
+ * again on the block that confirms it, and shortly after while it trails that block
+ * (`RescanOnBlock`), but a scan can fail or lag: this bounds the wait.
  */
 export const SPLIT_WALLET_LAG_MS = 5 * 60_000
 

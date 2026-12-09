@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { UnconfirmedCoin } from '@/lib/wallet-core/types'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 
-import { isConfirming, shownBalance } from './walletBalance'
+import { isConfirming, shownBalance, walletLags } from './walletBalance'
 
 const LBTC = 'aa'.repeat(32)
 const TEST = 'bb'.repeat(32)
@@ -128,5 +128,26 @@ describe('isConfirming', () => {
       false,
     )
     expect(isConfirming([coin(INCOMING, LBTC, 7n)], [])).toBe(false)
+  })
+})
+
+describe('walletLags', () => {
+  it('while the wallet holds unconfirmed a coin of a transaction a block confirmed', () => {
+    for (const confirmationStatus of ['confirmed', 'finalized'] as const) {
+      expect(walletLags([coin(SENT, LBTC, 7n)], [record({ confirmationStatus })])).toBe(true)
+    }
+  })
+
+  it('not while the transaction waits for its block: a scan has nothing new to find', () => {
+    expect(walletLags([coin(SENT, LBTC, 7n)], [record()])).toBe(false)
+  })
+
+  it('not once the wallet holds the coins confirmed, nor for coins the app did not send', () => {
+    const confirmed = record({ confirmationStatus: 'confirmed' })
+    expect(walletLags([], [confirmed])).toBe(false)
+    expect(walletLags([coin(INCOMING, LBTC, 7n)], [confirmed])).toBe(false)
+    expect(walletLags([coin(SENT, LBTC, 7n)], [record({ confirmationStatus: 'failed' })])).toBe(
+      false,
+    )
   })
 })

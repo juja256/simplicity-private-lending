@@ -93,6 +93,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const lastSyncAtRef = useRef(0)
   // Overlapping scans on one EsploraClient hang with a wasm aliasing error, so callers share one.
   const syncInFlightRef = useRef<Promise<WalletBalances | null> | null>(null)
+  // A rescan waits for the scan in flight, then scans again; rescans asked meanwhile share it.
+  const rescanQueuedRef = useRef(false)
 
   const [state, setState] = useState<WalletState>(INITIAL_WALLET_STATE)
   const [savedSession, setSavedSession] = useSessionStorage<SavedSession>(SESSION_STORAGE_KEY)
@@ -161,8 +163,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       sessionRef.current = null
       lendingKeys().endSession()
       // A scan started by the ended session keeps running, and its own bookkeeping is skipped
-      // as stale, so it is dropped here or the next session would join it.
+      // as stale, so it is dropped here or the next session would join it, or wait for it.
       syncInFlightRef.current = null
+      rescanQueuedRef.current = false
       // Reset UI immediately. Connector teardown runs in background and may hang if the device
       // was unplugged mid-session.
       session?.connector.disconnect().catch(console.warn)
@@ -482,6 +485,28 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
   }, [loadBalancesShared])
 
+  const rescan = useCallback((): void => {
+    const session = sessionRef.current
+    if (!session || rescanQueuedRef.current) return
+    const attempt = connectionChangeCounterRef.current
+    const scan = () => {
+      rescanQueuedRef.current = false
+      if (sessionRef.current !== session) return
+      loadBalancesShared(session, attempt)
+        .then(loaded => {
+          if (loaded) setState(s => ({ ...s, ...balanceFields(loaded) }))
+        })
+        .catch(console.warn)
+    }
+    const inFlight = syncInFlightRef.current
+    if (inFlight === null) {
+      scan()
+      return
+    }
+    rescanQueuedRef.current = true
+    void inFlight.catch(() => null).then(scan)
+  }, [loadBalancesShared])
+
   // Best-effort local UI update — the tx already broadcast successfully regardless of
   // this outcome, so failures here (e.g. a full scan racing this call) must not throw.
   const applyBroadcastTx = useCallback((tx: Transaction) => {
@@ -607,6 +632,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         cancelPendingRequest,
         disconnect: endSession,
         syncWallet: sync,
+        rescan,
         applyBroadcastTransaction: applyBroadcastTx,
         signPset,
         getChangeAddress,

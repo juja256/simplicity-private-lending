@@ -310,7 +310,8 @@ describe('repayEntry', () => {
       confirmationStatus: 'confirmed',
     })
     expect(entryOf({ privateTxs: [confirmed] })).toMatchObject({ pay: { kind: 'processing' } })
-    // The indexer may list the loan repaid before the repayment is final: it still confirms.
+    // The indexer may list the loan repaid by another transaction than this browser's repayment:
+    // the repayment holds the page until the indexer lists it, or it is final.
     const repaid = borrowed('repaid', [utxo('active_offer', CLAIM_TXID)])
     const repaying = payment(
       'private_repay_offer',
@@ -321,6 +322,43 @@ describe('repayEntry', () => {
       kind: 'open',
       item: repaid,
       pay: { kind: 'processing' },
+    })
+  })
+
+  // F3: the page moves on a block before the payment is final, once the indexer lists it.
+  it("moves on once this browser's payment is confirmed and the indexer lists it", () => {
+    const PAYMENT_TXID = 'cd'.repeat(32)
+    const confirmed = {
+      broadcastStatus: 'broadcast',
+      confirmationStatus: 'confirmed',
+      confirmations: 1,
+    } as const
+    // The installment listed: it spent the loan and left the next one at its output 1.
+    const nextLoan: PrivateUtxo = {
+      ...utxo('active_offer', null),
+      txid: PAYMENT_TXID,
+      created_at_height: TIP,
+    }
+    const paidOnce = borrowed('active', [
+      utxo('active_offer', PAYMENT_TXID),
+      utxo('principal', CLAIM_TXID),
+      nextLoan,
+    ])
+    const installment = payment('private_installment', confirmed, paidOnce)
+    expect(entryOf({ privateTxs: [installment] }, [paidOnce])).toEqual({
+      kind: 'open',
+      item: paidOnce,
+      pay: { kind: 'ready' },
+    })
+    // The full repayment listed: it spent the loan, which closed.
+    const repaid = borrowed('repaid', [
+      utxo('active_offer', PAYMENT_TXID),
+      utxo('principal', CLAIM_TXID),
+    ])
+    const repayment = payment('private_repay_offer', confirmed, repaid)
+    expect(entryOf({ privateTxs: [repayment] }, [repaid])).toEqual({
+      kind: 'closed',
+      status: { kind: 'repaid' },
     })
   })
 

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { fetchLatestBlockHeight, fetchTxStatus } from '@/api/esplora/methods'
+import { txStatusQueryKeys } from '@/api/esplora/queryKeys'
 
 const CONFIRMED_THRESHOLD = 1
 const FINALIZED_THRESHOLD = 2
@@ -12,7 +13,7 @@ export function useTxStatus(
   pollIntervalMs = 15_000,
 ): { status: TxStatus | null; confirmations: number | null; isComplete: boolean } {
   const { data } = useQuery({
-    queryKey: ['tx-status', txid],
+    queryKey: txStatusQueryKeys.tx(txid),
     enabled: Boolean(txid),
     refetchInterval: query => (query.state.data?.status === 'finalized' ? false : pollIntervalMs),
     queryFn: async () => {

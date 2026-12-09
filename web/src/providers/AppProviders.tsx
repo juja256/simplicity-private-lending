@@ -8,6 +8,7 @@ import { LwkProvider } from './lwk/LwkProvider'
 import { PendingTransactionsProvider } from './pendingTransactions/PendingTransactionsProvider'
 import { queryClient } from './queryClient'
 import { TxProgressProvider } from './txProgress/TxProgressProvider'
+import { RescanOnBlock } from './wallet/RescanOnBlock'
 import { WalletProvider } from './wallet/WalletProvider'
 
 export function AppProviders({ children }: PropsWithChildren) {
@@ -15,13 +16,17 @@ export function AppProviders({ children }: PropsWithChildren) {
     <QueryClientProvider client={queryClient}>
       <LwkProvider>
         <WalletProvider>
-          <IndexerSubscription />
-          <TxProgressProvider>
-            <AssetDenominationProvider>
-              <PendingTransactionsProvider>{children}</PendingTransactionsProvider>
-            </AssetDenominationProvider>
-            <ToastProvider placement='top end' />
-          </TxProgressProvider>
+          <IndexerSubscription>
+            <TxProgressProvider>
+              <AssetDenominationProvider>
+                <PendingTransactionsProvider>
+                  <RescanOnBlock />
+                  {children}
+                </PendingTransactionsProvider>
+              </AssetDenominationProvider>
+              <ToastProvider placement='top end' />
+            </TxProgressProvider>
+          </IndexerSubscription>
         </WalletProvider>
       </LwkProvider>
     </QueryClientProvider>

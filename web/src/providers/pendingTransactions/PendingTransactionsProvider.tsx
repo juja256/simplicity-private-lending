@@ -14,6 +14,7 @@ import {
   fetchTxConfirmations,
   fetchTxOutspends,
 } from '@/api/esplora/methods'
+import { txStatusQueryKeys } from '@/api/esplora/queryKeys'
 import { useLatestRef } from '@/hooks/useLatestRef'
 import { getLwk } from '@/lwk'
 import {
@@ -115,7 +116,7 @@ function usePendingTxConfirmationTracking(
   const onUpdateRef = useLatestRef(onUpdate)
   const snapshots = useQueries({
     queries: records.map(record => ({
-      queryKey: ['tx-status', record.txid],
+      queryKey: txStatusQueryKeys.tx(record.txid),
       enabled: record.confirmationStatus !== 'finalized',
       refetchInterval: CONFIRMATION_POLL_MS,
       queryFn: async ({ signal }) => {

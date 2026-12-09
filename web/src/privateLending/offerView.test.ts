@@ -469,6 +469,71 @@ const LOAN_ACTIONS: OfferActions<
   },
 }
 
+// F3: a card held "Your transaction waits for its confirmation." until the transaction's second
+// block. It moves on once the transaction is confirmed and the indexer's view of the offer, which
+// the card's next action reads, shows it: both refetch on the block that confirms it.
+describe('a transaction this browser sent', () => {
+  const WAITS = 'Your transaction waits for its confirmation.'
+  const loan = figures([{ outpoint: INSTALLMENT, amount: 30_000n }], 80_000n)
+  /** The installment of `PAID_ONCE`, as this browser saved and broadcast it. */
+  function sentInstallment(fields: Partial<PrivateTxRecord> = {}): PrivateTxRecord {
+    return {
+      ...unsent(own('active', RECEIVED), 'private_installment'),
+      txid: INSTALLMENT_TXID,
+      broadcastStatus: 'broadcast',
+      ...fields,
+    }
+  }
+  const confirmed = { confirmationStatus: 'confirmed', confirmations: 1 } as const
+
+  it('holds the card while no block confirms it, even when the indexer lists it', () => {
+    for (const utxos of [RECEIVED, PAID_ONCE]) {
+      const state = paidLoanState(own('active', utxos), EXPIRY - 1, loan, [sentInstallment()])
+      expect(state).toEqual({ note: WAITS, isProcessing: true, button: null })
+    }
+  })
+
+  it('holds the card once confirmed while the indexer still lists the loan before it', () => {
+    const state = paidLoanState(own('active', RECEIVED), EXPIRY - 1, loan, [
+      sentInstallment(confirmed),
+    ])
+    expect(state).toEqual({ note: WAITS, isProcessing: true, button: null })
+  })
+
+  it('offers Repay again once it is confirmed and the indexer lists it, a block before final', () => {
+    const state = paidLoanState(own('active', PAID_ONCE), EXPIRY - 1, loan, [
+      sentInstallment(confirmed),
+    ])
+    expect(state.isProcessing).toBe(false)
+    expect(state.button).toMatchObject({ kind: 'open', action: 'repay' })
+  })
+
+  it('moves on once final, even when the indexer never lists it', () => {
+    const state = paidLoanState(own('active', RECEIVED), EXPIRY - 1, loan, [
+      sentInstallment({ confirmationStatus: 'finalized', confirmations: 2 }),
+    ])
+    expect(state.isProcessing).toBe(false)
+  })
+
+  it('counts a UTXO the transaction spent as listed, as a cancellation only spends', () => {
+    const CANCEL_TXID = '78'.repeat(32)
+    const cancelled = own('cancelled', [utxo('pending_offer', TXID, 3, CANCEL_TXID)])
+    const record: PrivateTxRecord = {
+      ...unsent(cancelled, 'private_cancel_offer'),
+      txid: CANCEL_TXID,
+      broadcastStatus: 'broadcast',
+      ...confirmed,
+    }
+    const kinds = ['private_cancel_offer'] as const
+    expect(offerTxState([record], TXID, kinds, cancelled.candidate)).toBeNull()
+    // The indexer still lists the proposal open, or the caller has no candidate: until final.
+    expect(offerTxState([record], TXID, kinds, own('pending', OPEN).candidate)).toMatchObject({
+      state: 'processing',
+    })
+    expect(offerTxState([record], TXID, kinds)).toMatchObject({ state: 'processing' })
+  })
+})
+
 /** The lender's side of `own(status, utxos)`. */
 function lent(status: PrivateOfferStatus, utxos: ReturnType<typeof utxo>[]): OpenedOfferItem {
   return { ...own(status, utxos), role: 'lender' }

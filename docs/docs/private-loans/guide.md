@@ -39,7 +39,9 @@ transaction, what that transaction pays back to the wallet: its change, and what
 cancellation or a coin split pays you. Coins someone else sends count once a block confirms them.
 While a transaction you sent waits for its confirmation, **Confirming** shows under the balance.
 The app spends confirmed coins only, so until then a payment, an acceptance or a proposal that
-needs those coins waits. The balance refreshes every minute and when the tab regains focus.
+needs those coins waits. The balance refreshes every minute and when the tab regains focus, and,
+while a transaction you sent waits, as soon as the indexer reports a new block. Your cards refresh
+with it: once the indexer lists your transaction confirmed, its card offers the next action.
 
 Once a wallet is connected, the wallet button opens a menu with a **Balance unit** setting:
 **tL-BTC** or **tLsats** (Lsats on Liquid). Both areas write every collateral amount in that unit,

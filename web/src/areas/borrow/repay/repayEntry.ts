@@ -148,8 +148,9 @@ export function repayEntry({
 
   if (!txsLoaded) return open({ kind: 'waiting', note: SAVED_PAYMENT_NOTE })
   // This browser's own payment comes first, whatever the loan's status: the indexer may not show
-  // it yet, and one saved on a loan that closed since must still be reached, to be discarded.
-  const saved = offerTxState(privateTxs, item.txid, REPAY_TX_KINDS)
+  // it yet, and one saved on a loan that closed since must still be reached, to be discarded. A
+  // sent one holds the page until the indexer shows it confirmed, or it is final.
+  const saved = offerTxState(privateTxs, item.txid, REPAY_TX_KINDS, item.candidate)
   if (saved?.state === 'unsent') {
     switch (borrowerSendable(tipHeight)(saved.record, item)) {
       case 'unknown':
