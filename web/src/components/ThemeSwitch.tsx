@@ -22,9 +22,11 @@ export default function ThemeSwitch() {
 
   return (
     <Dropdown.Root>
+      {/* The trigger's own class sets `display: inline-block`, which would undo the button's
+          flex centring and leave the icon at the left of the circle. */}
       <Dropdown.Trigger
         aria-label='Theme'
-        className={`${buttonVariants({ variant: 'ghost', isIconOnly: true })} min-h-11 min-w-11`}
+        className={`${buttonVariants({ variant: 'ghost', isIconOnly: true })} inline-flex min-h-11 min-w-11 items-center justify-center`}
       >
         <Current className='size-5' />
       </Dropdown.Trigger>
