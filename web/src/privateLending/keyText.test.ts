@@ -32,6 +32,37 @@ describe('checkPastedKey', () => {
     })
   })
 
+  it('drops whitespace and line breaks inside a pasted key, as a copy across a line wrap leaves', () => {
+    // F10: a space, a line break of either kind, a tab, a no-break space, and several at once.
+    const at = 20
+    const split = (sep: string) => TEXT_1.slice(0, at) + sep + TEXT_1.slice(at)
+    for (const sep of [' ', '\n', '\r\n', '\t', '\u00a0', ' \r\n  ']) {
+      expect(checkPastedKey(split(sep), codec, KEY_1, undefined), JSON.stringify(sep)).toEqual({
+        state: 'match',
+        pubkey: KEY_1,
+        keyText: TEXT_1,
+      })
+    }
+    expect(checkPastedKey(TEXT_1.match(/.{1,8}/g)!.join(' '), codec, KEY_1, undefined)).toEqual({
+      state: 'match',
+      pubkey: KEY_1,
+      keyText: TEXT_1,
+    })
+  })
+
+  it('drops whitespace inside the 64 hex characters too', () => {
+    expect(
+      checkPastedKey(`${KEY_1.slice(0, 32)}\n${KEY_1.slice(32)}`, codec, KEY_1, undefined),
+    ).toEqual({ state: 'match', pubkey: KEY_1, keyText: TEXT_1 })
+  })
+
+  it('still refuses a changed character in a key split by whitespace', () => {
+    const changed = TEXT_1.slice(0, -1) + 'y'
+    expect(
+      checkPastedKey(`${changed.slice(0, 20)} ${changed.slice(20)}`, codec, KEY_1, undefined),
+    ).toEqual({ state: 'invalid' })
+  })
+
   it('takes an all-uppercase key and gives its text in lower case', () => {
     expect(checkPastedKey(TEXT_1.toUpperCase(), codec, KEY_1, undefined)).toEqual({
       state: 'match',

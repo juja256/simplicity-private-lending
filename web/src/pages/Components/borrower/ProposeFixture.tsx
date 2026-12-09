@@ -77,7 +77,7 @@ const coinValue = (coin: bigint) => coin
 
 /** What the key check shows for `input`, as `useKeyCheck` would, without the wasm. */
 function fixtureKeyView(input: KeyCheckInput): KeyCheckView {
-  const value = input.value.trim()
+  const value = input.value.replace(/\s/gu, '')
   if (value === '') return { state: 'empty', sendTo: input.anywayFor }
   if (value === directory.keyText) return { state: 'match', sendTo: DIRECTORY_SEND_TO }
   if (value === directory.otherKeyText) {

@@ -38,6 +38,13 @@ describe('pastedKeyTarget', () => {
     })
   })
 
+  it('opens a key pasted with a line break inside, as a copy across a line wrap leaves it', () => {
+    expect(pastedKeyTarget(`${KEY.slice(0, 30)}\r\n${KEY.slice(30)}`, wasm, undefined)).toEqual({
+      kind: 'go',
+      to: `/borrow/${KEY}`,
+    })
+  })
+
   it('opens the lk1 path of a key pasted as 64 hex characters', () => {
     expect(pastedKeyTarget(KEY_HEX, wasm, OWN)).toEqual({ kind: 'go', to: `/borrow/${KEY}` })
   })
