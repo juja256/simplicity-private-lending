@@ -5,7 +5,7 @@ export function LoanSteps() {
   return (
     <section
       id={SECTION_IDS.how}
-      className='mx-auto flex max-w-[1200px] flex-col gap-10 px-4 pt-24 pb-12 sm:px-8'
+      className='mx-auto flex max-w-app flex-col gap-10 px-4 pt-24 pb-12 sm:px-8'
     >
       <h2 className='font-display text-title-phone sm:text-title font-bold text-balance'>
         {SECTION_TITLES.how}

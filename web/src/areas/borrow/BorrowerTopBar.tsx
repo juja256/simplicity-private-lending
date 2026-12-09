@@ -100,7 +100,7 @@ export default function BorrowerTopBar({
 }: BorrowerTopBarProps) {
   return (
     <header className='text-foreground lg:bg-surface'>
-      <div className='mx-auto hidden w-full max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-3 px-8 py-3.5 lg:flex'>
+      <div className='mx-auto hidden w-full max-w-app flex-wrap items-center gap-x-6 gap-y-3 px-8 py-3.5 lg:flex'>
         <div className='flex min-w-0 flex-wrap items-center gap-x-7 gap-y-3'>
           <HomeLink />
           <StepTabs tabs={tabs} />
@@ -111,7 +111,7 @@ export default function BorrowerTopBar({
         </div>
       </div>
 
-      <div className='mx-auto flex w-full max-w-[1200px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 sm:px-8 lg:hidden'>
+      <div className='mx-auto flex w-full max-w-app flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 sm:px-8 lg:hidden'>
         <HomeLink />
         {/* The right-hand side, which wraps as one. Below 640 px its parts join the bar instead:
             the theme beside the logo, and the link and the wallet on the next row. */}

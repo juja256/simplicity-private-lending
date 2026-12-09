@@ -64,7 +64,8 @@ function ConsoleNav({ tabs }: { tabs: ConsoleTab[] }) {
 
 /**
  * The lender's name over its short key, with Copy key beside them. The name is directory text the
- * key's holder chose, so it is isolated and cut to one line.
+ * key's holder chose, so it is isolated and cut to one line, with an ellipsis and in full in its
+ * title; from 1280 px it is what gives way when the bar is short of room.
  */
 function Identity({ name, keyText }: { name?: string; keyText: string }) {
   const nameId = useId()
@@ -92,14 +93,15 @@ function Identity({ name, keyText }: { name?: string; keyText: string }) {
 
 /**
  * The lender console's top bar (spec 6.2): the logo and "Lender console", the console's tabs, and
- * on the right the lender's name and key, the wallet and the theme. It wraps; below 640 px the
- * tabs take a row of their own.
+ * on the right the lender's name and key, the wallet and the theme. From 1280 px it is one row,
+ * the directory name narrowing to fit; below, it wraps, and below 640 px the tabs take a row of
+ * their own.
  */
 export default function LenderTopBar({ tabs, identity, wallet }: LenderTopBarProps) {
   return (
     <header className='bg-surface text-foreground'>
-      <div className='mx-auto flex w-full max-w-[1240px] flex-wrap items-center gap-4 px-4 py-3.5 sm:px-8'>
-        <div className='flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3'>
+      <div className='mx-auto flex w-full max-w-app flex-wrap items-center gap-4 px-4 py-3.5 sm:px-8 xl:flex-nowrap'>
+        <div className='flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 xl:shrink-0'>
           <Link
             to={RoutePath.Landing}
             className={`flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-sm ${FOCUS_RING}`}
@@ -110,15 +112,16 @@ export default function LenderTopBar({ tabs, identity, wallet }: LenderTopBarPro
           <ConsoleNav tabs={tabs} />
         </div>
 
-        {/* On a phone the theme sits beside the key, and the wallet takes the next row. */}
-        <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:w-full sm:ms-auto'>
+        {/* On a phone the theme sits beside the key, and the wallet takes the next row. From
+            1280 px the row doesn't wrap: only the name and key shrink. */}
+        <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:w-full sm:ms-auto xl:flex-nowrap'>
           {identity === 'loading' ? (
             <Skeleton className='h-9 w-40 rounded' />
           ) : identity ? (
             <Identity name={identity.name} keyText={identity.keyText} />
           ) : null}
-          <div className='empty:hidden max-sm:order-2 max-sm:basis-full'>{wallet}</div>
-          <div className='max-sm:order-1 max-sm:ms-auto'>
+          <div className='empty:hidden max-sm:order-2 max-sm:basis-full xl:shrink-0'>{wallet}</div>
+          <div className='max-sm:order-1 max-sm:ms-auto xl:shrink-0'>
             <ThemeSwitch />
           </div>
         </div>

@@ -70,6 +70,10 @@
   --text-hero--line-height: 0.95;
   --text-hero--letter-spacing: -0.035em;
 
+  /* The app's width, `max-w-app`: every header, main and footer of both areas and each landing
+     section, so the lender's top bar is one row on a desktop. */
+  --container-app: 1440px;
+
   /* The scale before the redesign, until its pages are redone. */
 
   --text-h1: 2.25rem;

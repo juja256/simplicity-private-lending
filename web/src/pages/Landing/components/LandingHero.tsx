@@ -40,7 +40,7 @@ export function EntranceLink({
  */
 export function LandingHero() {
   return (
-    <section className='mx-auto max-w-[1200px] px-4 pt-16 pb-24 sm:px-8'>
+    <section className='mx-auto max-w-app px-4 pt-16 pb-24 sm:px-8'>
       <div className='flex flex-col items-center gap-14'>
         <div className='flex max-w-[820px] flex-col items-center gap-6 text-center'>
           <h1 className='font-display text-title sm:text-hero font-bold text-balance'>

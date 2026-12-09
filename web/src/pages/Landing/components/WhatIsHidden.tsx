@@ -9,7 +9,7 @@ import { HIDDEN_GROUPS, SECTION_IDS, SECTION_TITLES } from '../landingContent'
 export function WhatIsHidden() {
   return (
     <section id={SECTION_IDS.hidden} className='bg-surface'>
-      <div className='mx-auto flex max-w-[1200px] flex-col gap-10 px-4 py-24 sm:px-8'>
+      <div className='mx-auto flex max-w-app flex-col gap-10 px-4 py-24 sm:px-8'>
         <h2 className='font-display text-title-phone sm:text-title font-bold text-balance'>
           {SECTION_TITLES.hidden}
         </h2>

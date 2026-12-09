@@ -56,11 +56,11 @@ export default function LenderLayout() {
     <div className='bg-background text-foreground flex min-h-screen flex-col'>
       <LenderTopBar tabs={consoleTabs(waiting)} identity={identity} wallet={<WalletSummary />} />
 
-      <main className='mx-auto w-full max-w-[1240px] px-4 py-7 sm:px-8 sm:py-9'>
+      <main className='mx-auto w-full max-w-app px-4 py-7 sm:px-8 sm:py-9'>
         <Outlet />
       </main>
 
-      <footer className='mx-auto mt-auto flex w-full max-w-[1240px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-6 sm:px-8'>
+      <footer className='mx-auto mt-auto flex w-full max-w-app flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-6 sm:px-8'>
         <Link
           to={RoutePath.Borrow}
           className={`text-private-ink inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}

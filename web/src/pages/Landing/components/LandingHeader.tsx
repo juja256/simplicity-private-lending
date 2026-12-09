@@ -34,7 +34,7 @@ export function LandingHeader() {
   const { tag } = landingNetwork(env.VITE_NETWORK)
 
   return (
-    <header className='mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-4 py-5 sm:px-8'>
+    <header className='mx-auto flex max-w-app items-center justify-between gap-4 px-4 py-5 sm:px-8'>
       <Link
         to={RoutePath.Landing}
         className={`inline-flex min-h-11 shrink-0 items-center rounded-sm ${LINK_FOCUS_RING}`}

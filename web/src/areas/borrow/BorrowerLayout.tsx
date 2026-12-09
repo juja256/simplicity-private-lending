@@ -14,8 +14,8 @@ const FOCUS_RING =
 
 /**
  * The borrower app: the top bar, with the steps as tabs from 1024 px and a compact bar below it,
- * the page under it on `--background`, at most 1200 px wide, and a footer with the way to the
- * lender console and the network.
+ * the page under it on `--background`, at most the app's width (`max-w-app`), and a footer with
+ * the way to the lender console and the network.
  */
 export default function BorrowerLayout() {
   const step = borrowerStep(useLocation().pathname)
@@ -29,11 +29,11 @@ export default function BorrowerLayout() {
         compactWallet={<WalletSummary showSigner={false} />}
       />
 
-      <main className='mx-auto w-full max-w-[1200px] px-4 py-7 sm:px-8 sm:py-9'>
+      <main className='mx-auto w-full max-w-app px-4 py-7 sm:px-8 sm:py-9'>
         <Outlet />
       </main>
 
-      <footer className='mx-auto mt-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-6 sm:px-8'>
+      <footer className='mx-auto mt-auto flex w-full max-w-app flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-6 sm:px-8'>
         <Link
           to={RoutePath.Lend}
           className={`text-private-ink inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium hover:underline ${FOCUS_RING}`}

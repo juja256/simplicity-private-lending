@@ -20,7 +20,7 @@ export function LandingFooter() {
   ]
 
   return (
-    <footer className='text-muted mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 pt-7 pb-10 text-sm sm:px-8'>
+    <footer className='text-muted mx-auto flex max-w-app flex-wrap items-center justify-between gap-4 px-4 pt-7 pb-10 text-sm sm:px-8'>
       <p>{footer}</p>
       <div className='-mx-2 flex flex-wrap gap-x-2'>
         {links.map(({ label, href }) => (

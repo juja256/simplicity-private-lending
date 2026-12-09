@@ -73,7 +73,7 @@ function BorrowerFixtures() {
         wallet={<FixtureWallet button={FIXTURE_WALLET.signer} />}
         compactWallet={<FixtureWallet button={FIXTURE_WALLET.address} />}
       />
-      <main className='mx-auto w-full max-w-[1200px] px-4 py-7 sm:px-8 sm:py-9'>
+      <main className='mx-auto w-full max-w-app px-4 py-7 sm:px-8 sm:py-9'>
         {View ? (
           <View />
         ) : (

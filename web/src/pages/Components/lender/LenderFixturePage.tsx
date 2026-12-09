@@ -77,7 +77,7 @@ function LenderFixtures() {
           </WalletFigures>
         }
       />
-      <main className='mx-auto w-full max-w-[1240px] px-4 py-7 sm:px-8 sm:py-9'>
+      <main className='mx-auto w-full max-w-app px-4 py-7 sm:px-8 sm:py-9'>
         {View ? (
           <View />
         ) : (
