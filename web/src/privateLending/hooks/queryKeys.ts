@@ -65,6 +65,11 @@ export function privateLoanQueryKey(
   return [PRIVATE_LOAN_ROOT, network, apiBaseUrl, owner, txid, role, loanOutpoint] as const
 }
 
+/** The prefix of every `privateLoanQueryKey`. */
+export function privateLoanRoot() {
+  return [PRIVATE_LOAN_ROOT] as const
+}
+
 /**
  * What `useLoanMessages` reads beside the loan: the full repayment's message and this wallet's
  * records of the messages it sent. Keyed by the loan output and the full repayment, so a new
