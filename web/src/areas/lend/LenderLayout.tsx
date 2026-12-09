@@ -14,6 +14,7 @@ import { NetworkNote } from '../NetworkNote'
 import WalletSummary from '../WalletSummary'
 import { bookSummary } from './bookSummary'
 import { consoleTabs } from './consoleTabs'
+import { shownName } from './displayName'
 import LenderTopBar from './LenderTopBar'
 
 const FOCUS_RING =
@@ -27,7 +28,7 @@ const FOCUS_RING =
 function useBarIdentity() {
   const { isReady, privateCapable } = useWallet()
   const { identity, own } = useDirectory({ ownEntry: true })
-  const name = own?.check?.status === 'verified' ? own.entry?.display_name : undefined
+  const name = own?.check?.status === 'verified' ? shownName(own.entry?.display_name) : undefined
 
   if (identity) return { name, keyText: identity.keyText }
   return isReady && privateCapable ? ('loading' as const) : undefined

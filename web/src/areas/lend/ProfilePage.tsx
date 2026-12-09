@@ -7,6 +7,7 @@ import { useLendingKeyIdentity } from '@/privateLending/hooks/usePrivateFlowDeps
 import { findPairTerms, type LenderTermsInput, type TermsPair } from '@/privateLending/lenderTerms'
 import { formatTimeAgo } from '@/utils/timeAgo'
 
+import { shownName } from './displayName'
 import ProfileView, { EntryForm, type ProfileEntryView, type SeenAs } from './ProfileView'
 import RemoveFromDirectoryDialog from './RemoveFromDirectoryDialog'
 import { verifiedOwnTerms } from './termsForm'
@@ -30,7 +31,7 @@ function publishedText(own: OwnEntry, now: number): string | undefined {
 function seenAsOf(own: OwnEntry, keyText: string | undefined): SeenAs | null {
   const terms = findPairTerms(verifiedOwnTerms(own), PAIR)
   if (terms === undefined || keyText === undefined || own.entry === null) return null
-  return { name: own.entry.display_name, keyText, terms }
+  return { name: shownName(own.entry.display_name) ?? '', keyText, terms }
 }
 
 /**

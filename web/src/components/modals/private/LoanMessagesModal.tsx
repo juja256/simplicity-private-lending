@@ -1,6 +1,7 @@
 import { Spinner } from '@heroui/react'
 import { useState } from 'react'
 
+import { shownName } from '@/areas/lend/displayName'
 import MessageTimeline, { type MessageSenders } from '@/components/MessageTimeline'
 import Notice from '@/components/Notice'
 import { UiModal } from '@/components/ui/UiModal'
@@ -16,12 +17,12 @@ function useSenders(item: OpenedOfferItem): MessageSenders {
   const { terms, role } = item
   return {
     borrower: {
-      name: lookup(terms.borrowerPublicKey)?.display_name,
+      name: shownName(lookup(terms.borrowerPublicKey)?.display_name),
       keyText: terms.borrowerKeyText,
       isYou: role === 'borrower',
     },
     lender: {
-      name: lookup(terms.lenderPublicKey)?.display_name,
+      name: shownName(lookup(terms.lenderPublicKey)?.display_name),
       keyText: terms.lenderKeyText,
       isYou: role === 'lender',
     },

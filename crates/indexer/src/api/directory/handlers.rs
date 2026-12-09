@@ -24,6 +24,18 @@ const DEFAULT_DIRECTORY_LIMIT: u64 = 50;
 const MAX_DIRECTORY_LIMIT: u64 = 100;
 const MAX_NAME_CHARS: usize = 64;
 
+/// The characters a display name may not contain, because they reorder or hide what the name
+/// shows: the bidi embeddings and overrides (U+202A to U+202E; U+202E shows "evil" as "live"), the
+/// bidi isolates (U+2066 to U+2069), and the zero-width space, the word joiner and the zero-width
+/// no-break space (U+200B, U+2060, U+FEFF). The zero-width non-joiner and joiner (U+200C, U+200D)
+/// are allowed: Persian and emoji sequences need them. The web app refuses the same list and
+/// removes it from the names it shows (`REFUSED_NAME_CODE_POINTS` in
+/// web/src/areas/lend/displayName.ts).
+const REFUSED_NAME_CHARS: [char; 12] = [
+    '\u{200B}', '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2060}', '\u{2066}',
+    '\u{2067}', '\u{2068}', '\u{2069}', '\u{FEFF}',
+];
+
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DirectoryQuery {
@@ -70,6 +82,13 @@ fn validate_display_name(name: &str) -> Result<(), ApiError> {
     if name.chars().any(char::is_control) {
         return Err(ApiError::BadRequest(
             "display_name must not contain control characters".to_string(),
+        ));
+    }
+    if name.chars().any(|c| REFUSED_NAME_CHARS.contains(&c)) {
+        return Err(ApiError::BadRequest(
+            "display_name must not contain direction-changing or invisible characters: U+200B, \
+             U+202A to U+202E, U+2060, U+2066 to U+2069 or U+FEFF"
+                .to_string(),
         ));
     }
     Ok(())
@@ -283,4 +302,85 @@ pub async fn delete_entry(
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{REFUSED_NAME_CHARS, validate_display_name};
+    use crate::api::ApiError;
+
+    // Written as escapes: as characters, they would hide in the source. The web app pins the same
+    // twelve (`REFUSED_NAME_CODE_POINTS` in web/src/areas/lend/displayName.ts).
+    const REFUSED: [char; 12] = [
+        '\u{200B}', // zero-width space
+        '\u{202A}', // left-to-right embedding
+        '\u{202B}', // right-to-left embedding
+        '\u{202C}', // pop directional formatting
+        '\u{202D}', // left-to-right override
+        '\u{202E}', // right-to-left override
+        '\u{2060}', // word joiner
+        '\u{2066}', // left-to-right isolate
+        '\u{2067}', // right-to-left isolate
+        '\u{2068}', // first strong isolate
+        '\u{2069}', // pop directional isolate
+        '\u{FEFF}', // zero-width no-break space (byte-order mark)
+    ];
+    const INVISIBLE: &str = "display_name must not contain direction-changing or invisible \
+                             characters: U+200B, U+202A to U+202E, U+2060, U+2066 to U+2069 or \
+                             U+FEFF";
+
+    /// The message `validate_display_name` refuses `name` with, or `None` when it accepts it.
+    fn refusal(name: &str) -> Option<String> {
+        match validate_display_name(name) {
+            Ok(()) => None,
+            Err(ApiError::BadRequest(message)) => Some(message),
+            Err(other) => panic!("{name:?} refused with {other:?}"),
+        }
+    }
+
+    #[test]
+    fn refuses_what_it_refused_before() {
+        assert_eq!(refusal("Acme Capital"), None);
+        let length = Some("display_name must be 1 to 64 characters");
+        assert_eq!(refusal("").as_deref(), length);
+        assert_eq!(refusal(&"a".repeat(65)).as_deref(), length);
+        assert_eq!(
+            refusal(" Acme").as_deref(),
+            Some("display_name must not have leading or trailing whitespace")
+        );
+        assert_eq!(
+            refusal("Ac\u{7}me").as_deref(),
+            Some("display_name must not contain control characters")
+        );
+    }
+
+    #[test]
+    fn refuses_each_bidi_control_and_zero_width_character_and_no_other() {
+        // F11: U+202E shows "evil" as "live"; U+200B hides a character.
+        assert_eq!(REFUSED_NAME_CHARS, REFUSED);
+        // The General Punctuation block, where the bidi controls and the zero-width characters
+        // live, and U+FEFF.
+        let refused: Vec<char> = (0x2000..=0x206F)
+            .chain([0xFEFF])
+            .filter_map(char::from_u32)
+            .filter(|c| refusal(&format!("a{c}b")).is_some())
+            .collect();
+        assert_eq!(refused, REFUSED);
+        for c in REFUSED {
+            assert_eq!(refusal(&format!("a{c}b")).as_deref(), Some(INVISIBLE));
+            assert_eq!(refusal(&c.to_string()).as_deref(), Some(INVISIBLE));
+        }
+        assert_eq!(refusal("\u{202E}evil").as_deref(), Some(INVISIBLE));
+    }
+
+    #[test]
+    fn accepts_the_joiners_in_an_emoji_sequence_and_in_persian() {
+        // Woman, ZWJ, laptop: one emoji.
+        assert_eq!(refusal("Dev \u{1F469}\u{200D}\u{1F4BB}"), None);
+        // "I want": the ZWNJ keeps the prefix apart from the verb.
+        assert_eq!(
+            refusal("\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}"),
+            None
+        );
+    }
 }

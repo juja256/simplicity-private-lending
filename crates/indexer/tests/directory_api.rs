@@ -394,6 +394,9 @@ async fn malformed_requests_are_rejected() -> anyhow::Result<()> {
         " Acme".to_string(),
         "a".repeat(65),
         "Ac\u{7}me".to_string(),
+        // F11: a direction override and a zero-width space.
+        "\u{202E}evil".to_string(),
+        "Battle\u{200B}Test".to_string(),
     ] {
         let mut body = good.clone();
         body["display_name"] = json!(name);

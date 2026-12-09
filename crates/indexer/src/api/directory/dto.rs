@@ -161,7 +161,9 @@ pub struct DirectoryList {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PutDirectoryEntry {
-    /// 1 to 64 characters, no leading or trailing whitespace, no control characters.
+    /// 1 to 64 characters, no leading or trailing whitespace, no control characters, and none of
+    /// the direction-changing or invisible characters U+200B, U+202A to U+202E, U+2060, U+2066 to
+    /// U+2069 and U+FEFF.
     pub display_name: String,
     /// A challenge issued by `POST /private/directory/challenges`, 32 bytes, hex.
     pub challenge: String,

@@ -335,7 +335,7 @@ Writes are signed over a server challenge:
 
 - A challenge is 32 random bytes, valid for 300 seconds and consumed by one successful write. A rejected signature does not consume it.
 - The signed message is `tagged_hash("simplicity-lending/directory/v2", action || pubkey || challenge || name_length || display_name || terms)`. `action` is one byte: `1` for put, `2` for delete. `pubkey` is the 32-byte x-only key, `challenge` is 32 bytes, `name_length` is the name's length in bytes as a big-endian `u16`, `display_name` is its UTF-8 bytes (empty for delete), and `terms` is the lender terms' encoding (empty for delete). A put is signed over its name and its terms, so neither can change without the other. Version 1 signatures are not accepted. The signature is BIP340.
-- Display names are 1 to 64 characters, with no leading or trailing whitespace and no control characters.
+- Display names are 1 to 64 characters, with no leading or trailing whitespace, no control characters, and none of the characters that reorder or hide what a name shows: the bidi embeddings and overrides U+202A to U+202E, the bidi isolates U+2066 to U+2069, the zero-width space U+200B, the word joiner U+2060 and the zero-width no-break space U+FEFF. The zero-width non-joiner and joiner (U+200C, U+200D) are allowed, for Persian and emoji sequences.
 
 A delete body carries no name and no terms; a `terms` field on a delete is refused.
 

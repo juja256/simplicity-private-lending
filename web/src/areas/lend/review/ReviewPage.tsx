@@ -18,6 +18,7 @@ import { getPrivateLendingWasm } from '@/privateLending/wasm'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { ErrorHandler } from '@/utils/errorHandler'
 
+import { shownName } from '../displayName'
 import { proposalFigures } from '../proposalFigures'
 import { useCreationHeights } from '../useCreationHeights'
 import AcceptPanel from './AcceptPanel'
@@ -206,7 +207,7 @@ function Review({ offerTxid }: { offerTxid: string }) {
           ),
           rows: [],
         }
-  const borrowerName = lookup(terms.borrowerPublicKey)?.display_name
+  const borrowerName = shownName(lookup(terms.borrowerPublicKey)?.display_name)
 
   return (
     <ReviewView

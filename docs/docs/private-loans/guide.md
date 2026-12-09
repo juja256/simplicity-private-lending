@@ -81,9 +81,12 @@ the console's **Profile and terms**. The terms are for the pair the app is built
 collateral and TEST principal on testnet): the lowest APR, the most principal per 1 tL-BTC of
 collateral, the shortest and longest term in days, and the smallest and largest principal. The name
 and terms are public, and the app signs them together with the lending key, so one form changes
-either or both. **Sign and publish** shows **Profile published** once the directory has them, and
-the form opens on the published entry afterwards, with when it was published beside
-**Name and terms**. **How borrowers see you** shows the card the borrower app lists for you.
+either or both. A name cannot contain the invisible or direction-changing characters that disguise
+text, such as U+202E, which shows "evil" as "live", or the zero-width space U+200B; the app removes
+them from names published before this rule. **Sign and publish** shows **Profile published** once
+the directory has them, and the form opens on the published entry afterwards, with when it was
+published beside **Name and terms**. **How borrowers see you** shows the card the borrower app lists
+for you.
 **Remove from directory**, under **Directory**, removes the entry, after a confirmation of the same
 name. Proposals and loans already made are not affected by a removal. The old `/lend/terms` address
 opens the profile.

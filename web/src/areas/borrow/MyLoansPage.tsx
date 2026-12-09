@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { getTxExplorerUrl } from '@/api/esplora/utils'
 import { useAmountFormat } from '@/areas/amountFormat'
+import { shownName } from '@/areas/lend/displayName'
 import CancelPrivateOfferModal from '@/components/modals/private/CancelPrivateOfferModal'
 import ClaimPrincipalModal from '@/components/modals/private/ClaimPrincipalModal'
 import CreatePrivateOfferModal from '@/components/modals/private/CreatePrivateOfferModal'
@@ -238,7 +239,7 @@ export default function MyLoansPage() {
     [offers.data, tipHeight],
   )
   const lenderName = (item: PrivateOfferItem) =>
-    item.terms ? lookup(item.terms.lenderPublicKey)?.display_name : undefined
+    item.terms ? shownName(lookup(item.terms.lenderPublicKey)?.display_name) : undefined
   const opened = useMemo(() => items.filter(isOpenedOffer), [items])
   const loans = useLoans(opened)
 

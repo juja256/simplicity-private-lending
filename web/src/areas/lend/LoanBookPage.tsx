@@ -31,6 +31,7 @@ import { formatPrincipalUnits } from '@/utils/format'
 import { useAmountFormat } from '../amountFormat'
 import { bookFigures } from './bookFigures'
 import { bookSummary, loanBookFigures } from './bookSummary'
+import { shownName } from './displayName'
 import {
   defaultLoanFilter,
   type LoanAction,
@@ -186,7 +187,7 @@ export default function LoanBookPage() {
     const props = {
       isOpen,
       item: request.item,
-      counterpartyName: lookup(request.item.terms.borrowerPublicKey)?.display_name,
+      counterpartyName: shownName(lookup(request.item.terms.borrowerPublicKey)?.display_name),
       unsentTx: request.unsentTx,
       onClose: close,
     }
@@ -219,7 +220,7 @@ export default function LoanBookPage() {
           <LoanBookRow
             key={item.txid}
             item={item}
-            borrowerName={lookup(item.terms.borrowerPublicKey)?.display_name}
+            borrowerName={shownName(lookup(item.terms.borrowerPublicKey)?.display_name)}
             read={reads.get(item.txid)}
             tipHeight={tipHeight}
             fmt={fmt}

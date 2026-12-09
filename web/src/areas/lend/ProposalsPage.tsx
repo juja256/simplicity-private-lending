@@ -25,6 +25,7 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 import { useAmountFormat } from '../amountFormat'
 import { bookFigures } from './bookFigures'
 import { bookSummary } from './bookSummary'
+import { shownName } from './displayName'
 import { proposalFigures } from './proposalFigures'
 import { ownTermsView, proposalRows, proposalsHeading } from './proposalRows'
 import ProposalsView, { YourTerms } from './ProposalsView'
@@ -118,7 +119,8 @@ export default function ProposalsPage() {
   const ownFailed = own === undefined && ownQuery.isError
   // Without the lender's terms or the app's loan rules, no proposal can be checked.
   const checkFailed = ownFailed || wasmFailed
-  const borrowerName = (item: OpenedOfferItem) => lookup(item.terms.borrowerPublicKey)?.display_name
+  const borrowerName = (item: OpenedOfferItem) =>
+    shownName(lookup(item.terms.borrowerPublicKey)?.display_name)
   const rows = proposalRows(
     proposals.map(item => ({
       item,

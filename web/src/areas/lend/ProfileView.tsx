@@ -27,7 +27,7 @@ import {
 } from '@/privateLending/lenderTerms'
 import { ErrorHandler } from '@/utils/errorHandler'
 
-import { displayNameError, nameFieldError } from './displayName'
+import { displayNameError, nameFieldError, shownName } from './displayName'
 import { termsFormOf, verifiedOwnTerms } from './termsForm'
 
 const SECTION_TITLE = 'font-display text-section font-semibold'
@@ -159,7 +159,7 @@ export interface EntryFormProps {
  */
 export function EntryForm({ own, pair, onPublish, isPending, error }: EntryFormProps) {
   const verified = verifiedOwnTerms(own)
-  const verifiedName = verified !== null ? own.entry?.display_name : undefined
+  const verifiedName = verified !== null ? shownName(own.entry?.display_name) : undefined
   const isUnverified = own.entry !== null && verified === null
 
   // Nothing the indexer serves pre-fills the form unless the key signed it.

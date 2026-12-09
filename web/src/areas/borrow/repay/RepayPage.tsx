@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 
 import { useBlockHeight } from '@/api/esplora/hooks'
 import { type AmountFormat, useAmountFormat } from '@/areas/amountFormat'
+import { shownName } from '@/areas/lend/displayName'
 import type { FigureView } from '@/areas/viewTypes'
 import { OffersLoadError } from '@/components/OffersLoadError'
 import { RoutePath } from '@/constants/routes'
@@ -204,7 +205,7 @@ function RepayLoan({
   const pay = entry.kind === 'open' ? entry.pay : heldPay(entry)
   const status = borrowerStatus(item, input.tipHeight, figures)
   const blocksLeft = status.kind === 'active' ? status.blocksLeft : null
-  const lenderName = lookup(item.terms.lenderPublicKey)?.display_name
+  const lenderName = shownName(lookup(item.terms.lenderPublicKey)?.display_name)
 
   return (
     <RepayView

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 
+import { shownName } from '@/areas/lend/displayName'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { privateLendingWasmQueryKey } from '@/privateLending/hooks/queryKeys'
 import { useDirectory } from '@/privateLending/hooks/useDirectory'
@@ -24,7 +25,10 @@ export interface Lender {
   pubkey: string
   /** The key's `lk1` text. */
   keyText: string
-  /** Chosen by whoever holds the key: show it inside <bdi>, next to the key. */
+  /**
+   * Chosen by whoever holds the key, as `shownName` shows it (empty when nothing visible is left of
+   * it): show it inside <bdi>, next to the key.
+   */
   name: string
   /** The verified terms for the configured pair. */
   pair: PairTermsInput
@@ -59,8 +63,9 @@ export function useLenders(): {
   wasm: PrivateLendingWasm | undefined
   pending: LendersPending | null
   /**
-   * The name of an x-only key's verified directory entry, with terms for the pair or not; undefined
-   * for a key with no entry, or one that did not verify.
+   * The name of an x-only key's verified directory entry, with terms for the pair or not, as
+   * `shownName` shows it; undefined for a key with no entry, one that did not verify, or one whose
+   * name shows nothing.
    */
   entryOf: (pubkey: string) => { name: string } | undefined
   /** Whether the directory lists an entry of an x-only key that did not verify. */
@@ -88,7 +93,7 @@ export function useLenders(): {
           {
             pubkey,
             keyText,
-            name: entry.display_name,
+            name: shownName(entry.display_name) ?? '',
             pair,
             publishedAt: entry.terms_published_at,
           },
@@ -110,8 +115,8 @@ export function useLenders(): {
 
   const entryOf = useCallback(
     (pubkey: string) => {
-      const entry = lookup(pubkey)
-      return entry === undefined ? undefined : { name: entry.display_name }
+      const name = shownName(lookup(pubkey)?.display_name)
+      return name === undefined ? undefined : { name }
     },
     [lookup],
   )
