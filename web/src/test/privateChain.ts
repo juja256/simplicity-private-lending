@@ -2,6 +2,8 @@
 // private lending flows. Test-only: the app's tsconfig leaves `src/test` out.
 import fs from 'node:fs'
 
+import type { EsploraOutspend } from '@/api/esplora/schemas'
+import type { ChainReader } from '@/privateLending/chainWalk'
 import type { PrivateFlowDeps } from '@/privateLending/deps'
 import { openAndVerifyOffer, type VerifiedOffer } from '@/privateLending/verify'
 import { lwk, sources } from '@/test/lwk'
@@ -129,4 +131,60 @@ export function standIn(inputs: string[], outputs: StandInOutput[]): string {
     outs.join('') +
     '00000000'
   )
+}
+
+/**
+ * A chain of the fixture's transactions and `extraHex` for `walkOffer`. Only the transactions
+ * `heights` names are on it, confirmed at their height or in the mempool for `null`, so a test
+ * leaves out the fixture's spends that its own transactions replace; `tx` serves every known one.
+ * Its outspends name the spender among the transactions on the chain.
+ */
+export function fakeChainReader(
+  heights: Record<string, number | null>,
+  ...extraHex: string[]
+): ChainReader {
+  const txs = new Map<string, string>()
+  for (const hex of [
+    fixture.creation_tx,
+    fixture.loan.acceptance_tx,
+    installmentHex,
+    fixture.other_offer.creation_tx,
+    ...extraHex,
+  ]) {
+    txs.set(txidOf(hex), hex)
+  }
+  const onChain = (txid: string) => Object.hasOwn(heights, txid)
+  const known = (txid: string): string => {
+    const hex = txs.get(txid)
+    if (hex === undefined) throw new Error(`fake chain: no transaction ${txid}`)
+    return hex
+  }
+  const height = async (txid: string): Promise<number | null> => {
+    if (!onChain(txid)) throw new Error(`fake chain: ${txid} is not on the chain`)
+    return heights[txid]
+  }
+
+  return {
+    tx: async txid => lwk.Transaction.fromString(known(txid)),
+    height,
+    outspends: async txid => {
+      const outputs = lwk.Transaction.fromString(known(txid)).outputs.length
+      const spends: EsploraOutspend[] = Array.from({ length: outputs }, () => ({ spent: false }))
+      for (const [spender, hex] of txs) {
+        if (!onChain(spender)) continue
+        lwk.Transaction.fromString(hex).inputs.forEach((input, vin) => {
+          const outpoint = input.outpoint()
+          if (outpoint.txid().toString() !== txid) return
+          const at = heights[spender]
+          spends[outpoint.vout()] = {
+            spent: true,
+            txid: spender,
+            vin,
+            status: at === null ? { confirmed: false } : { confirmed: true, block_height: at },
+          }
+        })
+      }
+      return spends
+    },
+  }
 }

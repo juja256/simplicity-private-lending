@@ -1,7 +1,8 @@
-// The indexer's candidate of an offer (its status and the UTXOs it tracks), read for the
-// outpoints an action spends. The candidate is untrusted: it only decides which action to offer
-// and which outpoints to hand a builder, and the builder checks each one on chain. Free of the
-// app's config, so the Node e2e script derives its inputs with the same rules.
+// The tracking of an offer (its status and the UTXOs it tracks), from the indexer for a lender's
+// offers or walked on chain for the borrower's (`walkOffer`), read for the outpoints an action spends.
+// It is untrusted: it only decides which action to offer and which outpoints to hand a builder, and
+// the builder checks each one on chain. Free of the app's config, so the Node e2e script derives
+// its inputs with the same rules.
 import type { PrivateCandidateDetails, PrivateUtxo, PrivateUtxoType } from '@/api/indexer/private'
 import {
   CREATION_OUTPUT,
@@ -9,9 +10,19 @@ import {
   PRINCIPAL_CLAIM_OUTPUT,
 } from '@/simplicity/private-lending/layout'
 
+/**
+ * What the app reads of an offer's life on chain: its status and the UTXOs its transactions
+ * created, spent or not. The indexer's candidate is one (a lender's offers); `walkOffer` makes
+ * another from Esplora (the borrower's). Untrusted either way, as above.
+ */
+export type OfferTracking = Pick<
+  PrivateCandidateDetails,
+  'status' | 'created_at_height' | 'updated_at_height' | 'utxos'
+>
+
 /** The first UTXO of a type the indexer tracks for the offer that is still unspent. */
 export function unspentUtxo(
-  candidate: PrivateCandidateDetails,
+  candidate: OfferTracking,
   type: PrivateUtxoType,
 ): PrivateUtxo | undefined {
   return candidate.utxos.find(utxo => utxo.utxo_type === type && utxo.spent_txid === null)
@@ -23,14 +34,14 @@ export function unspentUtxo(
  * installment and the full repayment spend the carries the loan opens on chain, and refuse a list
  * that names any other (`verifiedLoanCarries`).
  */
-export function unspentCarries(candidate: PrivateCandidateDetails): string[] {
+export function unspentCarries(candidate: OfferTracking): string[] {
   return candidate.utxos
     .filter(utxo => utxo.utxo_type === 'carry' && utxo.spent_txid === null)
     .map(utxoOutpoint)
 }
 
 /** The acceptance transaction, as the indexer saw it: the one that created the active offer. */
-export function acceptanceTxid(candidate: PrivateCandidateDetails): string | undefined {
+export function acceptanceTxid(candidate: OfferTracking): string | undefined {
   return candidate.utxos.find(utxo => utxo.utxo_type === 'active_offer')?.txid
 }
 
@@ -44,7 +55,7 @@ export function utxoOutpoint(utxo: PrivateUtxo): string {
  * the `active_offer` that no transaction creating another one spent. Undefined unless exactly one
  * is.
  */
-export function latestLoanUtxo(candidate: PrivateCandidateDetails): PrivateUtxo | undefined {
+export function latestLoanUtxo(candidate: OfferTracking): PrivateUtxo | undefined {
   const loans = candidate.utxos.filter(utxo => utxo.utxo_type === 'active_offer')
   const successors = new Set(loans.map(utxo => utxo.txid))
   const last = loans.filter(utxo => utxo.spent_txid === null || !successors.has(utxo.spent_txid))
@@ -55,7 +66,7 @@ export function latestLoanUtxo(candidate: PrivateCandidateDetails): PrivateUtxo 
  * The last loan output of a repaid offer, spent by its close (the full repayment), as the indexer
  * saw it: its `spent_txid` is the close. Undefined for an offer not repaid.
  */
-export function closedLoanUtxo(candidate: PrivateCandidateDetails): PrivateUtxo | undefined {
+export function closedLoanUtxo(candidate: OfferTracking): PrivateUtxo | undefined {
   if (candidate.status !== 'repaid') return undefined
   const loan = latestLoanUtxo(candidate)
   return loan?.spent_txid === null ? undefined : loan
@@ -69,7 +80,7 @@ export function closedLoanUtxo(candidate: PrivateCandidateDetails): PrivateUtxo 
  */
 export function principalClaimTxid(
   creationTxid: string,
-  candidate: PrivateCandidateDetails,
+  candidate: OfferTracking,
 ): string | undefined {
   if (unspentUtxo(candidate, 'principal') !== undefined) return undefined
   const claim = candidate.utxos.find(
@@ -84,10 +95,7 @@ export function principalClaimTxid(
  * creation put it (the principal claim, the cancellation), never for a repayment, which burns it:
  * see `repaymentBorrowerNftOutpoint`.
  */
-export function borrowerNftOutpoint(
-  creationTxid: string,
-  candidate: PrivateCandidateDetails,
-): string {
+export function borrowerNftOutpoint(creationTxid: string, candidate: OfferTracking): string {
   const claim = principalClaimTxid(creationTxid, candidate)
   return claim
     ? `${claim}:${PRINCIPAL_CLAIM_OUTPUT.borrowerNft}`
@@ -103,7 +111,7 @@ export function borrowerNftOutpoint(
  */
 export function repaymentBorrowerNftOutpoint(
   creationTxid: string,
-  candidate: PrivateCandidateDetails,
+  candidate: OfferTracking,
 ): string | undefined {
   const claim = principalClaimTxid(creationTxid, candidate)
   return claim === undefined ? undefined : `${claim}:${PRINCIPAL_CLAIM_OUTPUT.borrowerNft}`
@@ -117,7 +125,7 @@ export function repaymentBorrowerNftOutpoint(
 export function loanBorrowerNftOutpoint(
   installmentTxids: readonly string[],
   creationTxid: string,
-  candidate: PrivateCandidateDetails,
+  candidate: OfferTracking,
 ): string | undefined {
   const last = installmentTxids.at(-1)
   return last === undefined
