@@ -13,10 +13,16 @@ const REMAINDER = 50_000n
 const INPUTS_TOTAL = 4n * 2_000n + REMAINDER + FEE
 
 function own(scriptHex: string, amount: bigint): SplitOutputFact {
-  return { scriptHex, asset: POLICY, amount, isFee: false }
+  return { scriptHex, asset: POLICY, amount, isFee: false, blindProofs: true }
 }
 
-const FEE_OUTPUT: SplitOutputFact = { scriptHex: '', asset: POLICY, amount: FEE, isFee: true }
+const FEE_OUTPUT: SplitOutputFact = {
+  scriptHex: '',
+  asset: POLICY,
+  amount: FEE,
+  isFee: true,
+  blindProofs: false,
+}
 
 /** The four small coins and the remainder, each to its own new address, then the fee. */
 const SPLIT: SplitOutputFact[] = [
@@ -41,6 +47,23 @@ describe('checkSplitOutputs', () => {
     expect(() => checkSplitOutputs(SPLIT, OWN_SCRIPTS, INPUTS_TOTAL + 1n, POLICY)).toThrow(
       'The split sends more than its fee out of your wallet.',
     )
+  })
+
+  it('refuses outputs and a fee that hold more than the inputs, with its own message', () => {
+    expect(() => checkSplitOutputs(SPLIT, OWN_SCRIPTS, INPUTS_TOTAL - 1n, POLICY)).toThrow(
+      'The split pays out more than the coins it spends.',
+    )
+  })
+
+  it('refuses an output to the wallet without its blind value and asset proofs', () => {
+    for (const index of [0, 4]) {
+      const outputs = SPLIT.map((output, at) =>
+        at === index ? { ...output, blindProofs: false } : output,
+      )
+      expect(() => checkSplitOutputs(outputs, OWN_SCRIPTS, INPUTS_TOTAL, POLICY)).toThrow(
+        `The split's output ${index} lacks its blind value or asset proof.`,
+      )
+    }
   })
 
   it('refuses an output of another asset, even to the wallet', () => {

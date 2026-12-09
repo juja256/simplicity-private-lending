@@ -14,6 +14,7 @@ import { wasm } from '@/test/wasm'
 import { AddressCursor } from '../addressCursor'
 import type { PrivateFlowDeps } from '../deps'
 import { inspectPset } from '../inspectPset'
+import { planSplit } from '../splitCoins'
 import { buildSplitCoins } from './splitCoins'
 
 const tamper = vi.hoisted(() => ({
@@ -139,6 +140,54 @@ describe('buildSplitCoins', () => {
           'The split pays an address outside your wallet.',
         )
       }
+    } finally {
+      tamper.params = undefined
+    }
+  })
+
+  it('builds within the fee and the last coin its plan shows', async () => {
+    const coins = [walletCoin(100_000n)]
+    const plan = planSplit([100_000n], value => value, 100)
+    if (!plan.ok) throw new Error('no plan')
+
+    const built = await buildSplitCoins(splitDeps(coins).deps, plan)
+
+    const { outputs } = inspectPset(wasm, built.pset.toString())
+    expect(outputs[5].amount).toBeLessThanOrEqual(plan.feeReserveSats)
+    expect(outputs[4].amount).toBeGreaterThanOrEqual(plan.remainderSats)
+  })
+
+  it('refuses, before it is signed, a split whose fee is above its plan', async () => {
+    tamper.params = params => ({ ...params, feeRateSatPerKvb: params.feeRateSatPerKvb * 100 })
+    try {
+      await expect(buildSplitCoins(splitDeps([walletCoin(100_000n)]).deps)).rejects.toThrow(
+        "The split's fee is above what it showed you.",
+      )
+    } finally {
+      tamper.params = undefined
+    }
+  })
+
+  it('refuses a split above the fee, or below the last coin, that it showed', async () => {
+    const plan = planSplit([100_000n], value => value, 100)
+    if (!plan.ok) throw new Error('no plan')
+    await expect(
+      buildSplitCoins(splitDeps([walletCoin(100_000n)]).deps, { ...plan, feeReserveSats: 1n }),
+    ).rejects.toThrow("The split's fee is above what it showed you.")
+    await expect(
+      buildSplitCoins(splitDeps([walletCoin(100_000n)]).deps, {
+        ...plan,
+        remainderSats: plan.remainderSats + plan.feeReserveSats + 1n,
+      }),
+    ).rejects.toThrow("The split's last coin holds less than it showed you.")
+  })
+
+  it('refuses, before it is signed, outputs without their blind proofs', async () => {
+    tamper.params = params => ({ ...params, blinding: 'none' })
+    try {
+      await expect(buildSplitCoins(splitDeps([walletCoin(100_000n)]).deps)).rejects.toThrow(
+        "The split's output 0 lacks its blind value or asset proof.",
+      )
     } finally {
       tamper.params = undefined
     }

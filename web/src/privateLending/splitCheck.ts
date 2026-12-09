@@ -8,13 +8,18 @@ export interface SplitOutputFact {
   asset: string
   amount: bigint
   isFee: boolean
+  /**
+   * Whether the output carries its blind value proof and its blind asset proof, with which a
+   * hardware wallet checks a blinded output against its explicit amount and asset.
+   */
+  blindProofs: boolean
 }
 
 /**
  * Throws unless every output of the split but the fee pays one of `ownScripts`, the addresses the
- * split derived, and every output, the fee included, is of `policyAsset`; and unless the outputs
- * to the wallet and the fee together hold exactly `inputsTotal`, the wallet coins the split
- * spends, so that the only value leaving the wallet is the fee.
+ * split derived, with its blind proofs, and every output, the fee included, is of `policyAsset`;
+ * and unless the outputs to the wallet and the fee together hold exactly `inputsTotal`, the wallet
+ * coins the split spends, so that the only value leaving the wallet is the fee.
  */
 export function checkSplitOutputs(
   outputs: SplitOutputFact[],
@@ -31,7 +36,15 @@ export function checkSplitOutputs(
     if (output.isFee) feeTotal += output.amount
     else ownTotal += output.amount
   }
-  if (ownTotal + feeTotal !== inputsTotal) {
+  outputs.forEach((output, index) => {
+    if (!output.isFee && !output.blindProofs) {
+      throw new Error(`The split's output ${index} lacks its blind value or asset proof.`)
+    }
+  })
+  if (ownTotal + feeTotal > inputsTotal) {
+    throw new Error('The split pays out more than the coins it spends.')
+  }
+  if (ownTotal + feeTotal < inputsTotal) {
     throw new Error('The split sends more than its fee out of your wallet.')
   }
 }

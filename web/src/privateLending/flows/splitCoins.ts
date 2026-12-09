@@ -20,6 +20,7 @@ import {
   SPLIT_SMALL_COIN_SATS,
   SPLIT_SMALL_COINS,
   type SplitPlan,
+  type SplitPlanOk,
 } from '../splitCoins'
 import {
   assertAllInputsFinalized,
@@ -38,6 +39,12 @@ export interface SplitSummary {
   feeSats: bigint
 }
 
+/**
+ * What the split's dialog showed before it was confirmed: the most the fee may be, and the least
+ * the last coin (the rest) may hold.
+ */
+export type SplitShown = Pick<SplitPlanOk<unknown>, 'feeReserveSats' | 'remainderSats'>
+
 /** Why no split is built, by the plan's reason. */
 const SPLIT_REFUSALS: Record<Extract<SplitPlan<unknown>, { ok: false }>['reason'], string> = {
   'no-coins': 'Your wallet has no confirmed coins to split.',
@@ -50,10 +57,16 @@ const SPLIT_REFUSALS: Record<Extract<SplitPlan<unknown>, { ok: false }>['reason'
 /**
  * Builds the split of the wallet's confirmed policy-asset coins (`deps.walletUtxos()`), blinded
  * and ready to sign. Throws, before anything is signed, unless the PSET spends exactly the planned
- * coins, pays every output but the fee to one of the five new change addresses, blinded to it, and
- * sends nothing out of the wallet but the fee. `finalize` finalizes the wallet inputs.
+ * coins, pays every output but the fee to one of the five new change addresses, blinded to it with
+ * its proofs, and sends nothing out of the wallet but the fee; and unless its fee is at most the
+ * plan's reserve and what `shown` showed, and its last coin at least what `shown` showed: the
+ * dialog plans from the coins and the fee rate it read, which may have moved since. `finalize`
+ * finalizes the wallet inputs.
  */
-export async function buildSplitCoins(deps: PrivateFlowDeps): Promise<UpdatedPset<SplitSummary>> {
+export async function buildSplitCoins(
+  deps: PrivateFlowDeps,
+  shown?: SplitShown,
+): Promise<UpdatedPset<SplitSummary>> {
   const { lwk } = deps
   const policy = deps.assets.policy
   const coins = deps
@@ -104,12 +117,20 @@ export async function buildSplitCoins(deps: PrivateFlowDeps): Promise<UpdatedPse
         asset: output.asset,
         amount: output.amount,
         isFee: output.script === '',
+        blindProofs: output.hasBlindValueProof && output.hasBlindAssetProof,
       }
     },
   )
   checkSplitOutputs(facts, ownScripts, inputsTotal, policy)
   const feeSats = facts.reduce((total, fact) => (fact.isFee ? total + fact.amount : total), 0n)
   const remainder = inputsTotal - BigInt(SPLIT_SMALL_COINS) * SPLIT_SMALL_COIN_SATS - feeSats
+  // The dialog shows the fee as at most the reserve, and the rest as at least what is left.
+  if (feeSats > plan.feeReserveSats || (shown !== undefined && feeSats > shown.feeReserveSats)) {
+    throw new Error("The split's fee is above what it showed you.")
+  }
+  if (shown !== undefined && remainder < shown.remainderSats) {
+    throw new Error("The split's last coin holds less than it showed you.")
+  }
   if (remainder < SPLIT_MIN_REMAINDER_SATS) {
     throw new Error('The fee leaves too little for the last coin of the split')
   }
