@@ -362,6 +362,12 @@ between steps, polling esplora every 10 s for up to 10 minutes; a timeout leaves
 resume. Removing a record makes the next run build a new transaction, and a new offer for a
 creation, which needs the funds again.
 
+A run with no stage named resumes a record left `built` or `broadcast` first: it runs that
+record's stage (`liquidate` for `liquidate-accept`), with its own checks, then the other stages in
+order. `wallets` builds no split while such a record is out, as its transaction may spend the same
+coins. Reading a transaction right after broadcasting it, the script waits out a 404 for up to
+15 s: blockstream.info's backends learn of a new transaction a few seconds apart.
+
 ### Funding
 
 Every run first checks that both wallets hold, in confirmed coins, what the transactions without a

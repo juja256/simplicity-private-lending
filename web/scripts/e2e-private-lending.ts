@@ -159,6 +159,7 @@ import {
   type Wallet,
 } from './e2e/env'
 import { type IndexerProxy, memoryScanStore, startIndexerProxy } from './e2e/indexer'
+import { stageOfRecord, stagesToRun } from './e2e/plan'
 import {
   getNftReceivers,
   getRecord,
@@ -377,7 +378,7 @@ async function walletsStage(ctx: Context): Promise<void> {
     if (unfinished !== undefined) {
       console.error(
         `${name}: cannot split, ${unfinished.stage}'s record is ${unfinished.status}: ` +
-          `resume or drop ${unfinished.stage} before splitting`,
+          'run again with no stage named, which resumes it first, or drop its record',
       )
       process.exit(1)
     }
@@ -4961,7 +4962,14 @@ async function main(): Promise<void> {
   }
   const withoutIndexer = flags.includes('--borrower-without-indexer')
   const requested = args.filter(arg => !arg.startsWith('--'))
-  const names = requested.length > 0 ? requested : DEFAULT_STAGES
+  const unfinished = unfinishedStage()
+  const names = stagesToRun(requested, DEFAULT_STAGES, unfinished?.stage)
+  if (requested.length === 0 && unfinished !== undefined) {
+    out(
+      `${unfinished.stage}'s record is ${unfinished.status}: resuming ` +
+        `${stageOfRecord(unfinished.stage)} first, then the rest in order`,
+    )
+  }
   for (const name of names) {
     if (!STAGES[name]) {
       throw new Error(`unknown stage "${name}"; known: ${Object.keys(STAGES).join(', ')}`)
