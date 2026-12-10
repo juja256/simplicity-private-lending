@@ -13,19 +13,35 @@ import { getRecord, saveRecord } from './state'
 const POLL_MS = 10_000
 const TIMEOUT_MS = 10 * 60_000
 
-// Retries network errors (not HTTP errors): public esplora drops connections now and then.
-async function get(base: string, route: string): Promise<Response> {
-  let response: Response | undefined
-  for (let attempt = 0; response === undefined; attempt += 1) {
-    try {
-      response = await fetch(`${base}${route}`)
-    } catch (error) {
-      if (attempt >= 4) throw error
-      await new Promise(resolve => setTimeout(resolve, 2_000))
+/** How many times a 404 for a transaction just broadcast is asked again, and how long apart. */
+const NOT_FOUND_ATTEMPTS = 6
+const NOT_FOUND_RETRY_MS = 3_000
+
+// Retries network errors: public esplora drops connections now and then. With `notFoundRetryMs`,
+// also a 404, for a transaction this run broadcast: blockstream.info's backends learn of a new
+// transaction a few seconds apart, so one may not know it yet while another already does.
+async function get(base: string, route: string, notFoundRetryMs?: number): Promise<Response> {
+  for (let notFound = 1; ; notFound += 1) {
+    let response: Response | undefined
+    for (let attempt = 0; response === undefined; attempt += 1) {
+      try {
+        response = await fetch(`${base}${route}`)
+      } catch (error) {
+        if (attempt >= 4) throw error
+        await new Promise(resolve => setTimeout(resolve, 2_000))
+      }
     }
+    if (response.ok) return response
+    const text = await response.text()
+    if (
+      response.status !== 404 ||
+      notFoundRetryMs === undefined ||
+      notFound >= NOT_FOUND_ATTEMPTS
+    ) {
+      throw new Error(`GET ${route}: ${response.status} ${text}`)
+    }
+    await new Promise(resolve => setTimeout(resolve, notFoundRetryMs))
   }
-  if (!response.ok) throw new Error(`GET ${route}: ${response.status} ${await response.text()}`)
-  return response
 }
 
 /** What esplora reports of a transaction's timelock and confirmation. */
@@ -55,27 +71,34 @@ export interface Chain {
   waitForTip(height: number): Promise<number>
 }
 
-export function createChain(esploraApi: string): Chain {
+export function createChain(
+  esploraApi: string,
+  { notFoundRetryMs = NOT_FOUND_RETRY_MS }: { notFoundRetryMs?: number } = {},
+): Chain {
   // A transaction never changes under its txid: each is fetched once a run, which spares the
   // esplora requests of the loan walks (`loadLoan`, `principalClaimedBefore`).
   const txHexes = new Map<string, string>()
+  // The transactions this run broadcast, "already known" included: a 404 for one is waited out.
+  const broadcast = new Set<string>()
+  const txGet = (txid: string, route: string) =>
+    get(esploraApi, route, broadcast.has(txid) ? notFoundRetryMs : undefined)
   const chain: Chain = {
     async fetchTx(txid) {
       let hex = txHexes.get(txid)
       if (hex === undefined) {
-        hex = (await (await get(esploraApi, `/tx/${txid}/hex`)).text()).trim()
+        hex = (await (await txGet(txid, `/tx/${txid}/hex`)).text()).trim()
         txHexes.set(txid, hex)
       }
       return Transaction.fromString(hex)
     },
     async fetchWitnesses(txid) {
-      const tx = (await (await get(esploraApi, `/tx/${txid}`)).json()) as {
+      const tx = (await (await txGet(txid, `/tx/${txid}`)).json()) as {
         vin: { witness?: string[] }[]
       }
       return tx.vin.map(input => input.witness ?? [])
     },
     async fetchTimelock(txid) {
-      const tx = (await (await get(esploraApi, `/tx/${txid}`)).json()) as {
+      const tx = (await (await txGet(txid, `/tx/${txid}`)).json()) as {
         locktime: number
         vin: { sequence: number }[]
         status: { confirmed: boolean; block_height?: number }
@@ -90,18 +113,19 @@ export function createChain(esploraApi: string): Chain {
       }
     },
     async fetchWeight(txid) {
-      const tx = (await (await get(esploraApi, `/tx/${txid}`)).json()) as { weight: number }
+      const tx = (await (await txGet(txid, `/tx/${txid}`)).json()) as { weight: number }
       return tx.weight
     },
     async fetchOutspends(txid) {
       return esploraOutspendListSchema.parse(
-        await (await get(esploraApi, `/tx/${txid}/outspends`)).json(),
+        await (await txGet(txid, `/tx/${txid}/outspends`)).json(),
       )
     },
     async fetchStatus(txid) {
-      return txStatusSchema.parse(await (await get(esploraApi, `/tx/${txid}/status`)).json())
+      return txStatusSchema.parse(await (await txGet(txid, `/tx/${txid}/status`)).json())
     },
     async broadcast(hex) {
+      broadcast.add(Transaction.fromString(hex).txid().toString())
       const response = await fetch(`${esploraApi}/tx`, { method: 'POST', body: hex })
       const text = (await response.text()).trim()
       if (!response.ok) throw new Error(`broadcast failed: ${response.status} ${text}`)
@@ -113,7 +137,7 @@ export function createChain(esploraApi: string): Chain {
     async waitForConfirmation(txid) {
       const deadline = Date.now() + TIMEOUT_MS
       for (;;) {
-        const status = (await (await get(esploraApi, `/tx/${txid}/status`)).json()) as {
+        const status = (await (await txGet(txid, `/tx/${txid}/status`)).json()) as {
           confirmed: boolean
         }
         if (status.confirmed) return
