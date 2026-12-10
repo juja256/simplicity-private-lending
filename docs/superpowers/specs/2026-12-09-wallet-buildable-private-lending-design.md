@@ -1,7 +1,8 @@
 # Wallet-buildable private lending: design
 
 Status: draft, 2026-12-09. Revised after review, then for a commitment-derived creation key and a
-borrower that needs no app indexer. No backward compatibility (§9, decided). Pairs with the ELIP
+borrower that needs no app indexer, then (2026-12-10) for the lending key under a manifest wallet
+(§7.10). No backward compatibility (§9, decided). Pairs with the ELIP
 drafts in the ELIPs checkout (`elip-0205.mediawiki`, untracked, built from PR #41's `41462cf`;
 `elip-0206.mediawiki` and `elip-0207.mediawiki`, modified). Read with
 [Protocol and privacy](../../docs/private-loans/protocol.md).
@@ -50,6 +51,7 @@ builds: they exist so that a manifest wallet can build the same transactions.
 | Leftover carries (B) | Confidential burn at the first installment | Blinded output to the borrower's wallet | No ELIP change for confidential burns | The token sits in the wallet until repayment and gives `R` if ever spent in the clear |
 | Carries at full repayment (B) | Confidential burn of `R + 1` | Swept with the leftover, explicit burn of `S` | No confidential burn; a repaid loan leaves no carry output | Needs the leftover coin, with a fallback |
 | Range-proof messages (B) | Raw bytes after the 64-byte prefix | ELIP-0205's `LRPM` frame | Matches `rangeproof_embed` | 11 bytes; signed messages 3068 → 3057 |
+| Lending key under a manifest wallet (B) | None: it hashes the master blinding key, which Jetty never exposes | ELIP-0207 `getIdentitySharedKey` against a fixed P-256 point of unknown discrete log (§7.10); seed and Jade unchanged | Jetty can borrow and lend; K-2 and K-3 do not arise under it | One seed has one key in Jetty and another in a seed login or Jade; the key is bound to the app's origin |
 | Indexer API | Candidates carry `first_input` and both NFT ids for the borrower's scan | Candidates without them; no new field | A smaller API, for lenders only | — |
 | Covenants | — | Unchanged | No contract re-review | — |
 | Compatibility | — | Clean break (B) | Simpler code | Open loans close before the release |
@@ -66,12 +68,15 @@ builds: they exist so that a manifest wallet can build the same transactions.
 - No confidential burn anywhere in the protocol.
 - Recovery from the chain stays as it is: the borrower finds its offers, re-reads their terms and
   messages, and rebuilds its loans' debt from its lending key and the chain alone, on any device.
-- Seed and Jade keep working as today: the app still builds their transactions.
+- Seed and Jade keep working as today: the app still builds their transactions, and their lending
+  keys do not change.
+- A manifest wallet gets a lending key without exposing its master blinding key (§7.10).
 
 **Non-goals**
 
-- Jetty support itself: the manifest, the lending key under Jetty, and Jetty implementing the new
-  ELIP fields (§12).
+- Jetty support itself: the manifest, the app's connector, and Jetty implementing the new ELIP
+  fields (§12).
+- One lending key per seed across wallet types (§7.10, decided).
 - Any contract change.
 - A two-step build in ELIP-0207 (the dApp acting between coin selection and signing).
 - Taking lenders off the indexer: proposals addressed to a lender never touch its wallet, so it
@@ -333,7 +338,70 @@ key. Nothing is added. Whether to reset the testnet database at the release is l
 The covenants and their program id; the shared secret and every value derived from it but the
 pending collateral's blinders; the view tag; the expiry's salted hash; the release proof and its
 blinder tree; the message signatures' digest (phase ‖ offer id ‖ message field); the acceptance,
-claims and liquidation; the directory.
+claims and liquidation; the directory; the lending key of seed and Jade wallets.
+
+### 7.10 The lending key under a manifest wallet
+
+Seed and Jade keep today's lending key, `tagged_hash("simplicity-lending/lending-key/v1", MBK)`
+with the master blinding key read from the session's confidential descriptor
+(`LendingKey.fromDescriptor`). A manifest wallet cannot use it: ELIP-0207 returns no descriptor or
+key with unblinding capabilities, so the app never learns the MBK. Under a manifest wallet the key
+comes from the wallet's SLIP-0017 identity key instead, through ELIP-0207's
+`getIdentitySharedKey`:
+
+```
+Q           = hash_to_curve(msg = "", DST = "simplicity-lending/lending-key/v2/Q")
+              RFC 9380 suite P256_XMD:SHA-256_SSWU_RO_: a P-256 point of unknown discrete log
+request     = getIdentitySharedKey {
+                identity: origin ‖ "/lending-key", curve: "nist256p1", index: 0,
+                theirPublicKey: Q (uncompressed), kdf: "hkdf-sha256", kdfSalt: "", kdfInfo: I }
+I           = ASCII lines, LF-separated:
+                "simplicity-lending lending key v2"
+                "origin " ‖ origin
+                "chain " ‖ chain_id
+                "account " ‖ account identifier
+lending_sk  = sharedKey as a secp256k1 secret key, negated if its public key has odd Y
+              (refused if zero or not below the order: negligible, as for the v1 key)
+```
+
+The wallet computes `sharedKey = HKDF-SHA256(IKM = x(d·Q), salt = "", info = I, L = 32)`, where
+`d` is its SLIP-0017 identity key for the identity URI and index. `origin` is the page's
+RFC 6454 origin, `chain_id` the ELIP-0144 chain id of the session, and the account identifier
+the session's origin-scoped one (ELIP-0207). The lending key's public form, the x-only key and its
+`lk1` text, is the same for every wallet type, so a Jetty lender and a seed or Jade borrower work
+together unchanged.
+
+- **Why `Q` has no known discrete log.** With `Q = q·G`, whoever holds `q` computes `q·D` from the
+  identity public key `D`, which any page of the origin may read (`getIdentityPublicKey` is a
+  session read). Hashing to the curve leaves `q` unknown, so finding `d·Q` from `D` and `Q` is the
+  computational Diffie-Hellman problem in P-256. `Q` is a constant in the core, and a known-answer
+  test recomputes it from its DST.
+- **What `I` commits to.** What ELIP-0207 requires of `kdfInfo`: the protocol, the origin, the
+  chain id and the account. Plain lines let the wallet show what it derives, which ELIP-0207 asks
+  of it to avoid a blind approval.
+- **What it buys under Jetty.** K-2 does not arise: the identity key sits on a hardened path, in
+  no descriptor, so a watch-only descriptor gives no lending key. K-3 does not arise: the chain id
+  is in `I`, so each network has its own key. Another origin cannot obtain the key, as the wallet
+  binds the identity URI to the page's origin.
+- **Costs.**
+  - A seed used in Jetty and in a seed login or a Jade has two lending keys: two sets of offers and
+    loans, two directory identities. Loans made under one are not seen under the other. A seed
+    login could in principle compute the Jetty key in software (SLIP-0017 on P-256 from the seed,
+    and the account identifier from Jetty's descriptor set for it), but the app does not: this
+    is accepted (§13).
+  - The key is bound to the origin and the account. Moving the app to another domain changes every
+    Jetty user's key, and the offers and loans of the old one become unreadable at the new
+    origin; a development origin has keys of its own; another account in the wallet is another
+    key.
+  - Jetty asks the user on every `getIdentitySharedKey` request (ELIP-0207). The app derives the
+    key once per session, so the user approves once per session.
+- **Seed and Jade.** Unchanged, so K-2 and K-3 stay open for them. Jade could not follow anyway:
+  its `get_identity_shared_key` accepts only `ssh://` and `gpg://` identities, while ELIP-0207
+  binds a web page's identity to its `https://` origin, and SLIP-0013/0017 hash the whole URI.
+- **In this repo.** The core gets `LendingKey::from_shared_key(&[u8; 32])`, `Q`, the identity
+  path and the builder of `I`, with known-answer tests, and a reference computation of the
+  wallet's side (SLIP-0017 path, `x(d·Q)`, HKDF) for a test seed, to check a wallet against.
+  Calling the wallet belongs to the app's Jetty connector (§12).
 
 ## 8. Privacy and security notes
 
@@ -367,7 +435,9 @@ only marker version 2 and terms version 3 decode, and only the new derivations e
 the old ephemeral key, pad, installment key, terms version 2 and unframed messages is removed, not
 kept beside the new. Offers and loans opened before the release stop being readable by the app, so
 open demo loans should be closed (repaid, cancelled or liquidated) before it, and the release
-notes say so. Part A changes no format and breaks nothing.
+notes say so. Seed and Jade lending keys, their `lk1` texts and the directory entries signed by
+them do not change; a manifest wallet's key is new (§7.10). Part A changes no format and breaks
+nothing.
 
 ## 10. Testing
 
@@ -400,6 +470,10 @@ notes say so. Part A changes no format and breaks nothing.
 - Coin selection never picks a carry-token coin outside the sweep.
 - The parity fixture (`web/scripts/fixtures/private-lending-parity.json`) regenerated; a full loan
   on testnet with one rebuilt installment, and a recovery from the seed alone on a fresh browser.
+- The manifest wallet's lending key (§7.10): `Q` recomputed from its DST and on the curve; `I`
+  encoded byte for byte; `from_shared_key` giving an even-Y key; the reference computation for a
+  test seed, origin, chain id and account giving a pinned lending key; a seed or Jade key
+  unchanged by the release.
 
 ## 11. Order of work
 
@@ -409,7 +483,8 @@ notes say so. Part A changes no format and breaks nothing.
    anyway:
    1. Core: derivations, marker, terms version 3, frame (`keys.rs`, `marker.rs`, `terms.rs`,
       `message.rs`, `secrets.rs`, `offer.rs`, `creation.rs`, `debt.rs`), removing the old ones as
-      each is replaced.
+      each is replaced; the manifest wallet's lending key beside the seed and Jade one (`keys.rs`,
+      §7.10).
    2. Wasm bindings and the borrower's discovery (`scan.rs`, `loan.rs`).
    3. Indexer: the version-2 marker; the candidates' borrower-only fields removed.
    4. Web flows: creation, installment, full repayment with the sweep; the coin-selection rule in
@@ -424,18 +499,9 @@ Assuming Jetty implements the manifest-format proposals (`blinding.pubkey`,
 `blinding.ephemeral_key`, the `blinding-keys` capability, compound parameter values, the payload
 and wallet-only-output rules) and `rangeproof_embed`:
 
-- **The lending key — direction chosen, a design of its own.** Today it is derived from the
-  wallet's SLIP-77 master blinding key, which Jetty never exposes. Under Jetty it comes from
-  `getIdentitySharedKey` (ELIP-0207) with a fixed P-256 point of unknown discrete logarithm, a
-  nothing-up-my-sleeve point from a hash, hashed into a secp256k1 key. Jetty derives the identity
-  key from the seed (SLIP-17), so the lending key is deterministic and recoverable, bound to the
-  app's origin, approved by the user once per session, and per network, since `kdfInfo` must commit
-  to the chain id (which fixes K-3). Nor can it be derived from the confidential descriptor, as
-  today's can. A point whose discrete logarithm is known, such as the generator, would let anyone
-  with the identity public key compute it. Costs: the key is bound to the app's domain, and for one
-  seed to give one key everywhere the app derives it the same way for seed logins (SLIP-17 itself)
-  and for Jade (`get_identity_shared_key`, whose output still has to be checked against the 32
-  bytes Jetty feeds to HKDF). It changes every key, so it ships with Part B and K-3.
+- **The lending key — designed in Part B (§7.10).** What remains is Jetty's side:
+  `getIdentitySharedKey` as ELIP-0207 specifies it, and the app's connector calling it once per
+  session with §7.10's request. Checked against the reference computation of §10.
 - **The compiler — checked, not a blocker.** The repo compiles with SimplicityHL 0.5.0
   (`smplx-sdk 0.0.5`, `CompiledProgram::new(source, args, true)`), Jetty with 0.9.0 (`smplx`
   0.3.0, `new_with_unstable` with every unstable feature and the Elements jet hinter). Compiled
@@ -476,6 +542,13 @@ and wallet-only-output rules) and `rangeproof_embed`:
 - The candidates' `first_input` and NFT id fields removed from the indexer API (§7.8).
 - New tags under `simplicity-lending/private/v2/` for the three derivations and the offer
   signature; the shared-secret tags stay under `v1`.
+- Seed and Jade keep the `v1` lending key; only a manifest wallet gets §7.10's, so one seed has two
+  keys across wallet types. Owner's choice, after Jade's identity calls proved to accept `ssh://`
+  and `gpg://` URIs only, while ELIP-0207 requires the page's `https://` origin.
+- §7.10's parameters: `Q` by RFC 9380's `P256_XMD:SHA-256_SSWU_RO_` with DST
+  `simplicity-lending/lending-key/v2/Q`; identity `origin ‖ "/lending-key"`, index 0; an empty
+  salt; `I` as plain lines committing to the account as ELIP-0207 requires (one key per account),
+  so ELIP-0207 needs no change.
 
 ## 14. Left to the builder
 
