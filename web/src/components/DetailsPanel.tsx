@@ -1,11 +1,15 @@
 import type { ReactNode } from 'react'
 
-import CopyButton from '@/components/CopyButton'
+import CopyButton, { INHERIT_COLOUR } from '@/components/CopyButton'
 import UnitText from '@/components/UnitText'
 
 export interface DetailRow {
   label: string
   value: ReactNode
+  /**
+   * What the row's copy button copies: an identifier, such as a txid. The value is then set in the
+   * monospace face, and its button tinted, as a lending key's are (`LendingKey`), so both read alike.
+   */
   copyValue?: string
   /** Under the row, such as what the figure is made of. */
   note?: string
@@ -27,8 +31,14 @@ export default function DetailsPanel({ rows }: { rows: DetailRow[] }) {
         >
           <dt className='text-muted'>{row.label}</dt>
           <dd className='text-foreground flex min-w-0 items-center gap-1 font-semibold'>
-            <UnitText>{row.value}</UnitText>
-            {row.copyValue && <CopyButton value={row.copyValue} />}
+            {row.copyValue ? (
+              <>
+                <span className='font-mono whitespace-nowrap'>{row.value}</span>
+                <CopyButton value={row.copyValue} className={INHERIT_COLOUR} />
+              </>
+            ) : (
+              <UnitText>{row.value}</UnitText>
+            )}
           </dd>
           {row.note && (
             <dd className='text-note text-muted basis-full'>

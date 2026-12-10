@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-import CopyButton from '@/components/CopyButton'
+import CopyButton, { INHERIT_COLOUR } from '@/components/CopyButton'
 import CheckIcon from '@/components/icons/CheckIcon'
 import CopyIcon from '@/components/icons/CopyIcon'
 import { UiButton } from '@/components/ui/UiButton'
@@ -21,10 +21,6 @@ interface LendingKeyProps {
   /** icon (default): an icon button; labelled: a secondary "Copy key" button; none. */
   copy?: 'icon' | 'labelled' | 'none'
 }
-
-/** The icon button takes the key's colour, as HeroUI's ghost would take the page's ink instead. */
-const INHERIT_COLOUR =
-  'shrink-0 [--button-fg:currentColor] [--button-bg-hover:color-mix(in_oklab,currentColor_12%,transparent)] [--button-bg-pressed:color-mix(in_oklab,currentColor_18%,transparent)]'
 
 /** "Copy key" with its label, for the page where sharing the key is the point. */
 function LabelledCopyButton({ keyText, describedBy }: { keyText: string; describedBy: string }) {

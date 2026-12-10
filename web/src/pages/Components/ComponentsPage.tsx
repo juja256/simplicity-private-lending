@@ -38,7 +38,7 @@ import { AppProviders } from '@/providers/AppProviders'
 import type { PrivateTxRecord } from '@/providers/pendingTransactions/types'
 import { useTxProgress } from '@/providers/txProgress/useTxProgress'
 import { delay } from '@/utils/async'
-import { formatCollateralUnits, formatPrincipalUnits } from '@/utils/format'
+import { formatCollateralUnits, formatPrincipalUnits, truncateAddress } from '@/utils/format'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -218,6 +218,8 @@ function DialogDemo() {
       >
         <DetailsPanel
           rows={[
+            // A copyable txid and a key, one above the other, as the action dialogs show them.
+            { label: 'Loan', value: truncateAddress(FAKE_TXID), copyValue: FAKE_TXID },
             { label: 'Borrower', value: <LendingKey keyText={TEXT_2} /> },
             { label: 'Collateral', value: collateralText('0.12') },
             { label: 'Principal', value: principalText('5000') },
