@@ -4,22 +4,24 @@
 
 **Goal:** Every value the app puts into a loan's transactions is computable before the wallet picks
 coins, and no transaction has a confidential burn, so that a manifest wallet (ELIP-0205/0207)
-could build them all, while seed and Jade keep working through the app.
+could build them all, while seed and Jade keep working through the app; and a manifest wallet has
+a lending key of its own, from ELIP-0207's `getIdentitySharedKey`, while seed and Jade keep theirs.
 
 **Architecture:** One breaking release in vertical slices. Each slice changes the core, the wasm,
 the Rust contract tests, the parity fixture and the web flows together, so the workspace is green
 after every task: the range-proof frame; the creation's version 2 (terms v3, marker v2, the
 creation key and pad from output 3's commitments, output 3's blinders drawn by the builder, the
 NFT ids from the creation's outputs); the installment key from output 2's value commitment; the
-carries' units kept by the wallet and burned explicitly at the full repayment; then the indexer.
-The covenants and their program id do not change.
+carries' units kept by the wallet and burned explicitly at the full repayment; then the indexer;
+then the manifest wallet's lending key, which touches no other task and can run at any point after
+Task 1. The covenants and their program id do not change.
 
 **Tech Stack:** Rust (`private-lending-core`, `private-lending-wasm`, `lending-contracts` on
 smplx 0.3.1, `lending-indexer` with sqlx/Postgres), wasm-pack, TypeScript, React 19, LWK wasm,
 vitest; `simplex test` on regtest.
 
 **Spec:** `docs/superpowers/specs/2026-12-09-wallet-buildable-private-lending-design.md` (§1 Part B,
-§2, §4, §5.2–5.4, §7, §8, §9, §10 Part B, §11.2, §13)
+§2, §4, §5.2–5.4, §7 including §7.10, §8, §9, §10 Part B, §11.2, §13)
 
 **Depends on:** `2026-12-10-borrower-without-indexer.md` (Part A) done first (§11): Task 3 changes
 its `walletOffers.ts`.
@@ -44,6 +46,14 @@ its `walletOffers.ts`.
   signed messages ≤ 3057 (§7.5).
 - No confidential burn anywhere (§3).
 - The network joins no digest here: that is K-3's change (§7.2), not this plan's.
+- Seed and Jade keep `LendingKey::from_master_blinding_key` and its tag
+  `simplicity-lending/lending-key/v1`, unchanged (§7.10). The manifest wallet's key (§7.10):
+  `Q` = RFC 9380 `P256_XMD:SHA-256_SSWU_RO_` hash to curve of the empty message with DST
+  `simplicity-lending/lending-key/v2/Q`, as 65 uncompressed bytes; request
+  `identity = origin + "/lending-key"`, `curve = "nist256p1"`, `index = 0`, `kdf = "hkdf-sha256"`,
+  `kdfSalt = ""`, `kdfInfo` = the ASCII lines `simplicity-lending lending key v2`,
+  `origin <origin>`, `chain <chain_id>`, `account <account identifier>`, joined by LF with no
+  trailing LF; the lending secret is the returned 32 bytes, negated if its public key has odd Y.
 - Commands: from the root, `cargo test -p private-lending-core -p private-lending-wasm`,
   `cargo clippy --workspace --all-targets --all-features -- -D warnings`; from `crates/contracts`,
   `simplex build` and `simplex test --test-threads 8`; the fixture,
@@ -409,11 +419,93 @@ older offers no longer decode.
   `git add crates/indexer web .sqlx`
   `git commit -m "indexer: version-2 markers only; candidates for lenders"`
 
-### Task 7: Docs, testnet and the release note
+### Task 7: The manifest wallet's lending key
+
+§7.10. Seed and Jade are untouched; calling the wallet belongs to the Jetty connector (§12), so no
+web flow changes. Production code needs no new dependency: `Q` is a constant, and the hash to
+curve, SLIP-0010 on nist256p1, SLIP-0017's path and HKDF exist only in the tests, as the reference
+computation a wallet is checked against.
+
+**Files:**
+- Create: `crates/private-lending-core/src/manifest_key.rs`, `crates/private-lending-core/tests/manifest_lending_key.rs`
+- Modify: `crates/private-lending-core/src/lib.rs`, `crates/private-lending-core/src/keys.rs`
+  (`LendingKey::from_shared_key`), `crates/private-lending-core/Cargo.toml` (dev-dependencies
+  `p256` with `hash2curve` and `ecdh`, `hmac`, `sha2`, `hkdf`)
+- Modify: `crates/private-lending-wasm/src/keys.rs`, `crates/private-lending-wasm/src/lib.rs`
+
+**Interfaces:**
+- Core:
+  - `pub const MANIFEST_Q: [u8; 65]`: `Q`, uncompressed.
+  - `pub const MANIFEST_IDENTITY_PATH: &str = "/lending-key"`.
+  - `pub fn manifest_identity(origin: &str) -> Result<String, ManifestKeyError>`: `origin` followed
+    by the path.
+  - `pub fn manifest_kdf_info(origin: &str, chain_id: &str, account: &str) -> Result<Vec<u8>, ManifestKeyError>`:
+    the four lines of the Global Constraints.
+  - Both refuse an `origin` that is not an RFC 6454 serialized origin of scheme `https` or `http`
+    (lowercase scheme and host, no path, no trailing slash, no user part), and a `chain_id` or
+    `account` holding a byte outside printable ASCII. A page's `window.location.origin` always
+    passes; a hand-typed origin with a slash would silently give another key.
+  - `impl LendingKey { pub fn from_shared_key(shared_key: &[u8; 32]) -> Result<LendingKey, ManifestKeyError> }`:
+    the 32 bytes as a secret key, negated if its public key has odd Y; an error for zero or a value
+    not below the order.
+- Wasm:
+  - `LendingKey.fromManifestSharedKey(sharedKeyHex: string): LendingKey`: `bad-input` on bad hex,
+    a length other than 32, or an invalid scalar.
+  - `manifestLendingKeyRequest(origin: string, chainId: string, account: string): ManifestKeyRequest`:
+    getters `identity`, `curve`, `theirPublicKey` (130 lowercase hex characters), `index`, `kdf`,
+    `kdfSalt`, `kdfInfo` (lowercase hex), as ELIP-0207 names them.
+
+- [ ] **Step 1: Write the failing tests**
+  - core `q_is_the_hash_to_curve_of_its_dst`: the test computes RFC 9380's hash to curve of `""`
+    under the DST with `p256` and compares it with `MANIFEST_Q`, which starts `0x04`.
+  - core `kdf_info_is_the_four_lines`: for `https://app.example`,
+    `bip122:1466275836220db2944ca059a3a10ef6` and an account `bip122:…:<scoped id>`, the bytes are
+    exactly the four lines joined by `\n`, with none after the last.
+  - core `a_non_origin_is_refused`: `https://app.example/`, `https://app.example/x`,
+    `https://App.example`, `app.example` and `https://user@app.example` refused by both builders;
+    a chain id or an account with `\n` in it refused by `manifest_kdf_info`.
+  - core `the_identity_is_the_origin_and_the_path`: `https://app.example/lending-key`.
+  - core `a_shared_key_gives_an_even_key`: a shared key whose public key has odd Y gives the
+    negated secret with the same x-only key; all-zero bytes and the order's bytes are refused.
+  - `tests/manifest_lending_key.rs`, the reference computation:
+    - `slip10_nist256p1_matches_its_test_vector`: SLIP-0010's published nist256p1 test vector 1
+      (seed `000102030405060708090a0b0c0d0e0f`, chains `m` and `m/0H`) reproduced.
+    - `slip13_path_matches_its_example`: SLIP-0013's worked example (index 0,
+      `https://satoshi@bitcoin.org/login`) gives the path SLIP-0013 publishes, with purpose `17'`
+      in place of `13'` for SLIP-0017.
+    - `reference_lending_key_known_answer`: for seed `[0x01; 64]`, origin `https://app.example`,
+      the chain id above and a fixed account: SLIP-0017's key `d` for
+      `manifest_identity(origin)`, index 0; `x(d·Q)`; HKDF-SHA256 with an empty salt and
+      `manifest_kdf_info`; then `from_shared_key`. The x-only key is computed once by hand, then
+      frozen.
+    - `another_origin_chain_or_account_is_another_key`: each of the three changed alone gives a
+      different key.
+  - wasm `manifest_request_has_elip_0207_fields`: the getters for the inputs above, `curve`
+    `nist256p1`, `index` 0, `kdf` `hkdf-sha256`, `kdfSalt` empty, `theirPublicKey` the hex of
+    `MANIFEST_Q`, `kdfInfo` the hex of `manifest_kdf_info`.
+  - wasm `manifest_shared_key_matches_the_core`: `fromManifestSharedKey` gives the core's x-only
+    key; 31 bytes and non-hex are `bad-input`.
+- [ ] **Step 2: Run them to see them fail**
+  Run: `cargo test -p private-lending-core manifest && cargo test -p private-lending-wasm manifest`
+  Expected: FAIL to compile: `manifest_key` and `from_shared_key` do not exist.
+- [ ] **Step 3: Implement** `manifest_key.rs`, `from_shared_key` and the wasm bindings; take
+  `MANIFEST_Q`'s bytes from the first run of `q_is_the_hash_to_curve_of_its_dst`.
+  Run: `cargo test -p private-lending-core -p private-lending-wasm && cargo clippy --workspace --all-targets --all-features -- -D warnings`
+  Expected: PASS, and every seed and Jade key test unchanged.
+- [ ] **Step 4: Commit**
+  `git add crates/private-lending-core crates/private-lending-wasm Cargo.lock`
+  `git commit -m "protocol: the manifest wallet's lending key from its identity shared key"`
+
+When Jetty's `getIdentitySharedKey` exists, its answer for the test seed and inputs must equal the
+reference computation's shared key: a mismatch is Jetty's to explain or this task's to fix before
+any Jetty user makes an offer.
+
+### Task 8: Docs, testnet and the release note
 
 **Files:**
 - Modify: `docs/docs/private-loans/protocol.md` (terms v3, marker v2, the three derivations, the
-  limits, the carries, the one-draw rule), every page `grep -rln '2915\|3068' docs/docs` finds
+  limits, the carries, the one-draw rule, and the lending key under a manifest wallet: seed and
+  Jade unchanged, one seed with two keys across wallet types, the key bound to the origin), every page `grep -rln '2915\|3068' docs/docs` finds
   (the old message limits), the release notes ("close open demo loans before this release: older
   offers are no longer readable").
 
